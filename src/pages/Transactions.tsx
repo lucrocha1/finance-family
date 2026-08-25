@@ -223,8 +223,13 @@ const TransactionsPage = () => {
     setLoading(true);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const todayIso = toISODate(today);
     const cumulativeEndIso = toISODate(monthEnd);
+    // Janela cumulativa da projeção começa em min(monthStart, hoje) — NÃO em hoje.
+    // Assim inclui as obrigações vencidas-e-não-pagas do mês (contas/faturas/
+    // parcelas), que continuam devidas. Mesma correção já feita no Dashboard;
+    // sem ela o "Saldo Projetado" ignorava as pendências e mostrava só o saldo
+    // atual (+R$ 0,00 previstos), divergindo do Caixa Projetado do Dashboard.
+    const cumulativeStartIso = toISODate(monthStart < today ? monthStart : today);
 
     // Range pra fatura de cartão: cobre o mês visualizado mesmo se distante.
     const cardRangeStart = toISODate(new Date(Math.min(
@@ -264,14 +269,14 @@ const TransactionsPage = () => {
         .select("type, amount, date, status")
         .neq("status", "paid")
         .is("card_id", null)
-        .gte("date", todayIso)
+        .gte("date", cumulativeStartIso)
         .lte("date", cumulativeEndIso),
       supabase
         .from("debts")
         .select("status, direction, due_date, total_with_interest, original_amount, amount_paid, has_installments, installment_amount")
         .eq("status", "active")
         .not("due_date", "is", null)
-        .gte("due_date", todayIso)
+        .gte("due_date", cumulativeStartIso)
         .lte("due_date", cumulativeEndIso),
     ]);
     setPlannedItems((plannedRes.data as PlannedItemRow[] | null) ?? []);
