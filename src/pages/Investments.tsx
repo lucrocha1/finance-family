@@ -41,11 +41,13 @@ import { toast } from "@/components/ui/sonner";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { PlannedItemDialog } from "@/components/PlannedItemDialog";
 import { SchedulePlannedDialog } from "@/components/SchedulePlannedDialog";
+import { InvestmentMovementDialog } from "@/components/InvestmentMovementDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { priorityLabel, type PlannedItemRow } from "@/lib/plannedItems";
 import { cn } from "@/lib/utils";
+import { deleteInvestment as rpcDeleteInvestment } from "@/lib/invest";
 
 type InvestmentType = "stocks" | "crypto" | "fixed_income" | "fund" | "savings" | "real_estate" | "other";
 type SortOption = "highest_value" | "highest_return" | "newest" | "name_az";
@@ -58,11 +60,23 @@ type InvestmentRow = {
   type: InvestmentType;
   amount_invested: number;
   current_value: number;
+  unrealized_pnl: number;
+  realized_gain_total: number;
   target_value: number | null;
   target_date: string | null;
   institution: string | null;
   notes: string | null;
   created_at: string;
+};
+
+type InvestmentMovementRow = {
+  id: string;
+  investment_id: string;
+  kind: string;
+  amount: number;
+  realized_gain: number;
+  date: string;
+  transaction_id: string | null;
 };
 
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -88,7 +102,7 @@ const formSchema = z
   .object({
     name: z.string().trim().min(2, "Nome obrigatório").max(120, "Máximo de 120 caracteres"),
     type: z.enum(["stocks", "crypto", "fixed_income", "fund", "savings", "real_estate", "other"]),
-    amountInvestedCents: z.number().int().min(1, "Valor investido obrigatório").max(1_000_000_000_000, "Valor muito alto"),
+    amountInvestedCents: z.number().int().min(0, "Valor inválido").max(1_000_000_000_000, "Valor muito alto"),
     currentValueCents: z.number().int().min(0, "Valor atual inválido").max(1_000_000_000_000, "Valor muito alto"),
     targetValueCents: z.number().int().min(0).max(1_000_000_000_000, "Valor muito alto"),
     targetDate: z.string().nullable(),
@@ -153,18 +167,26 @@ const InvestmentsPage = () => {
   const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
+  const [movementsByInv, setMovementsByInv] = useState<Map<string, InvestmentMovementRow[]>>(new Map());
+  const [movementDialog, setMovementDialog] = useState<{ open: boolean; mode: "aporte" | "resgate"; investment: InvestmentRow | null }>({ open: false, mode: "aporte", investment: null });
+
   const loadData = useCallback(async () => {
     if (!family?.id) {
       setInvestments([]);
       setPlannedItems([]);
+      setAccounts([]);
+      setMovementsByInv(new Map());
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    const [invRes, plannedRes] = await Promise.all([
+    const [invRes, plannedRes, accRes, movRes] = await Promise.all([
       supabase.from("investments").select("*").order("created_at", { ascending: false }),
       supabase.from("planned_items").select("*").eq("kind", "investment").order("created_at", { ascending: false }),
+      supabase.from("accounts").select("id, name").order("name", { ascending: true }),
+      supabase.from("investment_movements").select("id, investment_id, kind, amount, realized_gain, date, transaction_id").order("date", { ascending: false }),
     ]);
     if (invRes.error) {
       toast.error("Erro ao carregar investimentos");
@@ -181,6 +203,8 @@ const InvestmentsPage = () => {
       type: ((row.type as InvestmentType | null) ?? "other") as InvestmentType,
       amount_invested: Number(row.amount_invested ?? 0),
       current_value: Number(row.current_value ?? 0),
+      unrealized_pnl: Number(row.unrealized_pnl ?? 0),
+      realized_gain_total: Number(row.realized_gain_total ?? 0),
       target_value: row.target_value === null || row.target_value === undefined ? null : Number(row.target_value),
       target_date: (row.target_date as string | null) ?? null,
       institution: (row.institution as string | null) ?? null,
@@ -190,6 +214,14 @@ const InvestmentsPage = () => {
 
     setInvestments(normalized);
     setPlannedItems((plannedRes.data as PlannedItemRow[] | null) ?? []);
+    setAccounts((accRes.data as { id: string; name: string }[] | null) ?? []);
+    const movMap = new Map<string, InvestmentMovementRow[]>();
+    ((movRes.data as InvestmentMovementRow[] | null) ?? []).forEach((m) => {
+      const arr = movMap.get(m.investment_id) ?? [];
+      arr.push(m);
+      movMap.set(m.investment_id, arr);
+    });
+    setMovementsByInv(movMap);
     setLoading(false);
   }, [family?.id]);
 
@@ -200,10 +232,17 @@ const InvestmentsPage = () => {
   const summary = useMemo(() => {
     const invested = investments.reduce((sum, item) => sum + Number(item.amount_invested || 0), 0);
     const current = investments.reduce((sum, item) => sum + Number(item.current_value || 0), 0);
-    const profit = current - invested;
+    const realized = investments.reduce((sum, item) => sum + Number(item.realized_gain_total || 0), 0);
+    // Retorno TOTAL = não-realizado (atual − investido) + realizado acumulado, pra a
+    // performance não "sumir" quando você resgata.
+    const profit = current - invested + realized;
     const profitPct = invested > 0 ? (profit / invested) * 100 : 0;
     return { invested, current, profit, profitPct };
   }, [investments]);
+
+  // Form trava "Valor investido/atual" quando o investimento já tem movimento
+  // (aporte/resgate) — a fonte da verdade passam a ser os movimentos + "atualizar valor".
+  const editingLocked = Boolean(editing) && (movementsByInv.get(editing?.id ?? "")?.length ?? 0) > 0;
 
   const distribution = useMemo(() => {
     const total = Math.max(summary.current, 0);
@@ -311,16 +350,26 @@ const InvestmentsPage = () => {
     setSaving(true);
     setFormError(null);
 
-    const payload = {
+    const basePayload = {
       name: parsed.data.name,
       type: parsed.data.type,
-      amount_invested: parsed.data.amountInvestedCents / 100,
-      current_value: parsed.data.currentValueCents / 100,
       target_value: parsed.data.targetValueCents > 0 ? parsed.data.targetValueCents / 100 : null,
       target_date: parsed.data.targetValueCents > 0 ? parsed.data.targetDate : null,
       institution: parsed.data.institution?.trim() || null,
       notes: parsed.data.notes?.trim() || null,
     };
+    // Custo-base (amount_invested) e valor atual só são editáveis enquanto NÃO há
+    // movimento — com aporte/resgate, viram fonte da verdade dos movimentos + do
+    // "atualizar valor". current_value é coluna GERADA: nunca gravar direto; o que
+    // se grava é unrealized_pnl (= valor atual informado − custo-base).
+    const locked = Boolean(editing) && (movementsByInv.get(editing!.id)?.length ?? 0) > 0;
+    const payload = locked
+      ? basePayload
+      : {
+          ...basePayload,
+          amount_invested: parsed.data.amountInvestedCents / 100,
+          unrealized_pnl: (parsed.data.currentValueCents - parsed.data.amountInvestedCents) / 100,
+        };
 
     const { error } = editing
       ? await supabase.from("investments").update(payload).eq("id", editing.id)
@@ -341,10 +390,10 @@ const InvestmentsPage = () => {
   const deleteInvestment = async () => {
     if (!editing) return;
     setDeleting(true);
-    const { error } = await supabase.from("investments").delete().eq("id", editing.id);
+    const res = await rpcDeleteInvestment(editing.id);
     setDeleting(false);
-    if (error) {
-      toast.error(error.message || "Não foi possível excluir");
+    if (res.error) {
+      toast.error(res.error);
       return;
     }
     setDeleteOpen(false);
@@ -370,15 +419,19 @@ const InvestmentsPage = () => {
       toast.error("Informe um valor atual válido");
       return;
     }
+    const item = investments.find((i) => i.id === itemId);
+    if (!item) return;
     setQuickSaving(true);
     const newValue = cents / 100;
-    const { error } = await supabase.from("investments").update({ current_value: newValue }).eq("id", itemId);
+    // current_value é gerada (amount_invested + unrealized_pnl). "Atualizar valor"
+    // é a marcação a mercado: grava só unrealized_pnl = valor informado − custo-base.
+    const { error } = await supabase.from("investments").update({ unrealized_pnl: newValue - item.amount_invested }).eq("id", itemId);
     setQuickSaving(false);
     if (error) {
       toast.error(error.message || "Erro ao atualizar valor");
       return;
     }
-    setInvestments((prev) => prev.map((item) => (item.id === itemId ? { ...item, current_value: newValue } : item)));
+    setInvestments((prev) => prev.map((i) => (i.id === itemId ? { ...i, current_value: newValue, unrealized_pnl: newValue - i.amount_invested } : i)));
     setQuickEditId(null);
     setQuickValueDigits("");
     toast.success("Valor atualizado");
@@ -596,7 +649,8 @@ const InvestmentsPage = () => {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filteredAndSorted.map((item) => {
             const typeMeta = INVESTMENT_TYPES.find((meta) => meta.value === item.type) ?? INVESTMENT_TYPES[6];
-            const profit = item.current_value - item.amount_invested;
+            const movs = movementsByInv.get(item.id) ?? [];
+            const profit = item.current_value - item.amount_invested + Number(item.realized_gain_total || 0);
             const profitPct = item.amount_invested > 0 ? (profit / item.amount_invested) * 100 : 0;
             const targetPct = item.target_value && item.target_value > 0 ? Math.min((item.current_value / item.target_value) * 100, 100) : 0;
             const isQuickEditing = quickEditId === item.id;
@@ -684,6 +738,33 @@ const InvestmentsPage = () => {
                   <p className="text-xs text-muted-foreground">Adicionado em {new Date(item.created_at).toLocaleDateString("pt-BR")}</p>
                 </div>
 
+                {movs.length > 0 && (
+                  <div className="mt-4 space-y-1 border-t border-border pt-3">
+                    <p className="text-xs font-semibold text-muted-foreground">Movimentações</p>
+                    {movs.slice(0, 4).map((m) => (
+                      <div key={m.id} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate text-muted-foreground">
+                          {m.kind === "aporte" ? "Aporte" : m.kind === "resgate" ? "Resgate" : "Abertura"} · {new Date(`${m.date}T00:00:00`).toLocaleDateString("pt-BR")}
+                          {m.kind === "abertura" ? " (sem saída de caixa)" : ""}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          <span className={cn("font-medium", m.kind === "resgate" ? "text-success" : "text-foreground")}>
+                            {m.kind === "resgate" ? "+" : m.kind === "aporte" ? "−" : ""}{ptCurrency.format(m.amount)}
+                          </span>
+                          {m.kind === "resgate" && Math.abs(m.realized_gain) > 0.005 ? (
+                            <span className={cn("text-[10px]", m.realized_gain >= 0 ? "text-success" : "text-destructive")}>
+                              ({m.realized_gain >= 0 ? "+" : ""}{ptCurrency.format(m.realized_gain)})
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3 flex items-center gap-2">
+                  <Button size="sm" className="h-8 flex-1 rounded-lg font-semibold" onClick={() => setMovementDialog({ open: true, mode: "aporte", investment: item })}>Aportar</Button>
+                  <Button size="sm" variant="outline" className="h-8 flex-1 rounded-lg font-semibold" onClick={() => setMovementDialog({ open: true, mode: "resgate", investment: item })}>Resgatar</Button>
+                </div>
                 <div className="mt-3 flex items-center gap-1">
                   <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => startQuickUpdate(item)} aria-label="Atualizar valor">
                     <RefreshCw className="h-4 w-4" />
@@ -745,7 +826,9 @@ const InvestmentsPage = () => {
                   value={ptCurrency.format(toMoneyValue(amountInvestedDigits))}
                   onChange={(event) => onInvestedChange(event.target.value)}
                   inputMode="numeric"
+                  disabled={editingLocked}
                 />
+                {editingLocked && <p className="text-[11px] text-muted-foreground">Gerido pelos aportes/resgates.</p>}
               </div>
               <div className="space-y-2">
                 <Label>Valor atual</Label>
@@ -756,7 +839,9 @@ const InvestmentsPage = () => {
                     setIsCurrentEdited(true);
                   }}
                   inputMode="numeric"
+                  disabled={editingLocked}
                 />
+                {editingLocked && <p className="text-[11px] text-muted-foreground">Use "Atualizar valor" no card.</p>}
               </div>
             </div>
 
@@ -862,6 +947,15 @@ const InvestmentsPage = () => {
         item={scheduleTarget}
         onClose={() => setScheduleDialogOpen(false)}
         onScheduled={() => void loadData()}
+      />
+
+      <InvestmentMovementDialog
+        open={movementDialog.open}
+        mode={movementDialog.mode}
+        investment={movementDialog.investment}
+        accounts={accounts}
+        onClose={() => setMovementDialog((s) => ({ ...s, open: false }))}
+        onDone={() => void loadData()}
       />
     </div>
   );
