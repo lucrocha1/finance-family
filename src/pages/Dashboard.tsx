@@ -298,10 +298,10 @@ const DashboardPage = () => {
         // mexem no caixa; transferência entre contas (investment_id null) fica de fora.
         supabase
           .from("transactions")
-          .select("amount, type, transfer_direction, investment_id")
+          .select("amount, type, transfer_direction")
           .eq("status", "paid")
           .is("card_id", null)
-          .or("type.in.(income,expense),and(type.eq.transfer,investment_id.not.is.null)")
+          .in("type", ["income", "expense", "transfer"])
           .gte("date", toISODate(monthStart)),
       ]);
 
