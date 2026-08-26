@@ -52,6 +52,8 @@ type TransactionRow = {
   status: "paid" | "pending" | string | null;
   date: string;
   description?: string | null;
+  investment_id?: string | null;
+  transfer_direction?: string | null;
   is_installment: boolean | null;
   is_recurring: boolean | null;
   categories?:
@@ -161,7 +163,7 @@ const DashboardPage = () => {
     recurrence_parent_id: string | null;
   };
   const [cardTransactions, setCardTransactions] = useState<CardTxRow[]>([]);
-  const [cumulativePendingTxs, setCumulativePendingTxs] = useState<Pick<TransactionRow, "id" | "card_id" | "amount" | "type" | "status" | "date">[]>([]);
+  const [cumulativePendingTxs, setCumulativePendingTxs] = useState<Pick<TransactionRow, "id" | "card_id" | "amount" | "type" | "status" | "date" | "investment_id" | "transfer_direction">[]>([]);
   // Movimento de caixa PAGO (não-cartão, receita−despesa) de monthStart em diante,
   // inclusive meses seguintes. Usado só pra abrir o gráfico de Fluxo no saldo REAL
   // do início do mês visualizado (meses passados/futuros).
@@ -225,7 +227,7 @@ const DashboardPage = () => {
       const [txCurrent, txPrev, accountsRes, cardsRes, schedMonthRes, cardCommitRes, cardTxRes, cumulativePendingRes, activeDebtsRes, investmentsRes, paidSinceRes] = await Promise.all([
         supabase
           .from("transactions")
-          .select("id, family_id, user_id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, is_installment, is_recurring, categories ( id, name, icon, color )")
+          .select("id, family_id, user_id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, investment_id, transfer_direction, is_installment, is_recurring, categories ( id, name, icon, color )")
           .gte("date", toISODate(monthStart))
           .lte("date", toISODate(monthEnd)),
         supabase
@@ -272,7 +274,7 @@ const DashboardPage = () => {
         // meses futuros e conta o que ainda vai sair).
         supabase
           .from("transactions")
-          .select("id, card_id, amount, type, status, date")
+          .select("id, card_id, amount, type, status, date, investment_id, transfer_direction")
           .neq("status", "paid")
           .is("card_id", null)
           .gte("date", cumulativeStartIso)
@@ -292,13 +294,14 @@ const DashboardPage = () => {
         supabase.from("investments").select("type, amount_invested, current_value"),
         // Movimento pago (não-cartão) de monthStart em diante (sem teto superior),
         // pra abrir a curva de Fluxo no saldo real do início do mês visualizado.
-        // Só receita/despesa; transferência é neutra ao saldo total.
+        // Receita/despesa + transferências de INVESTIMENTO (aporte/resgate) — que
+        // mexem no caixa; transferência entre contas (investment_id null) fica de fora.
         supabase
           .from("transactions")
-          .select("amount, type")
+          .select("amount, type, transfer_direction, investment_id")
           .eq("status", "paid")
           .is("card_id", null)
-          .in("type", ["income", "expense"])
+          .or("type.in.(income,expense),and(type.eq.transfer,investment_id.not.is.null)")
           .gte("date", toISODate(monthStart)),
       ]);
 
@@ -308,13 +311,17 @@ const DashboardPage = () => {
       setCards((cardsRes.data as CardRow[] | null) ?? []);
       setCardCommitments((cardCommitRes.data as CardCommitmentRow[] | null) ?? []);
       setCardTransactions((cardTxRes.data as CardTxRow[] | null) ?? []);
-      setCumulativePendingTxs((cumulativePendingRes.data as Pick<TransactionRow, "id" | "card_id" | "amount" | "type" | "status" | "date">[] | null) ?? []);
+      setCumulativePendingTxs((cumulativePendingRes.data as Pick<TransactionRow, "id" | "card_id" | "amount" | "type" | "status" | "date" | "investment_id" | "transfer_direction">[] | null) ?? []);
       setActiveDebts((activeDebtsRes.data as (DebtForProjection & { due_date: string })[] | null) ?? []);
       setScheduledMonth((schedMonthRes.data as ScheduledPaymentRow[] | null) ?? []);
       setInvestments((investmentsRes.data as { type: string; amount_invested: number; current_value: number }[] | null) ?? []);
       setPaidNetSinceMonthStart(
-        ((paidSinceRes.data as { amount: number; type: string }[] | null) ?? []).reduce(
-          (sum, t) => sum + (t.type === "income" ? Number(t.amount || 0) : -Number(t.amount || 0)),
+        ((paidSinceRes.data as { amount: number; type: string; transfer_direction: string | null }[] | null) ?? []).reduce(
+          (sum, t) => {
+            // Entrada: receita ou resgate (transfer 'in'); saída: despesa ou aporte (transfer 'out').
+            const inflow = t.type === "income" || (t.type === "transfer" && t.transfer_direction === "in");
+            return sum + (inflow ? Number(t.amount || 0) : -Number(t.amount || 0));
+          },
           0,
         ),
       );
@@ -413,6 +420,10 @@ const DashboardPage = () => {
   }, [totals.realizedBalance, totals.previousRealizedBalance]);
 
   const totalBankBalance = useMemo(() => accounts.reduce((sum, account) => sum + Number(account.balance || 0), 0), [accounts]);
+
+  // Patrimônio = caixa (soma das contas) + valor atual dos investimentos. O
+  // investido fica FORA do Saldo Atual/Caixa Projetado, mas soma aqui.
+  const patrimonio = useMemo(() => totalBankBalance + investmentTotals.current, [totalBankBalance, investmentTotals]);
 
   // Faturas de cartão que vencem no mês visível, tratadas como UMA despesa
   // pendente única na data de vencimento. Se a fatura já foi paga (via
@@ -652,13 +663,17 @@ const DashboardPage = () => {
       .filter((tx) => !tx.card_id)
       // Exclui transferências: são neutras ao caixa total, mas geram 2 rows
       // (out/in) que caíam ambas no ramo -amount, subtraindo 2x do fluxo (F59).
-      .filter((tx) => tx.type === "income" || tx.type === "expense")
+      .filter((tx) => tx.type === "income" || tx.type === "expense" || (tx.type === "transfer" && Boolean(tx.investment_id)))
       .filter((tx) => (flowTab === "realized" ? tx.status === "paid" : tx.status === "paid" || tx.status === "pending" || tx.status === null))
       .forEach((tx) => {
         const day = new Date(`${tx.date}T00:00:00`).getDate();
         const index = day - 1;
         if (index < 0 || index >= rows.length) return;
-        rows[index].change += tx.type === "income" ? Number(tx.amount || 0) : -Number(tx.amount || 0);
+        // Aporte de investimento (transfer 'out') sai; resgate (transfer 'in') entra.
+        const signed = tx.type === "transfer"
+          ? (tx.transfer_direction === "in" ? Number(tx.amount || 0) : -Number(tx.amount || 0))
+          : tx.type === "income" ? Number(tx.amount || 0) : -Number(tx.amount || 0);
+        rows[index].change += signed;
       });
 
     // Inject projected card-invoice payments on their due date (only on
@@ -782,7 +797,7 @@ const DashboardPage = () => {
             <p className={cn("mt-1 text-2xl font-bold tabular-nums", projectedDelta >= 0 ? "text-success" : "text-destructive")}>
               {projectedDelta >= 0 ? "+" : ""}{ptCurrency.format(projectedDelta)}
             </p>
-            <p className="text-xs text-muted-foreground">Receitas − despesas pendentes</p>
+            <p className="text-xs text-muted-foreground">Entradas − saídas previstas</p>
           </div>
         </CardContent>
       </Card>
@@ -1035,6 +1050,10 @@ const DashboardPage = () => {
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">{investmentTotals.count} ativo{investmentTotals.count === 1 ? "" : "s"}</p>
+                <div className="mt-1 flex items-center justify-between border-t border-border pt-2 text-sm">
+                  <span className="font-semibold text-foreground">Patrimônio</span>
+                  <span className="font-bold tabular-nums text-foreground">{ptCurrency.format(patrimonio)}</span>
+                </div>
               </div>
             )}
           </CardContent>

@@ -72,6 +72,8 @@ type TransactionRow = {
   linked_user_id?: string | null;
   linked_pair_id?: string | null;
   transfer_group_id?: string | null;
+  investment_id?: string | null;
+  transfer_direction?: string | null;
   categories?: { id?: string; name?: string; color?: string | null; type?: string | null; icon?: string | null } | { id?: string; name?: string; color?: string | null; type?: string | null; icon?: string | null }[] | null;
   accounts?: { id?: string; name?: string; institution?: string | null } | { id?: string; name?: string; institution?: string | null }[] | null;
   cards?: { id?: string; name?: string; brand?: string | null } | { id?: string; name?: string; brand?: string | null }[] | null;
@@ -149,7 +151,7 @@ const TransactionsPage = () => {
   const [accountBalances, setAccountBalances] = useState<Array<{ id: string; balance: number }>>([]);
   const [cardsForCycle, setCardsForCycle] = useState<Array<{ id: string; closing_day: number | null; due_day: number | null }>>([]);
   const [cardTxsForCycle, setCardTxsForCycle] = useState<Array<{ card_id: string | null; amount: number; date: string; status: string | null }>>([]);
-  const [cumulativePendingTxs, setCumulativePendingTxs] = useState<Array<{ type: string; amount: number; date: string; status: string | null }>>([]);
+  const [cumulativePendingTxs, setCumulativePendingTxs] = useState<Array<{ type: string; amount: number; date: string; status: string | null; investment_id?: string | null; transfer_direction?: string | null }>>([]);
   const [cumulativeDebts, setCumulativeDebts] = useState<DebtForProjection[]>([]);
 
   const [typeFilter, setTypeFilter] = useState<"all" | "income" | "expense" | "transfer">("all");
@@ -266,7 +268,7 @@ const TransactionsPage = () => {
         .lte("date", cardRangeEnd),
       supabase
         .from("transactions")
-        .select("type, amount, date, status")
+        .select("type, amount, date, status, investment_id, transfer_direction")
         .neq("status", "paid")
         .is("card_id", null)
         .gte("date", cumulativeStartIso)
@@ -310,7 +312,7 @@ const TransactionsPage = () => {
     setAccountBalances((balancesRes.data as Array<{ id: string; balance: number }> | null) ?? []);
     setCardsForCycle((cardsCycleRes.data as Array<{ id: string; closing_day: number | null; due_day: number | null }> | null) ?? []);
     setCardTxsForCycle((cardTxsRes.data as Array<{ card_id: string | null; amount: number; date: string; status: string | null }> | null) ?? []);
-    setCumulativePendingTxs((cumulativePendingRes.data as Array<{ type: string; amount: number; date: string; status: string | null }> | null) ?? []);
+    setCumulativePendingTxs((cumulativePendingRes.data as Array<{ type: string; amount: number; date: string; status: string | null; investment_id?: string | null; transfer_direction?: string | null }> | null) ?? []);
     setCumulativeDebts((cumulativeDebtsRes.data as DebtForProjection[] | null) ?? []);
     setLoading(false);
   }, [family?.id, monthEnd, monthStart]);
@@ -1256,7 +1258,7 @@ const TransactionsPage = () => {
                     const valueColor = isInvoicePay ? "text-info" : tx.type === "income" ? "text-success" : tx.type === "expense" ? "text-destructive" : "text-info";
 
                     return (
-                      <TableRow key={tx.id} className="group cursor-pointer border-b border-border bg-transparent hover:bg-secondary" onClick={() => openEdit(tx)}>
+                      <TableRow key={tx.id} className="group cursor-pointer border-b border-border bg-transparent hover:bg-secondary" onClick={() => { if (tx.investment_id) { window.location.href = "/investments"; return; } openEdit(tx); }}>
                         <TableCell className="px-4 py-3 text-sm text-muted-foreground">{formatDateDDMM(tx.date)}</TableCell>
                         <TableCell className="px-4 py-3 text-sm font-medium text-foreground"><span>{tx.description || "Sem descrição"}</span>{installmentLabel && <span className="text-muted-foreground">{installmentLabel}</span>}{isRecurringRow && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary"><Repeat className="h-3 w-3" />Recorrente</span>}{tx.linked_pair_id && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-info/15 px-2 py-0.5 text-[10px] font-semibold text-info">↔ {linkedMember?.name ?? "Vinculada"}</span>}</TableCell>
                         <TableCell className="px-4 py-3 text-sm text-muted-foreground">{isInvoicePay ? (<div className="flex items-center gap-2 text-info"><CreditCard className="h-3.5 w-3.5" />Pagamento de fatura</div>) : (<div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: category?.color || "hsl(var(--muted-foreground))" }} />{category?.name || "Sem categoria"}</div>)}</TableCell>
@@ -1269,7 +1271,7 @@ const TransactionsPage = () => {
                         </TableCell>
                         <TableCell className="px-4 py-3 text-sm text-muted-foreground">{tx.card_id ? <span className="inline-flex items-center gap-1"><CreditCard className="h-3.5 w-3.5" />{card?.name || "Cartão"}</span> : account?.name || "Sem conta"}</TableCell>
                         <TableCell className="px-4 py-3 text-sm text-muted-foreground"><span className="inline-flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-[11px] font-bold text-foreground">{memberInitials}</span><span className="text-foreground">{memberName}</span></span></TableCell>
-                        <TableCell className="px-4 py-3"><div className="flex justify-end gap-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"><button type="button" aria-label="Editar transação" className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); openEdit(tx); }}><Pencil className="h-4 w-4" /></button>{computedStatus !== "paid" && !(tx.card_id && tx.type === "expense") && <button type="button" aria-label="Marcar como paga" className="text-muted-foreground hover:text-success" onClick={(e) => { e.stopPropagation(); void markPaid(tx); }}><CheckCircle className="h-4 w-4" /></button>}<button type="button" aria-label="Excluir transação" className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); openDelete(tx); }}><Trash2 className="h-4 w-4" /></button></div></TableCell>
+                        <TableCell className="px-4 py-3">{tx.investment_id ? (<div className="flex justify-end"><span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">Investimento</span></div>) : (<div className="flex justify-end gap-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"><button type="button" aria-label="Editar transação" className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); openEdit(tx); }}><Pencil className="h-4 w-4" /></button>{computedStatus !== "paid" && !(tx.card_id && tx.type === "expense") && <button type="button" aria-label="Marcar como paga" className="text-muted-foreground hover:text-success" onClick={(e) => { e.stopPropagation(); void markPaid(tx); }}><CheckCircle className="h-4 w-4" /></button>}<button type="button" aria-label="Excluir transação" className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); openDelete(tx); }}><Trash2 className="h-4 w-4" /></button></div>)}</TableCell>
                       </TableRow>
                     );
                   })}
