@@ -50,3 +50,26 @@ export async function deleteInvestment(investmentId: string): Promise<{ error?: 
   const { error } = await supabase.rpc("invest_delete", { p_investment_id: investmentId });
   return { error: error?.message };
 }
+
+// Cria uma regra de aporte recorrente (dia do mês) e já dispara a ocorrência
+// deste mês se o dia já passou.
+export async function createRecurrence(p: {
+  investmentId: string;
+  accountId: string;
+  amount: number;
+  day: number;
+}): Promise<{ error?: string }> {
+  const { error } = await supabase.rpc("invest_create_recurrence", {
+    p_investment_id: p.investmentId,
+    p_account_id: p.accountId,
+    p_amount: p.amount,
+    p_day: p.day,
+  });
+  return { error: error?.message };
+}
+
+// Dispara as ocorrências vencidas das regras de aporte recorrente (fallback do
+// cron: roda ao abrir o app). Best-effort — ignora erro se a RPC ainda não existe.
+export async function runRecurrences(): Promise<void> {
+  await supabase.rpc("invest_run_recurrences");
+}

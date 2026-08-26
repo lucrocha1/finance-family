@@ -47,7 +47,7 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { priorityLabel, type PlannedItemRow } from "@/lib/plannedItems";
 import { cn } from "@/lib/utils";
-import { deleteInvestment as rpcDeleteInvestment } from "@/lib/invest";
+import { deleteInvestment as rpcDeleteInvestment, runRecurrences } from "@/lib/invest";
 
 type InvestmentType = "stocks" | "crypto" | "fixed_income" | "fund" | "savings" | "real_estate" | "other";
 type SortOption = "highest_value" | "highest_return" | "newest" | "name_az";
@@ -182,6 +182,8 @@ const InvestmentsPage = () => {
     }
 
     setLoading(true);
+    // Dispara aportes recorrentes vencidos antes de carregar (fallback do cron).
+    await runRecurrences();
     const [invRes, plannedRes, accRes, movRes] = await Promise.all([
       supabase.from("investments").select("*").order("created_at", { ascending: false }),
       supabase.from("planned_items").select("*").eq("kind", "investment").order("created_at", { ascending: false }),

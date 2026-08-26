@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/sonner";
-import { contribute, redeem } from "@/lib/invest";
+import { contribute, createRecurrence, redeem } from "@/lib/invest";
 
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const digitsToValue = (d: string) => Number(d || "0") / 100;
@@ -30,6 +31,7 @@ export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onC
   const [amountDigits, setAmountDigits] = useState("");
   const [marketDigits, setMarketDigits] = useState("");
   const [date, setDate] = useState(todayIso());
+  const [repeat, setRepeat] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -38,6 +40,7 @@ export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onC
       setAmountDigits("");
       setMarketDigits(investment ? valueToDigits(investment.current_value) : "");
       setDate(todayIso());
+      setRepeat(false);
     }
   }, [open, investment, accounts]);
 
@@ -61,14 +64,16 @@ export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onC
     setSaving(true);
     const res =
       mode === "aporte"
-        ? await contribute({ investmentId: investment.id, accountId, amount, date })
+        ? repeat
+          ? await createRecurrence({ investmentId: investment.id, accountId, amount, day: Number(date.slice(8, 10)) })
+          : await contribute({ investmentId: investment.id, accountId, amount, date })
         : await redeem({ investmentId: investment.id, accountId, amount, marketValue: market });
     setSaving(false);
     if (res.error) {
       toast.error(res.error);
       return;
     }
-    toast.success(mode === "aporte" ? "Aporte registrado" : "Resgate registrado");
+    toast.success(mode === "aporte" ? (repeat ? "Aporte recorrente criado" : "Aporte registrado") : "Resgate registrado");
     onClose();
     onDone();
   };
@@ -114,13 +119,24 @@ export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onC
           </div>
 
           {mode === "aporte" && (
-            <div className="space-y-2">
-              <Label>Data</Label>
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              <p className="text-xs text-muted-foreground">
-                Data futura entra como agendado — o investido só sobe quando o aporte for marcado como pago.
-              </p>
-            </div>
+            <>
+              <div className="space-y-2">
+                <Label>Data</Label>
+                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={repeat} />
+                <p className="text-xs text-muted-foreground">
+                  {repeat
+                    ? "Recorrente usa o dia do mês selecionado acima."
+                    : "Data futura entra como agendado — o investido só sobe quando o aporte for marcado como pago."}
+                </p>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 p-3">
+                <div>
+                  <Label className="text-sm">Repetir todo mês</Label>
+                  <p className="text-xs text-muted-foreground">Aporta automaticamente no dia {Number(date.slice(8, 10))} de cada mês.</p>
+                </div>
+                <Switch checked={repeat} onCheckedChange={setRepeat} />
+              </div>
+            </>
           )}
         </div>
 
