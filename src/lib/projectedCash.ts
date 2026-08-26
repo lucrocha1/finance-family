@@ -26,6 +26,11 @@ const toIso = (d: Date) => {
 export type PendingTx = {
   type: string | null;
   amount: number | null;
+  // Aporte/resgate são transfer de UMA perna com investment_id; a direção dá o
+  // sinal no caixa (out = aporte/saída, in = resgate/entrada). Transferência
+  // entre contas tem investment_id null e continua neutra.
+  investment_id?: string | null;
+  transfer_direction?: string | null;
   // status, card_id, date podem existir no row, não precisamos aqui — o
   // chamador já filtra antes de passar.
 };
@@ -75,6 +80,8 @@ export type ProjectedCashResult = {
   pendingExpense: number;
   debtOutflow: number; // total a pagar (i_owe) na janela
   debtInflow: number; // total a receber (they_owe) na janela
+  investmentOutflow: number; // aportes pendentes na janela (saída para investir)
+  investmentInflow: number; // resgates pendentes na janela (entrada de resgate)
 };
 
 export const computeProjectedCash = (input: ProjectedCashInput): ProjectedCashResult => {
@@ -90,6 +97,8 @@ export const computeProjectedCash = (input: ProjectedCashInput): ProjectedCashRe
       pendingExpense: 0,
       debtOutflow: 0,
       debtInflow: 0,
+      investmentOutflow: 0,
+      investmentInflow: 0,
     };
   }
 
@@ -107,6 +116,15 @@ export const computeProjectedCash = (input: ProjectedCashInput): ProjectedCashRe
     .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
   const pendingExpense = input.cumulativePendingTxs
     .filter((tx) => tx.type === "expense")
+    .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+  // Transferências de investimento PENDENTES (as pagas já estão no saldo). Aporte
+  // (out) sai do caixa; resgate (in) entra. Transferência entre contas (sem
+  // investment_id) é neutra e não entra em nenhuma soma.
+  const investmentOutflow = input.cumulativePendingTxs
+    .filter((tx) => tx.type === "transfer" && tx.investment_id && tx.transfer_direction === "out")
+    .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+  const investmentInflow = input.cumulativePendingTxs
+    .filter((tx) => tx.type === "transfer" && tx.investment_id && tx.transfer_direction === "in")
     .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
 
   let cardInvoiceTotal = 0;
@@ -200,7 +218,8 @@ export const computeProjectedCash = (input: ProjectedCashInput): ProjectedCashRe
   }
 
   const projected =
-    input.totalBankBalance + pendingIncome - pendingExpense - cardInvoiceTotal + debtInflow - debtOutflow;
+    input.totalBankBalance + pendingIncome - pendingExpense - cardInvoiceTotal
+    + debtInflow - debtOutflow + investmentInflow - investmentOutflow;
   return {
     projected,
     delta: projected - input.totalBankBalance,
@@ -209,5 +228,7 @@ export const computeProjectedCash = (input: ProjectedCashInput): ProjectedCashRe
     pendingExpense,
     debtOutflow,
     debtInflow,
+    investmentOutflow,
+    investmentInflow,
   };
 };
