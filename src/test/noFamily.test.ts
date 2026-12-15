@@ -27,6 +27,8 @@ const CLEAN = [
   "src/pages/Schedule.tsx",
   "src/pages/ImportCsv.tsx",
   "src/pages/Settings.tsx",
+  "src/pages/Debts.tsx",
+  "src/pages/DebtDetail.tsx",
 ];
 
 it.each(CLEAN)("%s não conhece família", (f) => expect(readFileSync(f, "utf8")).not.toMatch(FORBIDDEN));

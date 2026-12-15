@@ -21,13 +21,12 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
+import { counterpartLabel as labelOf } from "@/lib/debtCounterpart";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
 type DebtType = "debt" | "loan";
 type DebtDirection = "i_owe" | "they_owe";
-type CounterpartType = "person" | "company" | "family_member";
 type DebtStatus = "active" | "paid_off" | "renegotiated";
 type InterestType = "monthly" | "yearly" | "total";
 type Priority = "low" | "medium" | "high" | "urgent";
@@ -40,8 +39,7 @@ type DebtRow = {
   type: DebtType;
   direction: DebtDirection;
   counterpart_name: string | null;
-  counterpart_type: CounterpartType;
-  counterpart_member_id: string | null;
+  counterpart_type: string | null;
   original_amount: number;
   iof_amount: number | null;
   total_with_interest: number | null;
@@ -115,7 +113,6 @@ const priorityClasses: Record<Priority, string> = {
 const DebtDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { family, members } = useFamily();
   const { user } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -137,16 +134,6 @@ const DebtDetailPage = () => {
 
   const [simMonthlyDigits, setSimMonthlyDigits] = useState("");
 
-  const memberMap = useMemo(() => {
-    const map = new Map<string, string>();
-    members.forEach((member) => {
-      const label = member.profiles?.full_name?.trim() || member.profiles?.email || "Membro";
-      map.set(member.user_id, label);
-      map.set(member.id, label);
-    });
-    return map;
-  }, [members]);
-
   const getTotal = useCallback((item: DebtRow) => item.total_with_interest ?? item.original_amount, []);
 
   const getUiStatus = useCallback(
@@ -161,16 +148,15 @@ const DebtDetailPage = () => {
   );
 
   const loadData = useCallback(async () => {
-    if (!family?.id || !id) {
+    if (!user?.id || !id) {
       setLoading(false);
       return;
     }
 
     setLoading(true);
 
-    // Sem .eq("family_id"): a RLS (user_id = auth.uid()) já isola por usuário;
-    // filtrar family_id escondia linhas com family_id defasado, divergindo das
-    // demais telas. Os filtros por id/debt_id continuam.
+    // A RLS (user_id = auth.uid()) já isola por usuário. Os filtros por
+    // id/debt_id continuam.
     const [debtRes, paymentsRes, accountsRes] = await Promise.all([
       supabase.from("debts").select("*").eq("id", id).maybeSingle(),
       supabase.from("debt_payments").select("*").eq("debt_id", id).order("date", { ascending: false }),
@@ -192,8 +178,7 @@ const DebtDetailPage = () => {
       type: ((raw.type as DebtType | null) ?? "debt") as DebtType,
       direction: ((raw.direction as DebtDirection | null) ?? "i_owe") as DebtDirection,
       counterpart_name: (raw.counterpart_name as string | null) ?? null,
-      counterpart_type: ((raw.counterpart_type as CounterpartType | null) ?? "person") as CounterpartType,
-      counterpart_member_id: (raw.counterpart_member_id as string | null) ?? null,
+      counterpart_type: (raw.counterpart_type as string | null) ?? "person",
       original_amount: Number(raw.original_amount ?? 0),
       iof_amount: raw.iof_amount === null || raw.iof_amount === undefined ? null : Number(raw.iof_amount),
       total_with_interest: raw.total_with_interest === null || raw.total_with_interest === undefined ? null : Number(raw.total_with_interest),
@@ -231,19 +216,13 @@ const DebtDetailPage = () => {
     const simDefault = normalizedDebt.installment_amount && normalizedDebt.installment_amount > 0 ? normalizedDebt.installment_amount : remaining / 12;
     setSimMonthlyDigits(toMoneyDigits(simDefault || 0));
     setLoading(false);
-  }, [family?.id, getTotal, id, navigate]);
+  }, [user?.id, getTotal, id, navigate]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  const counterpartLabel = useMemo(() => {
-    if (!debt) return "-";
-    if (debt.counterpart_type === "family_member") {
-      return debt.counterpart_member_id ? memberMap.get(debt.counterpart_member_id) || debt.counterpart_name || "Membro" : "Membro";
-    }
-    return debt.counterpart_name || "Sem nome";
-  }, [debt, memberMap]);
+  const counterpartLabel = useMemo(() => (debt ? labelOf(debt) : "-"), [debt]);
 
   const total = debt ? getTotal(debt) : 0;
   const remaining = debt ? Math.max(0, total - Number(debt.amount_paid || 0)) : 0;
@@ -322,7 +301,7 @@ const DebtDetailPage = () => {
   };
 
   const registerPayment = async () => {
-    if (!debt || !family?.id || !user?.id) return;
+    if (!debt || !user?.id) return;
 
     const parsed = paymentSchema.safeParse({
       amountCents: Number(payAmountDigits || "0"),
@@ -352,7 +331,6 @@ const DebtDetailPage = () => {
     if (payAccountId !== "none") {
       const isReceiving = debt.direction === "they_owe";
       const txRes = await supabase.from("transactions").insert({
-        family_id: family.id,
         user_id: user.id,
         type: isReceiving ? "income" : "expense",
         description: `${isReceiving ? "Recebimento" : "Pagamento"} de dívida — ${debt.name}`,
@@ -377,7 +355,6 @@ const DebtDetailPage = () => {
       installment_number: targetInstallment,
       notes: parsed.data.notes?.trim() || null,
       user_id: user.id,
-      family_id: family.id,
       transaction_id: transactionId,
     });
 

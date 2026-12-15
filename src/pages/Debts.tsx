@@ -30,13 +30,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
+import { counterpartLabel, editableCounterpartType, type EditableCounterpartType } from "@/lib/debtCounterpart";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
 type DebtType = "debt" | "loan";
 type DebtDirection = "i_owe" | "they_owe";
-type CounterpartType = "person" | "company" | "family_member";
 type DebtStatus = "active" | "paid_off" | "renegotiated";
 type InterestType = "monthly" | "yearly" | "total";
 type Priority = "low" | "medium" | "high" | "urgent";
@@ -47,14 +46,12 @@ type SortOption = "highest_remaining" | "nearest_due" | "priority" | "newest" | 
 type DebtRow = {
   id: string;
   user_id: string;
-  family_id: string;
   name: string;
   description: string | null;
   type: DebtType;
   direction: DebtDirection;
   counterpart_name: string | null;
-  counterpart_type: CounterpartType;
-  counterpart_member_id: string | null;
+  counterpart_type: string | null;
   original_amount: number;
   total_with_interest: number | null;
   iof_amount: number | null;
@@ -86,9 +83,8 @@ const debtSchema = z
     type: z.enum(["debt", "loan"]),
     direction: z.enum(["i_owe", "they_owe"]),
     name: z.string().trim().min(2, "Nome obrigatório").max(120, "Máximo 120 caracteres"),
-    counterpartType: z.enum(["person", "company", "family_member"]),
+    counterpartType: z.enum(["person", "company"]),
     counterpartName: z.string().trim().max(120).optional(),
-    counterpartMemberId: z.string().trim().optional(),
     originalAmountCents: z.number().int().min(1, "Valor original obrigatório").max(100_000_000_000, "Valor muito alto"),
     hasInterest: z.boolean(),
     interestRate: z.number().min(0).max(999).optional(),
@@ -101,15 +97,7 @@ const debtSchema = z
     description: z.string().trim().max(400).optional(),
   })
   .superRefine((values, ctx) => {
-    if (values.counterpartType === "family_member" && !values.counterpartMemberId) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["counterpartMemberId"],
-        message: "Selecione o membro da família",
-      });
-    }
-
-    if (values.counterpartType !== "family_member" && !(values.counterpartName ?? "").trim()) {
+    if (!(values.counterpartName ?? "").trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["counterpartName"],
@@ -176,7 +164,6 @@ const priorityColor: Record<Priority, string> = {
 };
 
 const DebtsPage = () => {
-  const { family, members } = useFamily();
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -205,9 +192,8 @@ const DebtsPage = () => {
   const [type, setType] = useState<DebtType>("debt");
   const [direction, setDirection] = useState<DebtDirection>("i_owe");
   const [name, setName] = useState("");
-  const [counterpartType, setCounterpartType] = useState<CounterpartType>("person");
+  const [counterpartType, setCounterpartType] = useState<EditableCounterpartType>("person");
   const [counterpartName, setCounterpartName] = useState("");
-  const [counterpartMemberId, setCounterpartMemberId] = useState<string>("");
   const [originalAmountDigits, setOriginalAmountDigits] = useState("");
   const [iofDigits, setIofDigits] = useState("");
   const [hasInterest, setHasInterest] = useState(false);
@@ -225,16 +211,14 @@ const DebtsPage = () => {
   const [paymentNotes, setPaymentNotes] = useState("");
 
   const loadData = useCallback(async () => {
-    if (!family?.id) {
+    if (!user?.id) {
       setDebts([]);
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    // Sem .eq("family_id"): a RLS (user_id = auth.uid()) já isola; filtrar
-    // family_id escondia dívidas com family_id defasado que o Dashboard/Agenda
-    // (que não filtram) mostram — divergência entre telas.
+    // A RLS (user_id = auth.uid()) já isola as dívidas do usuário.
     const { data, error } = await supabase.from("debts").select("*").order("created_at", { ascending: false });
 
     if (error) {
@@ -246,14 +230,12 @@ const DebtsPage = () => {
     const normalized = ((data as Record<string, unknown>[] | null) ?? []).map<DebtRow>((row) => ({
       id: String(row.id ?? ""),
       user_id: String(row.user_id ?? ""),
-      family_id: String(row.family_id ?? family.id),
       name: String(row.name ?? "Dívida"),
       description: (row.description as string | null) ?? null,
       type: ((row.type as DebtType | null) ?? "debt") as DebtType,
       direction: ((row.direction as DebtDirection | null) ?? "i_owe") as DebtDirection,
       counterpart_name: (row.counterpart_name as string | null) ?? null,
-      counterpart_type: ((row.counterpart_type as CounterpartType | null) ?? "person") as CounterpartType,
-      counterpart_member_id: (row.counterpart_member_id as string | null) ?? null,
+      counterpart_type: (row.counterpart_type as string | null) ?? "person",
       original_amount: Number(row.original_amount ?? 0),
       total_with_interest: row.total_with_interest === null || row.total_with_interest === undefined ? null : Number(row.total_with_interest),
       iof_amount: row.iof_amount === null || row.iof_amount === undefined ? null : Number(row.iof_amount),
@@ -274,31 +256,12 @@ const DebtsPage = () => {
 
     setDebts(normalized);
     setLoading(false);
-  }, [family?.id]);
+  }, [user?.id]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  const memberNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    members.forEach((member) => {
-      const label = member.profiles?.full_name?.trim() || member.profiles?.email || "Membro";
-      map.set(member.user_id, label);
-      map.set(member.id, label);
-    });
-    return map;
-  }, [members]);
-
-  const resolveCounterpartName = useCallback(
-    (debt: DebtRow) => {
-      if (debt.counterpart_type === "family_member") {
-        return debt.counterpart_member_id ? memberNameMap.get(debt.counterpart_member_id) || debt.counterpart_name || "Membro" : "Membro";
-      }
-      return debt.counterpart_name || "Sem nome";
-    },
-    [memberNameMap],
-  );
 
   const getTotal = (debt: DebtRow) => debt.total_with_interest ?? debt.original_amount;
   const getRemaining = (debt: DebtRow) => Math.max(0, getTotal(debt) - Number(debt.amount_paid || 0));
@@ -430,7 +393,6 @@ const DebtsPage = () => {
     setName("");
     setCounterpartType("person");
     setCounterpartName("");
-    setCounterpartMemberId("");
     setOriginalAmountDigits("");
     setIofDigits("");
     setHasInterest(false);
@@ -455,9 +417,8 @@ const DebtsPage = () => {
     setType(debt.type);
     setDirection(debt.direction);
     setName(debt.name);
-    setCounterpartType(debt.counterpart_type);
+    setCounterpartType(editableCounterpartType(debt.counterpart_type));
     setCounterpartName(debt.counterpart_name ?? "");
-    setCounterpartMemberId(debt.counterpart_member_id ?? "");
     setOriginalAmountDigits(toMoneyDigits(debt.original_amount));
     setIofDigits(debt.iof_amount ? toMoneyDigits(debt.iof_amount) : "");
     setHasInterest(Boolean(debt.has_interest));
@@ -474,7 +435,7 @@ const DebtsPage = () => {
   };
 
   const saveDebt = async () => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
 
     const parsed = debtSchema.safeParse({
       type,
@@ -482,7 +443,6 @@ const DebtsPage = () => {
       name,
       counterpartType,
       counterpartName,
-      counterpartMemberId,
       originalAmountCents: Number(originalAmountDigits || "0"),
       hasInterest,
       interestRate: Number(interestRate.replace(",", ".") || "0"),
@@ -533,19 +493,15 @@ const DebtsPage = () => {
           ? "paid_off"
           : "active";
 
-    const selectedMemberName = parsed.data.counterpartMemberId ? memberNameMap.get(parsed.data.counterpartMemberId) : null;
 
     const payload = {
       name: parsed.data.name,
       description: parsed.data.description?.trim() || null,
       type: parsed.data.type,
       direction: parsed.data.direction,
-      counterpart_name:
-        parsed.data.counterpartType === "family_member"
-          ? selectedMemberName || parsed.data.counterpartName?.trim() || "Membro"
-          : parsed.data.counterpartName?.trim() || null,
+      counterpart_name: parsed.data.counterpartName?.trim() || null,
       counterpart_type: parsed.data.counterpartType,
-      counterpart_member_id: parsed.data.counterpartType === "family_member" ? parsed.data.counterpartMemberId || null : null,
+      counterpart_member_id: null,
       original_amount: parsed.data.originalAmountCents / 100,
       total_with_interest: totalWithInterest,
       iof_amount: parsed.data.type === "loan" ? iofAmount : 0,
@@ -568,7 +524,7 @@ const DebtsPage = () => {
 
     const { error } = editing
       ? await supabase.from("debts").update(payload).eq("id", editing.id)
-      : await supabase.from("debts").insert({ ...payload, user_id: user.id, family_id: family.id });
+      : await supabase.from("debts").insert({ ...payload, user_id: user.id });
 
     setSaving(false);
 
@@ -630,7 +586,7 @@ const DebtsPage = () => {
   };
 
   const registerPayment = async () => {
-    if (!family?.id || !user?.id || !paymentDebt) return;
+    if (!user?.id || !paymentDebt) return;
 
     const parsed = paymentSchema.safeParse({
       amountCents: Number(paymentAmountDigits || "0"),
@@ -662,7 +618,6 @@ const DebtsPage = () => {
       installment_number: nextInstallment,
       notes: parsed.data.notes?.trim() || null,
       user_id: user.id,
-      family_id: family.id,
     });
 
     if (paymentInsert.error) {
@@ -822,7 +777,6 @@ const DebtsPage = () => {
             const remaining = getRemaining(debt);
             const percent = clampPercent(total > 0 ? (Number(debt.amount_paid || 0) / total) * 100 : 0);
             const uiStatus = getUiStatus(debt);
-            const isFamily = debt.counterpart_type === "family_member";
 
             const nextInstallment = debt.has_installments ? Math.min((debt.installments_paid ?? 0) + 1, debt.total_installments ?? 1) : null;
 
@@ -845,13 +799,13 @@ const DebtsPage = () => {
                         ) : debt.counterpart_type === "company" ? (
                           <Building2 strokeWidth={1.6} className="h-5 w-5 text-foreground" />
                         ) : (
-                          <span className="text-sm font-semibold text-foreground">{resolveCounterpartName(debt).slice(0, 2).toUpperCase()}</span>
+                          <span className="text-sm font-semibold text-foreground">{counterpartLabel(debt).slice(0, 2).toUpperCase()}</span>
                         )}
                       </div>
 
                       <div>
                         <p className="text-base font-semibold text-foreground">{debt.name}</p>
-                        <p className="text-sm text-muted-foreground">{resolveCounterpartName(debt)}</p>
+                        <p className="text-sm text-muted-foreground">{counterpartLabel(debt)}</p>
                       </div>
                     </div>
 
@@ -864,7 +818,6 @@ const DebtsPage = () => {
                       {debt.direction === "i_owe" ? "Eu devo" : "Me devem"}
                     </span>
 
-                    {isFamily && <p className="text-xs text-muted-foreground">Membro da família</p>}
                   </div>
 
                   <div className="space-y-2">
@@ -983,46 +936,26 @@ const DebtsPage = () => {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>Quem é a outra parte?</Label>
-                <Select value={counterpartType} onValueChange={(value: CounterpartType) => setCounterpartType(value)}>
+                <Select value={counterpartType} onValueChange={(value: EditableCounterpartType) => setCounterpartType(value)}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="border-border bg-card text-card-foreground">
                     <SelectItem value="person">Pessoa</SelectItem>
                     <SelectItem value="company">Empresa/Banco</SelectItem>
-                    <SelectItem value="family_member">Membro da família</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
-              {counterpartType === "family_member" ? (
-                <div className="space-y-2">
-                  <Label>Membro</Label>
-                  <Select value={counterpartMemberId || "none"} onValueChange={(value) => setCounterpartMemberId(value === "none" ? "" : value)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione" />
-                    </SelectTrigger>
-                    <SelectContent className="border-border bg-card text-card-foreground">
-                      <SelectItem value="none">Selecione</SelectItem>
-                      {members.map((member) => (
-                        <SelectItem key={member.user_id} value={member.user_id}>
-                          {member.profiles?.full_name?.trim() || member.profiles?.email || "Membro"}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <Label>{counterpartType === "person" ? "Nome da pessoa" : "Nome da empresa/banco"}</Label>
-                  <Input
-                    value={counterpartName}
-                    onChange={(event) => setCounterpartName(event.target.value)}
-                    placeholder={counterpartType === "person" ? "Nome da pessoa" : "Nome da empresa/banco"}
-                    maxLength={120}
-                  />
-                </div>
-              )}
+              <div className="space-y-2">
+                <Label>{counterpartType === "person" ? "Nome da pessoa" : "Nome da empresa/banco"}</Label>
+                <Input
+                  value={counterpartName}
+                  onChange={(event) => setCounterpartName(event.target.value)}
+                  placeholder={counterpartType === "person" ? "Nome da pessoa" : "Nome da empresa/banco"}
+                  maxLength={120}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
