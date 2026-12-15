@@ -173,7 +173,7 @@
     box-shadow: var(--glass-shadow);
     transition: border-color 0.3s;
   }
-  .glass-card > * {
+  :where(.glass-card > *) {
     position: relative;
     z-index: 1;
   }

@@ -27,6 +27,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/lib/invoicePayment";
 import { DATA_OTHER, rampColor } from "@/lib/chartColors";
+import { toCategorySlices } from "@/lib/categorySlices";
 
 type PeriodOption = "month" | "3months" | "6months" | "year" | "custom";
 type TxRow = {
@@ -185,6 +186,12 @@ const ReportsPage = () => {
       .map((item, index) => ({ ...item, color: rampColor(index), rank: index + 1, percent: total > 0 ? (item.value / total) * 100 : 0 }));
     return { total, items };
   }, [realizedRows]);
+
+  // A pizza mostra as 5 maiores e soma o resto em "Outros"; a lista ao lado continua completa.
+  const categorySlices = useMemo(
+    () => toCategorySlices(categoryExpenses.items.map((item) => ({ key: item.id, name: item.category, value: item.value })), 5).rows,
+    [categoryExpenses.items],
+  );
 
   const trendByCategory = useMemo(() => {
     const top5 = categoryExpenses.items.slice(0, 5);
@@ -354,8 +361,8 @@ const ReportsPage = () => {
                 <AreaChart data={balanceEvolution}>
                   <defs>
                     <linearGradient id="balanceFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--accent))" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="hsl(var(--accent))" stopOpacity={0.05} />
+                      <stop offset="0%" stopColor="hsl(var(--data))" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="hsl(var(--data))" stopOpacity={0.05} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" />
@@ -366,7 +373,7 @@ const ReportsPage = () => {
                     formatter={(value: number) => [ptCurrency.format(value), "Saldo"]}
                     labelFormatter={(label) => `Data: ${label}`}
                   />
-                  <Area type="monotone" dataKey="saldo" stroke="hsl(var(--accent))" fill="url(#balanceFill)" strokeWidth={2.2} />
+                  <Area type="monotone" dataKey="saldo" stroke="hsl(var(--data))" fill="url(#balanceFill)" strokeWidth={2.2} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -386,9 +393,9 @@ const ReportsPage = () => {
               <div className="h-[250px] w-[250px] max-w-full justify-self-center">
                 <ResponsiveContainer>
                   <PieChart>
-                    <Pie data={categoryExpenses.items} dataKey="value" nameKey="category" innerRadius={60} outerRadius={100} paddingAngle={2}>
-                      {categoryExpenses.items.map((entry) => (
-                        <Cell key={entry.id} fill={entry.color} />
+                    <Pie data={categorySlices} dataKey="value" nameKey="name" innerRadius={60} outerRadius={100} paddingAngle={2}>
+                      {categorySlices.map((entry) => (
+                        <Cell key={entry.key} fill={entry.color} />
                       ))}
                     </Pie>
                     <Tooltip

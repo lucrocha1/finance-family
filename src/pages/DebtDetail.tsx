@@ -542,7 +542,7 @@ const DebtDetailPage = () => {
                       row.status === "paid" && "opacity-60",
                       row.status === "overdue" && "bg-destructive/10",
                     )}
-                    style={row.isCurrent ? { boxShadow: "inset 3px 0 0 hsl(var(--accent))" } : undefined}
+                    style={row.isCurrent ? { boxShadow: "inset 3px 0 0 hsl(var(--foreground))" } : undefined}
                   >
                     <td className="px-3 py-3">{row.installment}</td>
                     <td className="px-3 py-3">{formatDate(row.dueDate)}</td>

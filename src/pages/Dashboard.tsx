@@ -917,16 +917,16 @@ const DashboardPage = () => {
                 <AreaChart data={flowData}>
                   <defs>
                     <linearGradient id="flowGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.55} />
-                      <stop offset="60%" stopColor="hsl(var(--primary))" stopOpacity={0.18} />
-                      <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0} />
+                      <stop offset="0%" stopColor="hsl(var(--data))" stopOpacity={0.55} />
+                      <stop offset="60%" stopColor="hsl(var(--data))" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="hsl(var(--data))" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke={chartColors.grid} strokeOpacity={0.65} vertical={false} />
                   <XAxis dataKey="day" tick={{ fill: chartColors.axis, fontSize: 11 }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                   <YAxis tick={{ fill: chartColors.axis, fontSize: 11 }} tickFormatter={(value) => formatCompactBRL(value)} tickLine={false} axisLine={false} width={72} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(value: number) => ptCurrency.format(Number(value || 0))} labelFormatter={(label) => `Dia ${label}`} />
-                  <Area type="monotone" dataKey="saldo" stroke="hsl(var(--primary))" strokeWidth={2} strokeOpacity={flowTab === "projected" ? 0.4 : 1} fill="url(#flowGradient)" />
+                  <Area type="monotone" dataKey="saldo" stroke="hsl(var(--data))" strokeWidth={2} strokeOpacity={flowTab === "projected" ? 0.4 : 1} fill="url(#flowGradient)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

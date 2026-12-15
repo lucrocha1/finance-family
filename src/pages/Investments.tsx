@@ -47,7 +47,7 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { priorityLabel, type PlannedItemRow } from "@/lib/plannedItems";
 import { cn } from "@/lib/utils";
-import { rampColor } from "@/lib/chartColors";
+import { toCategorySlices } from "@/lib/categorySlices";
 import { deleteInvestment as rpcDeleteInvestment, runRecurrences } from "@/lib/invest";
 
 type InvestmentType = "stocks" | "crypto" | "fixed_income" | "fund" | "savings" | "real_estate" | "other";
@@ -253,17 +253,21 @@ const InvestmentsPage = () => {
     // lista — senão o valor entrava no total mas em nenhuma fatia e a pizza
     // somava menos de 100%.
     const knownTypes = new Set(INVESTMENT_TYPES.map((m) => m.value));
-    // Cor pela ordem de valor: o maior tipo leva o ciano mais forte.
-    return INVESTMENT_TYPES.map((meta) => {
-      const value = investments
+    // Cor pela ordem de valor (o maior tipo leva o ciano mais forte); no máximo 5 fatias, o resto em "Outros".
+    const byType = INVESTMENT_TYPES.map((meta) => ({
+      key: meta.value,
+      name: meta.label,
+      value: investments
         .filter((item) => item.type === meta.value || (meta.value === "other" && !knownTypes.has(item.type)))
-        .reduce((sum, item) => sum + Number(item.current_value || 0), 0);
-      const pct = total > 0 ? (value / total) * 100 : 0;
-      return { type: meta.value, label: meta.label, value, pct };
-    })
-      .filter((entry) => entry.value > 0)
-      .sort((a, b) => b.value - a.value)
-      .map((entry, index) => ({ ...entry, fill: rampColor(index) }));
+        .reduce((sum, item) => sum + Number(item.current_value || 0), 0),
+    }));
+    return toCategorySlices(byType, 5).rows.map((slice) => ({
+      type: slice.key,
+      label: slice.name,
+      value: slice.value,
+      pct: total > 0 ? (slice.value / total) * 100 : 0,
+      fill: slice.color,
+    }));
   }, [investments, summary]);
 
   const chartConfig = useMemo(
@@ -731,16 +735,16 @@ const InvestmentsPage = () => {
                 {item.target_value && item.target_value > 0 && (
                   <div className="mt-4 space-y-2">
                     <div className="h-2 overflow-hidden rounded-full bg-secondary">
-                      <div className="h-full rounded-full" style={{ width: `${targetPct}%`, backgroundColor: targetPct >= 100 ? "hsl(var(--success))" : "hsl(var(--accent))" }} />
+                      <div className="h-full rounded-full" style={{ width: `${targetPct}%`, backgroundColor: targetPct >= 100 ? "hsl(var(--success))" : "hsl(var(--data))" }} />
                     </div>
-                    <p className="text-xs text-[hsl(var(--section-label))]">
+                    <p className="text-xs text-muted-foreground">
                       Meta: {ptCurrency.format(item.target_value)} até {formatDate(item.target_date)}
                     </p>
                   </div>
                 )}
 
                 <div className="mt-4 space-y-2 border-t border-border pt-3">
-                  {item.notes ? <p className="truncate text-xs italic text-[hsl(var(--section-label))]">{item.notes}</p> : null}
+                  {item.notes ? <p className="truncate text-xs italic text-muted-foreground">{item.notes}</p> : null}
                   <p className="text-xs text-muted-foreground">Adicionado em {new Date(item.created_at).toLocaleDateString("pt-BR")}</p>
                 </div>
 

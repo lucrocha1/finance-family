@@ -27,6 +27,12 @@ describe("tema do Flow", () => {
       expect(token(n), n).not.toContain("/");
     }
   });
+  it("a regra dos filhos do painel de vidro não vence utilitários como .absolute", () => {
+    // `.glass-card > *` tem o mesmo peso de `.absolute` e vem depois: a camada de botões do cartão
+    // virava `relative` e saía da área visível. Com :where() o peso é zero.
+    expect(css).not.toMatch(/(^|[\s}])\.glass-card\s*>\s*\*\s*\{/);
+    expect(css).toMatch(/:where\(\.glass-card\s*>\s*\*\)\s*\{/);
+  });
   it("o html é sempre escuro", () => {
     expect(html).toMatch(/<html[^>]*class="dark"/);
     expect(html).not.toContain("finance-family-theme");
