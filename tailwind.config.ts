@@ -49,6 +49,9 @@ export default {
           foreground: "hsl(var(--accent-light-foreground))",
         },
         "destructive-light": "hsl(var(--destructive-light))",
+        "destructive-strong": "hsl(var(--destructive-strong))",
+        data: { DEFAULT: "hsl(var(--data))" },
+        faint: "hsl(var(--faint))",
         "warning-light": "hsl(var(--warning-light))",
         brandDark: {
           DEFAULT: "hsl(var(--brand-dark))",
@@ -86,8 +89,8 @@ export default {
       },
       borderRadius: {
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        md: "0.75rem",
+        sm: "0.5625rem",
       },
       boxShadow: {
         card: "var(--shadow-card)",
