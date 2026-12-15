@@ -42,7 +42,8 @@ from (
     )
 
   union all
-  -- Funções que citam família no código ou nos parâmetros, e as de fatura (código fora do repositório).
+  -- Funções que citam família no código ou nos parâmetros, as de fatura (código fora do repositório)
+  -- e as de investimento (para ver quais existem no banco).
   select 'funcao',
          p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
          pg_get_functiondef(p.oid)
@@ -54,6 +55,7 @@ from (
       p.prosrc ilike '%family%'
       or pg_get_function_arguments(p.oid) ilike '%family%'
       or p.proname in ('pay_card_invoice', 'undo_card_invoice_payment')
+      or p.proname like 'invest_%'
     )
 
   union all
@@ -67,6 +69,27 @@ from (
   where not tg.tgisinternal
     and n.nspname = 'public'
     and p.prosrc ilike '%family%'
+
+  union all
+  -- Restrições CHECK que citam família.
+  select 'restricao',
+         con.conrelid::regclass::text || '.' || con.conname,
+         pg_get_constraintdef(con.oid)
+  from pg_constraint con
+  join pg_namespace n on n.oid = con.connamespace
+  where con.contype = 'c'
+    and n.nspname = 'public'
+    and pg_get_constraintdef(con.oid) ilike '%family%'
+
+  union all
+  -- Valor padrão de family_id, se houver.
+  select 'restricao',
+         c.table_name::text || '.family_id (padrao)',
+         c.column_default::text
+  from information_schema.columns c
+  where c.table_schema = 'public'
+    and c.column_name = 'family_id'
+    and c.column_default is not null
 
   union all
   -- Políticas de RLS que citam família.

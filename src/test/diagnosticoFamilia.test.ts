@@ -14,7 +14,11 @@ it("o diagnóstico só lê", () => {
   expect(sql()).not.toMatch(/\bdo\s+\$/i);
 });
 
-it.each(["coluna_family_id", "fk", "unicidade", "funcao", "gatilho", "politica", "orcamento_duplicado", "contagem"])(
+it.each(["coluna_family_id", "fk", "unicidade", "funcao", "gatilho", "politica", "orcamento_duplicado", "contagem", "restricao"])(
   "o diagnóstico tem a seção %s",
   (s) => expect(sql()).toContain(`'${s}'`),
 );
+
+it("o diagnóstico lista as funções de investimento (para ver quais existem no banco)", () => {
+  expect(sql()).toMatch(/proname like 'invest_%'/);
+});
