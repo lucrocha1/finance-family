@@ -31,7 +31,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { useUpcomingDueDates } from "@/hooks/useUpcomingDueDates";
 import { useEnsureRecurrencesUpTo } from "@/hooks/useEnsureRecurrencesUpTo";
 import { supabase } from "@/integrations/supabase/client";
@@ -46,7 +45,6 @@ import { usageBarClass } from "@/lib/usageBar";
 
 type TransactionRow = {
   id: string;
-  family_id: string;
   user_id: string | null;
   card_id: string | null;
   category_id: string | null;
@@ -75,10 +73,9 @@ type TransactionRow = {
     | null;
 };
 
-type AccountRow = { id: string; family_id: string; balance: number };
+type AccountRow = { id: string; balance: number };
 type CardRow = {
   id: string;
-  family_id: string;
   name: string;
   brand: string | null;
   credit_limit: number | null;
@@ -87,7 +84,6 @@ type CardRow = {
 };
 type ScheduledPaymentRow = {
   id: string;
-  family_id: string;
   due_date: string;
   amount: number | null;
   type: string | null;
@@ -137,7 +133,6 @@ const DonutTooltip = ({ active, payload }: { active?: boolean; payload?: DonutTo
 };
 
 const DashboardPage = () => {
-  const { family } = useFamily();
   const { user } = useAuth();
   const navigate = useNavigate();
   const chartColors = useChartColors();
@@ -195,7 +190,7 @@ const DashboardPage = () => {
   const { version: recurrenceVersion } = useEnsureRecurrencesUpTo(monthEnd);
 
   useEffect(() => {
-    if (!family?.id) {
+    if (!user?.id) {
       setLoading(false);
       setTransactions([]);
       setPreviousTransactions([]);
@@ -224,26 +219,23 @@ const DashboardPage = () => {
       // → range vazio (start > end) → sem projeção.
       const cumulativeEndIso = toISODate(monthEnd);
       const cumulativeStartIso = toISODate(monthStart < today ? monthStart : today);
-      // Sem filtro de .eq("family_id"): a RLS (user_id = auth.uid()) já isola por
-      // usuário; filtrar family_id escondia linhas cujo family_id ficou defasado
-      // (troca/entrada de família), fazendo o Dashboard divergir de
-      // Reports/Transactions/Cards/Schedule que já removeram esse filtro.
+      // A RLS (user_id = auth.uid()) já isola as linhas do usuário.
       const [txCurrent, txPrev, accountsRes, cardsRes, schedMonthRes, cardCommitRes, cardTxRes, cumulativePendingRes, activeDebtsRes, investmentsRes, paidSinceRes] = await Promise.all([
         supabase
           .from("transactions")
-          .select("id, family_id, user_id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, investment_id, transfer_direction, is_installment, is_recurring, categories ( id, name, icon, color )")
+          .select("id, user_id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, investment_id, transfer_direction, is_installment, is_recurring, categories ( id, name, icon, color )")
           .gte("date", toISODate(monthStart))
           .lte("date", toISODate(monthEnd)),
         supabase
           .from("transactions")
-          .select("id, family_id, user_id, card_id, category_id, amount, type, status, date, description, is_installment, is_recurring")
+          .select("id, user_id, card_id, category_id, amount, type, status, date, description, is_installment, is_recurring")
           .gte("date", toISODate(prevMonthStart))
           .lte("date", toISODate(prevMonthEnd)),
-        supabase.from("accounts").select("id, family_id, balance"),
-        supabase.from("cards").select("id, family_id, name, brand, credit_limit, closing_day, due_day"),
+        supabase.from("accounts").select("id, balance"),
+        supabase.from("cards").select("id, name, brand, credit_limit, closing_day, due_day"),
         supabase
           .from("scheduled_payments")
-          .select("id, family_id, due_date, amount, type, is_paid")
+          .select("id, due_date, amount, type, is_paid")
           .gte("due_date", toISODate(monthStart))
           .lte("due_date", toISODate(monthEnd)),
         // Compromissos do cartão = todas as despesas com cartão ainda não pagas.
@@ -333,7 +325,7 @@ const DashboardPage = () => {
     };
 
     void loadDashboard();
-  }, [family?.id, monthEnd, monthStart, prevMonthEnd, prevMonthStart, recurrenceVersion]);
+  }, [user?.id, monthEnd, monthStart, prevMonthEnd, prevMonthStart, recurrenceVersion]);
 
   // Impacto de uma dívida no fluxo (montante que sai/entra do caixa).
   // Para parceladas, usa a próxima parcela; à vista, usa o restante.

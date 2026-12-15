@@ -21,10 +21,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { computeSpentByCard, type CardSpentResult } from "@/lib/cardSpent";
-import { ensureFamily } from "@/lib/familyGuard";
+import { requireUser } from "@/lib/authGuard";
 import { CARD_COLORS, cardDefaultColor, cardGradient, cardOwnColor } from "@/lib/cardColors";
 import { usageBarClass } from "@/lib/usageBar";
 
@@ -75,7 +74,6 @@ const formSchema = z.object({
 });
 
 const CardsPage = () => {
-  const { family } = useFamily();
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -99,7 +97,7 @@ const CardsPage = () => {
   const [formError, setFormError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
-    if (!family?.id) {
+    if (!user?.id) {
       setCards([]);
       setSpentMap(new Map());
       setLoading(false);
@@ -107,8 +105,7 @@ const CardsPage = () => {
     }
 
     setLoading(true);
-    // RLS (user_id = auth.uid()) já isola; filtrar por family_id escondia cartões
-    // com family_id defasado (ex.: criados antes de trocar de família).
+    // RLS (user_id = auth.uid()) já isola os cartões do usuário.
     const cardsRes = await supabase.from("cards").select("*").order("name", { ascending: true });
     if (cardsRes.error) {
       toast.error("Erro ao carregar cartões");
@@ -176,7 +173,7 @@ const CardsPage = () => {
 
     setSpentMap(computed);
     setLoading(false);
-  }, [family?.id]);
+  }, [user?.id]);
 
   useEffect(() => {
     void loadData();
@@ -218,7 +215,7 @@ const CardsPage = () => {
   const canSave = name.trim().length >= 2 && creditLimitCents > 0 && Number(closingDay) >= 1 && Number(closingDay) <= 31 && Number(dueDay) >= 1 && Number(dueDay) <= 31;
 
   const saveCard = async () => {
-    const ctx = ensureFamily(family?.id, user?.id);
+    const ctx = requireUser(user?.id);
     if (!ctx) return;
 
     const parsed = formSchema.safeParse({
@@ -258,9 +255,9 @@ const CardsPage = () => {
         result = await supabase.from("cards").update(payloadWithLastDigits).eq("id", editing.id);
       }
     } else {
-      result = await supabase.from("cards").insert({ ...payloadWithLast4, user_id: ctx.userId, family_id: ctx.familyId });
+      result = await supabase.from("cards").insert({ ...payloadWithLast4, user_id: ctx.userId });
       if (result.error && result.error.message.toLowerCase().includes("last4")) {
-        result = await supabase.from("cards").insert({ ...payloadWithLastDigits, user_id: ctx.userId, family_id: ctx.familyId });
+        result = await supabase.from("cards").insert({ ...payloadWithLastDigits, user_id: ctx.userId });
       }
     }
 

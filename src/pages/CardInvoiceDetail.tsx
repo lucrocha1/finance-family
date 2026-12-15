@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/sonner";
-import { useFamily } from "@/contexts/FamilyContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cardGradient } from "@/lib/cardColors";
 import { computeSpentByCard, type CardSpentResult } from "@/lib/cardSpent";
@@ -94,7 +94,7 @@ const getDueDate = (invoiceMonth: Date, dueDay: number, closingDay: number) => {
 
 const CardInvoiceDetailPage = () => {
   const { id } = useParams<{ id: string }>();
-  const { family } = useFamily();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
@@ -125,16 +125,14 @@ const CardInvoiceDetailPage = () => {
   const [paying, setPaying] = useState(false);
 
   const loadData = useCallback(async () => {
-    if (!family?.id || !id) {
+    if (!user?.id || !id) {
       setLoading(false);
       return;
     }
 
     setLoading(true);
 
-    // Sem filtro de family_id: a RLS (user_id = auth.uid()) já isola. Filtrar por
-    // family_id escondia o próprio cartão/transações quando o family_id estava
-    // defasado — o cartão dava "não encontrado" e a fatura subestimava o total.
+    // A RLS (user_id = auth.uid()) já isola o cartão e as transações do usuário.
     const [cardRes, categoriesRes, accountsRes] = await Promise.all([
       supabase.from("cards").select("*").eq("id", id).maybeSingle(),
       supabase.from("categories").select("id, name, color, type").eq("type", "expense").order("name", { ascending: true }),
@@ -262,7 +260,7 @@ const CardInvoiceDetailPage = () => {
     }
 
     setLoading(false);
-  }, [family?.id, id, navigate, selectedInvoiceMonth]);
+  }, [user?.id, id, navigate, selectedInvoiceMonth]);
 
   useEffect(() => {
     void loadData();
@@ -371,7 +369,7 @@ const CardInvoiceDetailPage = () => {
   };
 
   const payInvoice = async () => {
-    if (!card || !family?.id || !payAccountId) {
+    if (!card || !user?.id || !payAccountId) {
       toast.error("Selecione uma conta para pagar a fatura");
       return;
     }
@@ -394,7 +392,6 @@ const CardInvoiceDetailPage = () => {
     // "Pagamento Fatura" na mesma transação. Antes eram 2 writes separados — se
     // o 2º falhava, a fatura ficava repagável e a conta era debitada em dobro.
     const { error: payError } = await supabase.rpc("pay_card_invoice", {
-      p_family_id: family.id,
       p_description: `Pagamento Fatura — ${card.name} (${formatMonthYear(selectedInvoiceMonth)})`,
       p_amount: amountValue,
       p_date: payDate,

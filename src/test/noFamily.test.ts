@@ -18,6 +18,10 @@ const CLEAN = [
   "src/components/SchedulePlannedDialog.tsx",
   "src/components/GlobalSearch.tsx",
   "src/pages/Transactions.tsx",
+  "src/pages/Cards.tsx",
+  "src/pages/CardInvoiceDetail.tsx",
+  "src/pages/Dashboard.tsx",
+  "src/pages/Reports.tsx",
 ];
 
 it.each(CLEAN)("%s não conhece família", (f) => expect(readFileSync(f, "utf8")).not.toMatch(FORBIDDEN));

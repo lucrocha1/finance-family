@@ -22,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useFamily } from "@/contexts/FamilyContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/lib/invoicePayment";
@@ -32,7 +32,6 @@ import { toCategorySlices } from "@/lib/categorySlices";
 type PeriodOption = "month" | "3months" | "6months" | "year" | "custom";
 type TxRow = {
   id: string;
-  family_id: string;
   user_id: string | null;
   amount: number;
   type: string;
@@ -74,7 +73,7 @@ const getRangeFromPeriod = (period: PeriodOption, customFrom: string, customTo: 
 };
 
 const ReportsPage = () => {
-  const { family } = useFamily();
+  const { user } = useAuth();
 
   const [period, setPeriod] = useState<PeriodOption>("6months");
   const [customFrom, setCustomFrom] = useState<string>(toIso(startOfMonth(new Date())));
@@ -94,7 +93,7 @@ const ReportsPage = () => {
   );
 
   useEffect(() => {
-    if (!family?.id) {
+    if (!user?.id) {
       setRows([]);
       setLoading(false);
       return;
@@ -102,12 +101,12 @@ const ReportsPage = () => {
 
     const load = async () => {
       setLoading(true);
-      // Sem filtro de family_id: a RLS (user_id = auth.uid()) já isola por
+      // A RLS (user_id = auth.uid()) já isola por
       // usuário. card_id/description são necessários pro guard de pagamento de
       // fatura; status pra distinguir realizado de pendente.
       const { data } = await supabase
         .from("transactions")
-        .select("id, family_id, user_id, amount, type, date, status, card_id, description, is_invoice_payment, category_id, categories(id, name, color)")
+        .select("id, user_id, amount, type, date, status, card_id, description, is_invoice_payment, category_id, categories(id, name, color)")
         .gte("date", from)
         .lte("date", to)
         .order("date", { ascending: true });
@@ -117,7 +116,7 @@ const ReportsPage = () => {
     };
 
     void load();
-  }, [family?.id, from, to]);
+  }, [user?.id, from, to]);
 
   const monthly = useMemo<MonthSummary[]>(() => {
     const grouped = new Map<string, MonthSummary>();
