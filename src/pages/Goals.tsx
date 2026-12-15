@@ -37,7 +37,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/lib/invoicePayment";
@@ -64,7 +63,6 @@ type BudgetRow = {
   month: number;
   year: number;
   user_id: string;
-  family_id: string;
 };
 
 type BudgetGroupRow = {
@@ -92,7 +90,6 @@ type BudgetGroupCategoryRow = {
 type GoalRow = {
   id: string;
   user_id: string;
-  family_id: string;
   name: string;
   emoji: string;
   color: string | null;
@@ -108,7 +105,6 @@ type GoalContributionRow = {
   id: string;
   goal_id: string;
   user_id: string;
-  family_id: string;
   amount: number;
   date: string;
   notes: string | null;
@@ -133,7 +129,6 @@ const daysUntil = (iso: string | null) => {
 };
 
 const GoalsPage = () => {
-  const { family } = useFamily();
   const { user } = useAuth();
 
   const [tab, setTab] = useState<Tab>("budget");
@@ -196,7 +191,7 @@ const GoalsPage = () => {
   const to = toIsoDate(endOfMonth(selectedMonth));
 
   const loadData = useCallback(async () => {
-    if (!family?.id) {
+    if (!user?.id) {
       setLoading(false);
       setCategories([]);
       setBudgets([]);
@@ -211,15 +206,13 @@ const GoalsPage = () => {
 
     setLoading(true);
 
-    // RLS already enforces user_id = auth.uid() on every financial table,
-    // so .eq("family_id", family.id) is redundant — and actively hides
-    // rows whose family_id drifted from the current FamilyContext.
+    // RLS already enforces user_id = auth.uid() on every financial table.
     const [categoriesRes, budgetsRes, txRes, goalsRes, contribRes, groupsRes, groupLimitsRes, groupCatsRes] = await Promise.all([
       supabase.from("categories").select("id, name, color, icon, type").or("type.eq.expense,type.is.null").order("name", { ascending: true }),
       // Limites valem do mês em que foram setados em diante (sticky).
       // Carregamos todos até o mês selecionado e pegamos o mais recente
       // por categoria no memo budgetByCategory.
-      supabase.from("budgets").select("id, category_id, amount, month, year, user_id, family_id"),
+      supabase.from("budgets").select("id, category_id, amount, month, year, user_id"),
       supabase.from("transactions").select("category_id, amount, type, date, card_id, description, is_invoice_payment").eq("type", "expense").gte("date", from).lte("date", to),
       supabase.from("goals").select("*").order("created_at", { ascending: false }),
       supabase.from("goal_contributions").select("*").order("date", { ascending: false }),
@@ -284,7 +277,7 @@ const GoalsPage = () => {
     );
     setGroupMembers((groupCatsRes.data as BudgetGroupCategoryRow[] | null) ?? []);
     setLoading(false);
-  }, [family?.id, from, to]);
+  }, [user?.id, from, to]);
 
   useEffect(() => {
     void loadData();
@@ -491,7 +484,7 @@ const GoalsPage = () => {
   };
 
   const saveBudget = async (categoryId: string) => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
     const amount = moneyDigitsToValue(budgetAmountDigits);
 
     if (amount <= 0) {
@@ -504,7 +497,6 @@ const GoalsPage = () => {
     const existingIsThisMonth = existing && existing.year === year && existing.month === month;
 
     const payload = {
-      family_id: family.id,
       user_id: user.id,
       category_id: categoryId,
       amount,
@@ -533,7 +525,7 @@ const GoalsPage = () => {
   };
 
   const removeBudget = async (budget: BudgetRow) => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
     // Se o limite vigente foi criado NESTE mês, remove a linha. Se for herdado de
     // um mês anterior (sticky), NÃO apaga a linha de origem — isso apagaria o
     // limite dos meses passados (F24). Em vez disso grava um marcador amount=0
@@ -542,7 +534,6 @@ const GoalsPage = () => {
     const { error } = isThisMonth
       ? await supabase.from("budgets").delete().eq("id", budget.id)
       : await supabase.from("budgets").insert({
-          family_id: family.id,
           user_id: user.id,
           category_id: budget.category_id,
           amount: 0,
@@ -575,7 +566,7 @@ const GoalsPage = () => {
   };
 
   const saveGroup = async () => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
     const name = groupNameInput.trim();
     if (name.length < 1 || name.length > 60) {
       toast.error("Dê um nome ao grupo (até 60 caracteres)");
@@ -602,7 +593,7 @@ const GoalsPage = () => {
       } else {
         const { data, error } = await supabase
           .from("budget_groups")
-          .insert({ family_id: family.id, user_id: user.id, name })
+          .insert({ user_id: user.id, name })
           .select("id")
           .single();
         if (error) throw error;
@@ -620,7 +611,6 @@ const GoalsPage = () => {
         : await supabase.from("budget_group_limits").insert({
             group_id: groupId,
             user_id: user.id,
-            family_id: family.id,
             amount,
             month,
             year,
@@ -656,7 +646,7 @@ const GoalsPage = () => {
   };
 
   const toggleMember = async (group: BudgetGroupRow, categoryId: string, isMember: boolean) => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
     setMembersSaving(true);
     try {
       if (isMember) {
@@ -675,7 +665,7 @@ const GoalsPage = () => {
         const { error } = await supabase
           .from("budget_group_categories")
           .upsert(
-            { group_id: group.id, category_id: categoryId, user_id: user.id, family_id: family.id, created_at: new Date().toISOString() },
+            { group_id: group.id, category_id: categoryId, user_id: user.id, created_at: new Date().toISOString() },
             { onConflict: "user_id,category_id" },
           );
         if (error) throw error;
@@ -712,7 +702,7 @@ const GoalsPage = () => {
   };
 
   const saveGoal = async () => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
 
     const target = moneyDigitsToValue(goalTargetDigits);
     const current = moneyDigitsToValue(goalCurrentDigits);
@@ -744,7 +734,6 @@ const GoalsPage = () => {
       target_amount: target,
       target_date: goalDeadline ? toIsoDate(goalDeadline) : null,
       description: goalDescription.trim() || null,
-      family_id: family.id,
       user_id: user.id,
     };
 
@@ -762,7 +751,6 @@ const GoalsPage = () => {
       if (!error && created && current > 0) {
         const res = await supabase.from("goal_contributions").insert({
           goal_id: created.id,
-          family_id: family.id,
           user_id: user.id,
           amount: current,
           date: toIsoDate(new Date()),
@@ -825,7 +813,7 @@ const GoalsPage = () => {
   };
 
   const saveContribution = async () => {
-    if (!family?.id || !user?.id || !contributionGoal || !contributionDate) return;
+    if (!user?.id || !contributionGoal || !contributionDate) return;
     const amount = moneyDigitsToValue(contributionDigits);
 
     if (amount <= 0) {
@@ -837,7 +825,6 @@ const GoalsPage = () => {
 
     const insertPayload = {
       goal_id: contributionGoal.id,
-      family_id: family.id,
       user_id: user.id,
       amount,
       date: toIsoDate(contributionDate),

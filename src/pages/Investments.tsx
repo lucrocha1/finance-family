@@ -43,7 +43,6 @@ import { PlannedItemDialog } from "@/components/PlannedItemDialog";
 import { SchedulePlannedDialog } from "@/components/SchedulePlannedDialog";
 import { InvestmentMovementDialog } from "@/components/InvestmentMovementDialog";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { priorityLabel, type PlannedItemRow } from "@/lib/plannedItems";
 import { cn } from "@/lib/utils";
@@ -56,7 +55,6 @@ type SortOption = "highest_value" | "highest_return" | "newest" | "name_az";
 type InvestmentRow = {
   id: string;
   user_id: string;
-  family_id: string;
   name: string;
   type: InvestmentType;
   amount_invested: number;
@@ -131,7 +129,6 @@ const formatPct = (value: number) => {
 const pctIsNonNeg = (value: number) => Math.round(value * 10) / 10 >= 0;
 
 const InvestmentsPage = () => {
-  const { family } = useFamily();
   const { user } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -173,7 +170,7 @@ const InvestmentsPage = () => {
   const [movementDialog, setMovementDialog] = useState<{ open: boolean; mode: "aporte" | "resgate"; investment: InvestmentRow | null }>({ open: false, mode: "aporte", investment: null });
 
   const loadData = useCallback(async () => {
-    if (!family?.id) {
+    if (!user?.id) {
       setInvestments([]);
       setPlannedItems([]);
       setAccounts([]);
@@ -201,7 +198,6 @@ const InvestmentsPage = () => {
     const normalized = ((invRes.data as Record<string, unknown>[] | null) ?? []).map<InvestmentRow>((row) => ({
       id: String(row.id ?? ""),
       user_id: String(row.user_id ?? ""),
-      family_id: String(row.family_id ?? family.id),
       name: String(row.name ?? "Investimento"),
       type: ((row.type as InvestmentType | null) ?? "other") as InvestmentType,
       amount_invested: Number(row.amount_invested ?? 0),
@@ -226,7 +222,7 @@ const InvestmentsPage = () => {
     });
     setMovementsByInv(movMap);
     setLoading(false);
-  }, [family?.id]);
+  }, [user?.id]);
 
   useEffect(() => {
     void loadData();
@@ -340,7 +336,7 @@ const InvestmentsPage = () => {
   };
 
   const saveInvestment = async () => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
 
     const parsed = formSchema.safeParse({
       name,
@@ -384,7 +380,7 @@ const InvestmentsPage = () => {
 
     const { error } = editing
       ? await supabase.from("investments").update(payload).eq("id", editing.id)
-      : await supabase.from("investments").insert({ ...payload, user_id: user.id, family_id: family.id });
+      : await supabase.from("investments").insert({ ...payload, user_id: user.id });
 
     setSaving(false);
 

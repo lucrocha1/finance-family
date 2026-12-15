@@ -22,6 +22,15 @@ const CLEAN = [
   "src/pages/CardInvoiceDetail.tsx",
   "src/pages/Dashboard.tsx",
   "src/pages/Reports.tsx",
+  "src/pages/Goals.tsx",
+  "src/pages/Investments.tsx",
+  "src/pages/Schedule.tsx",
+  "src/pages/ImportCsv.tsx",
+  "src/pages/Settings.tsx",
 ];
 
 it.each(CLEAN)("%s não conhece família", (f) => expect(readFileSync(f, "utf8")).not.toMatch(FORBIDDEN));
+
+it("Ajustes não tem aba Família", () => {
+  expect(readFileSync("src/pages/Settings.tsx", "utf8")).not.toMatch(/"family"|Família/);
+});

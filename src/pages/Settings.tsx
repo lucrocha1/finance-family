@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Building2,
   Camera,
-  ChevronRight,
   Link2,
   PiggyBank,
   Plus,
@@ -11,7 +10,7 @@ import {
   UserCircle2,
   Wallet,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import {
   AlertDialog,
@@ -38,7 +37,6 @@ import { useEnablePush } from "@/hooks/useEnablePush";
 import { useNotificationPreferences, type NotificationPrefs } from "@/hooks/useNotificationPreferences";
 import { InstallPushGuide } from "@/components/InstallPushGuide";
 import { isIosDevice, isStandalonePwa } from "@/lib/pwa";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { DEFAULT_ENTITY_COLOR } from "@/lib/entityColors";
@@ -58,14 +56,13 @@ const NOTIF_CATEGORIES: { key: keyof NotificationPrefs; label: string; hint: str
 const NOTIF_HOURS = Array.from({ length: 24 }, (_, h) => h);
 const pad2h = (h: number) => String(h).padStart(2, "0");
 
-type SettingsTab = "profile" | "accounts" | "categories" | "family" | "preferences";
+type SettingsTab = "profile" | "accounts" | "categories" | "preferences";
 type AccountType = "checking" | "savings" | "wallet" | "investment";
 type CategoryType = "expense" | "income";
 
 type AccountRow = {
   id: string;
   user_id: string;
-  family_id: string;
   name: string;
   institution: string | null;
   initial_balance: number;
@@ -77,7 +74,6 @@ type AccountRow = {
 type CategoryRow = {
   id: string;
   user_id: string;
-  family_id: string;
   name: string;
   type: CategoryType;
   icon: string | null;
@@ -90,7 +86,6 @@ const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "profile", label: "Perfil" },
   { id: "accounts", label: "Contas Bancárias" },
   { id: "categories", label: "Categorias" },
-  { id: "family", label: "Família" },
   { id: "preferences", label: "Preferências" },
 ];
 
@@ -138,7 +133,6 @@ const SettingsPage = () => {
   const { user, profile, refreshProfile } = useAuth();
   const { status: pushStatus, enable: enablePush, disable: disablePush } = useEnablePush(user?.id);
   const { prefs: notifPrefs, update: updateNotifPrefs } = useNotificationPreferences(user?.id);
-  const { family } = useFamily();
   const navigate = useNavigate();
 
   const [tab, setTab] = useState<SettingsTab>("profile");
@@ -186,37 +180,34 @@ const SettingsPage = () => {
   );
 
   const loadData = useCallback(async () => {
-    if (!family?.id) {
+    if (!user?.id) {
       setLoading(false);
       return;
     }
 
     setLoading(true);
 
-    // Dados são POR USUÁRIO: a RLS (user_id = auth.uid()) já isola. Filtrar por
-    // family_id era redundante e escondia contas/categorias cujo family_id tenha
-    // ficado defasado (ex.: após trocar de família).
+    // Dados são POR USUÁRIO: a RLS (user_id = auth.uid()) já isola.
     const [accountsRes, categoriesRes] = await Promise.all([
       supabase
         .from("accounts")
-        .select("id, user_id, family_id, name, institution, initial_balance, balance, type, color")
+        .select("id, user_id, name, institution, initial_balance, balance, type, color")
         .order("name", { ascending: true }),
       supabase
         .from("categories")
-        .select("id, user_id, family_id, name, type, icon, color")
+        .select("id, user_id, name, type, icon, color")
         .order("name", { ascending: true }),
     ]);
 
     if (accountsRes.error) {
       const fallback = await supabase
         .from("accounts")
-        .select("id, user_id, family_id, name, institution, balance")
+        .select("id, user_id, name, institution, balance")
         .order("name", { ascending: true });
       setAccounts(
         ((fallback.data as Record<string, unknown>[] | null) ?? []).map((row) => ({
           id: String(row.id ?? ""),
           user_id: String(row.user_id ?? ""),
-          family_id: String(row.family_id ?? family.id),
           name: String(row.name ?? "Conta"),
           institution: (row.institution as string | null) ?? null,
           initial_balance: Number(row.balance ?? 0),
@@ -230,7 +221,6 @@ const SettingsPage = () => {
         ((accountsRes.data as Record<string, unknown>[] | null) ?? []).map((row) => ({
           id: String(row.id ?? ""),
           user_id: String(row.user_id ?? ""),
-          family_id: String(row.family_id ?? family.id),
           name: String(row.name ?? "Conta"),
           institution: (row.institution as string | null) ?? null,
           initial_balance: Number(row.initial_balance ?? 0),
@@ -248,7 +238,6 @@ const SettingsPage = () => {
         ((categoriesRes.data as Record<string, unknown>[] | null) ?? []).map((row) => ({
           id: String(row.id ?? ""),
           user_id: String(row.user_id ?? ""),
-          family_id: String(row.family_id ?? family.id),
           name: String(row.name ?? "Categoria"),
           type: ((row.type as CategoryType | null) ?? "expense") as CategoryType,
           icon: (row.icon as string | null) ?? "📦",
@@ -258,7 +247,7 @@ const SettingsPage = () => {
     }
 
     setLoading(false);
-  }, [family?.id]);
+  }, [user?.id]);
 
   useEffect(() => {
     setFullName(profile?.full_name ?? "");
@@ -368,7 +357,7 @@ const SettingsPage = () => {
   };
 
   const saveAccount = async () => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
     if (accountName.trim().length < 2) {
       toast.error("Nome da conta obrigatório");
       return;
@@ -385,7 +374,6 @@ const SettingsPage = () => {
       institution: accountInstitution.trim() || null,
       initial_balance: initialBalance,
       user_id: user.id,
-      family_id: family.id,
     };
 
     setSavingAccount(true);
@@ -434,7 +422,7 @@ const SettingsPage = () => {
   };
 
   const saveCategory = async () => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
     if (categoryName.trim().length < 2) {
       toast.error("Nome da categoria obrigatório");
       return;
@@ -445,7 +433,6 @@ const SettingsPage = () => {
       type: categoryType,
       icon: categoryIcon,
       user_id: user.id,
-      family_id: family.id,
     };
 
     setSavingCategory(true);
@@ -478,12 +465,11 @@ const SettingsPage = () => {
   };
 
   const createDefaultCategories = async () => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
     setCreatingDefaults(true);
     const payload = DEFAULT_CATEGORIES.map((category) => ({
       ...category,
       color: DEFAULT_ENTITY_COLOR,
-      family_id: family.id,
       user_id: user.id,
     }));
     const { error } = await supabase.from("categories").insert(payload);
@@ -696,23 +682,6 @@ const SettingsPage = () => {
                     ))}
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          ) : null}
-
-          {tab === "family" ? (
-            <Card className="rounded-xl border-border bg-card">
-              <CardHeader>
-                <CardTitle className="text-lg">Família</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="text-sm text-muted-foreground">Gerencie membros e convite da família na página dedicada.</p>
-                <Button asChild>
-                  <Link to="/family">
-                    Ir para Família
-                    <ChevronRight className="ml-2 h-4 w-4" />
-                  </Link>
-                </Button>
               </CardContent>
             </Card>
           ) : null}

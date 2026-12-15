@@ -30,7 +30,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -272,7 +271,6 @@ const autoDetectMapping = (columnNames: string[]): Partial<ColumnMapping> => {
 };
 
 const ImportCsvPage = () => {
-  const { family } = useFamily();
   const { user } = useAuth();
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -486,13 +484,10 @@ const ImportCsvPage = () => {
   const selectedAccount = useMemo(() => accounts.find((acc) => acc.id === selectedAccountId) ?? null, [accounts, selectedAccountId]);
 
   const loadInitial = useCallback(async () => {
-    if (!family?.id) return;
+    if (!user?.id) return;
 
     setLoading(true);
-    // Dados por usuário: a RLS (user_id = auth.uid()) já isola. Filtrar por
-    // family_id era redundante e escondia contas/categorias/histórico com
-    // family_id defasado (ex.: criados antes de trocar de família) — a conta
-    // sumia do Select e a categoria não casava no import.
+    // Dados por usuário: a RLS (user_id = auth.uid()) já isola.
     const [accountsRes, historyRes, categoriesRes] = await Promise.all([
       supabase.from("accounts").select("id, name, institution").order("name", { ascending: true }),
       supabase
@@ -510,7 +505,7 @@ const ImportCsvPage = () => {
     setHistory((historyRes.data as CsvImportRow[] | null) ?? []);
     setCategories((categoriesRes.data as { id: string; name: string }[] | null) ?? []);
     setLoading(false);
-  }, [family?.id]);
+  }, [user?.id]);
 
   useEffect(() => {
     void loadInitial();
@@ -577,7 +572,7 @@ const ImportCsvPage = () => {
   };
 
   const executeImport = async () => {
-    if (!family?.id || !user?.id || !file || !selectedAccountId) return;
+    if (!user?.id || !file || !selectedAccountId) return;
 
     // "Ignorar linhas com erro" desmarcado = tudo-ou-nada: se houver QUALQUER
     // linha com erro, bloqueia em vez de importar só as válidas silenciosamente,
@@ -654,7 +649,6 @@ const ImportCsvPage = () => {
       category_id: row.categoryName ? categoryByName.get(row.categoryName.trim().toLowerCase()) ?? null : null,
       status: "paid",
       user_id: user.id,
-      family_id: family.id,
     }));
 
     // Insere em lotes de 500 pra não estourar limite de payload/timeout em
@@ -689,7 +683,6 @@ const ImportCsvPage = () => {
         column_mapping: mappingPayload,
         account_id: selectedAccountId,
         user_id: user.id,
-        family_id: family.id,
       });
 
       setResult({
@@ -714,7 +707,6 @@ const ImportCsvPage = () => {
       column_mapping: mappingPayload,
       account_id: selectedAccountId,
       user_id: user.id,
-      family_id: family.id,
     });
 
     setResult({

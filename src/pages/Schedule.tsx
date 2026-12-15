@@ -28,7 +28,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { getInvoiceCycleForMonth } from "@/lib/cardCycle";
@@ -241,7 +240,6 @@ const TX_SELECT = "id, description, amount, date, type, status, category_id, tra
 const isOverdue = (row: ScheduledRow) => !isPaid(row) && row.type !== "info" && row.due_date < todayIso();
 
 const SchedulePage = () => {
-  const { family } = useFamily();
   const navigate = useNavigate();
   const { user } = useAuth();
 
@@ -271,7 +269,7 @@ const SchedulePage = () => {
   const [recurrence, setRecurrence] = useState<RecurrenceType>("once");
 
   const loadData = useCallback(async () => {
-    if (!family?.id) {
+    if (!user?.id) {
       setLoading(false);
       setMonthRows([]);
       setDayRows([]);
@@ -288,9 +286,6 @@ const SchedulePage = () => {
     const nextWeek = addDays(todayIso(), 7);
 
     // RLS already restricts every financial table to user_id = auth.uid().
-    // Keeping a redundant .eq("family_id", family.id) hides rows whose
-    // family_id drifted from the current FamilyContext, so we drop it
-    // across all queries.
     const [monthRes, dayRes, overdueRes, next7Res, categoriesRes, txMonthRes, debtsMonthRes, cardsRes, cardTxRes, txOverdueRes, txNext7Res, cardTxTodayRes] = await Promise.all([
       supabase
         .from("scheduled_payments")
@@ -485,7 +480,7 @@ const SchedulePage = () => {
     setNext7Rows(next7Rows);
     setCategories((categoriesRes.data as CategoryRow[] | null) ?? []);
     setLoading(false);
-  }, [family?.id, selectedDate, viewMonth]);
+  }, [user?.id, selectedDate, viewMonth]);
 
   useEffect(() => {
     void loadData();
@@ -626,7 +621,7 @@ const SchedulePage = () => {
   };
 
   const saveCommitment = async () => {
-    if (!family?.id || !user?.id) return;
+    if (!user?.id) return;
 
     const parsed = formSchema.safeParse({
       type,
@@ -665,7 +660,7 @@ const SchedulePage = () => {
           .from("scheduled_payments")
           .update(payload)
           .eq("id", editing.id)
-      : await supabase.from("scheduled_payments").insert({ ...payload, user_id: user.id, family_id: family.id });
+      : await supabase.from("scheduled_payments").insert({ ...payload, user_id: user.id });
 
     setSaving(false);
 
@@ -675,7 +670,7 @@ const SchedulePage = () => {
       delete fallbackPayload.paid_at;
       const fallback = editing
         ? await supabase.from("scheduled_payments").update(fallbackPayload).eq("id", editing.id)
-        : await supabase.from("scheduled_payments").insert({ ...fallbackPayload, user_id: user.id, family_id: family.id });
+        : await supabase.from("scheduled_payments").insert({ ...fallbackPayload, user_id: user.id });
 
       if (fallback.error) {
         toast.error(fallback.error.message || result.error.message || "Erro ao salvar compromisso");
@@ -716,7 +711,6 @@ const SchedulePage = () => {
       is_paid: false,
       paid_at: null,
       user_id: user?.id,
-      family_id: family?.id,
     });
 
     if (!createRes.ok) {
