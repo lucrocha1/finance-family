@@ -32,10 +32,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { buildCSV, downloadCSV } from "@/lib/csvExport";
-import { ensureFamily } from "@/lib/familyGuard";
+import { requireUser } from "@/lib/authGuard";
 import { generateRecurrencesForUser } from "@/lib/generateRecurrences";
 import { useEnsureRecurrencesUpTo, invalidateRecurrenceHorizon } from "@/hooks/useEnsureRecurrencesUpTo";
 import { computeProjectedCash, type DebtForProjection } from "@/lib/projectedCash";
@@ -51,7 +50,6 @@ type StatusFilter = "all" | "paid" | "pending" | "overdue";
 
 type TransactionRow = {
   id: string;
-  family_id: string;
   user_id: string | null;
   category_id: string | null;
   account_id?: string | null;
@@ -69,8 +67,6 @@ type TransactionRow = {
   is_recurring?: boolean | null;
   recurrence_type?: string | null;
   recurrence_parent_id?: string | null;
-  linked_user_id?: string | null;
-  linked_pair_id?: string | null;
   transfer_group_id?: string | null;
   investment_id?: string | null;
   transfer_direction?: string | null;
@@ -138,7 +134,6 @@ const getComputedStatus = (tx: TransactionRow): "paid" | "pending" | "overdue" =
 };
 
 const TransactionsPage = () => {
-  const { family, members } = useFamily();
   const { user } = useAuth();
 
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
@@ -159,7 +154,6 @@ const TransactionsPage = () => {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [accountFilter, setAccountFilter] = useState("all");
   const [cardFilter, setCardFilter] = useState("all");
-  const [memberFilter, setMemberFilter] = useState("all");
   const [page, setPage] = useState(1);
 
   const [open, setOpen] = useState(false);
@@ -197,7 +191,6 @@ const TransactionsPage = () => {
   const [recurrenceType, setRecurrenceType] = useState<RecurrenceType>("monthly");
   const [tags, setTags] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
-  const [linkedMemberId, setLinkedMemberId] = useState<string>("none");
   const [formError, setFormError] = useState<string | null>(null);
 
   const monthStart = useMemo(() => startOfMonth(selectedMonth), [selectedMonth]);
@@ -208,7 +201,7 @@ const TransactionsPage = () => {
 
   const loadData = useCallback(async () => {
     const seq = ++loadSeqRef.current;
-    if (!family?.id) {
+    if (!user?.id) {
       setTransactions([]);
       setCategories([]);
       setAccounts([]);
@@ -315,30 +308,15 @@ const TransactionsPage = () => {
     setCumulativePendingTxs((cumulativePendingRes.data as Array<{ type: string; amount: number; date: string; status: string | null; investment_id?: string | null; transfer_direction?: string | null }> | null) ?? []);
     setCumulativeDebts((cumulativeDebtsRes.data as DebtForProjection[] | null) ?? []);
     setLoading(false);
-  }, [family?.id, monthEnd, monthStart]);
+  }, [user?.id, monthEnd, monthStart]);
 
   useEffect(() => {
     setPage(1);
-  }, [typeFilter, statusFilter, categoryFilter, accountFilter, cardFilter, memberFilter, selectedMonth]);
+  }, [typeFilter, statusFilter, categoryFilter, accountFilter, cardFilter, selectedMonth]);
 
   useEffect(() => {
     void loadData();
   }, [loadData, recurrenceVersion]);
-
-  const memberMap = useMemo(() => {
-    const map = new Map<string, { name: string; initials: string }>();
-    members.forEach((member) => {
-      const fullName = member.profiles?.full_name?.trim() || member.profiles?.email || "Usuário";
-      const firstName = fullName.split(" ")[0] || "Usuário";
-      const initials = fullName
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase() ?? "")
-        .join("") || "U";
-      map.set(member.user_id, { name: firstName, initials });
-    });
-    return map;
-  }, [members]);
 
   const filteredCategories = useMemo(() => {
     if (formType === "transfer") return [];
@@ -355,10 +333,9 @@ const TransactionsPage = () => {
         if (accountFilter !== "all" && account !== accountFilter) return false;
         if (cardFilter === "none" && tx.card_id) return false;
         if (cardFilter !== "all" && cardFilter !== "none" && tx.card_id !== cardFilter) return false;
-        if (memberFilter !== "all" && tx.user_id !== memberFilter) return false;
         return true;
       }),
-    [accountFilter, cardFilter, categoryFilter, memberFilter, statusFilter, transactions, typeFilter],
+    [accountFilter, cardFilter, categoryFilter, statusFilter, transactions, typeFilter],
   );
 
   const totals = useMemo(() => {
@@ -458,7 +435,6 @@ const TransactionsPage = () => {
     setRecurrenceType("monthly");
     setTags([]);
     setNotes("");
-    setLinkedMemberId("none");
     setFormError(null);
   };
 
@@ -536,7 +512,7 @@ const TransactionsPage = () => {
   };
 
   const persist = async () => {
-    const ctx = ensureFamily(family?.id, user?.id);
+    const ctx = requireUser(user?.id);
     if (!ctx) return;
     const parsed = makeFormSchema(Boolean(editing)).safeParse({
       type: formType,
@@ -683,18 +659,6 @@ const TransactionsPage = () => {
           })
           .eq("id", editing.id);
         if (error) errorMessage = error.message;
-        // Espelha amount/date/description/notes pra outra ponta do par,
-        // sem mexer em status/conta/categoria (cada lado mantém o seu).
-        if (!error && editing.linked_pair_id) {
-          const { error: pairErr } = await supabase.rpc("update_linked_pair", {
-            p_pair_id: editing.linked_pair_id,
-            p_amount: base.amount,
-            p_date: base.date,
-            p_description: base.description,
-            p_notes: base.notes,
-          });
-          if (pairErr) errorMessage = pairErr.message;
-        }
       }
     } else if (parsed.data.type === "transfer") {
       // Transfer cria 2 rows: 'out' debita origem, 'in' credita destino.
@@ -703,8 +667,8 @@ const TransactionsPage = () => {
       // excluídas/marcadas como pagas juntas, de forma atômica (F13/F14/F16).
       const transferGroupId = crypto.randomUUID();
       const payload = [
-        { ...base, type: "transfer", account_id: parsed.data.fromAccountId, transfer_direction: "out", transfer_group_id: transferGroupId, user_id: ctx.userId, family_id: ctx.familyId },
-        { ...base, type: "transfer", account_id: parsed.data.toAccountId, transfer_direction: "in", transfer_group_id: transferGroupId, user_id: ctx.userId, family_id: ctx.familyId },
+        { ...base, type: "transfer", account_id: parsed.data.fromAccountId, transfer_direction: "out", transfer_group_id: transferGroupId, user_id: ctx.userId },
+        { ...base, type: "transfer", account_id: parsed.data.toAccountId, transfer_direction: "in", transfer_group_id: transferGroupId, user_id: ctx.userId },
       ];
       const { error } = await supabase.from("transactions").insert(payload);
       if (error) errorMessage = error.message;
@@ -738,45 +702,12 @@ const TransactionsPage = () => {
           installment_total: count,
           type: "expense",
           user_id: ctx.userId,
-          family_id: ctx.familyId,
         };
       });
       const { error } = await supabase.from("transactions").insert(rows);
       if (error) errorMessage = error.message;
-    } else if (linkedMemberId && linkedMemberId !== "none" && !parsed.data.isInstallment) {
-      // Transação vinculada com outro membro: cria o par via RPC.
-      // O espelho aparece pra outra pessoa com tipo invertido + status pending.
-      // Se for recorrente, ambos os parents nascem com is_recurring=true e
-      // depois chamamos generate_linked_pair_recurrences pra criar pares
-      // mensais até 90 dias.
-      const recurringEnabled = parsed.data.isRecurring;
-      const recurrenceDay = recurringEnabled && parsed.data.recurrenceType === "monthly"
-        ? Number(parsed.data.date.slice(8, 10))
-        : null;
-      const { data: parentId, error } = await supabase.rpc("create_linked_transaction", {
-        p_amount: parsed.data.amountCents / 100,
-        p_date: parsed.data.date,
-        p_description: parsed.data.description.trim(),
-        p_type: parsed.data.type,
-        p_status: baseStatus,
-        p_other_user_id: linkedMemberId,
-        // Transação vinculada nunca é transferência (só expense/income mirram
-        // pro outro membro), então a conta é null quando é compra no cartão.
-        p_category_id: parsed.data.categoryId,
-        p_account_id: parsed.data.type === "expense" && parsed.data.cardId ? null : parsed.data.accountId,
-        p_notes: parsed.data.notes?.trim() || null,
-        p_is_recurring: recurringEnabled,
-        p_recurrence_type: recurringEnabled ? parsed.data.recurrenceType : null,
-        p_recurrence_day: recurrenceDay,
-        p_recurrence_end_date: null,
-      });
-      if (error) errorMessage = error.message;
-      if (!error && recurringEnabled && parentId) {
-        const { error: genErr } = await supabase.rpc("generate_linked_pair_recurrences", { p_my_parent_id: parentId });
-        if (genErr) console.warn("[linked-recurrence] generate failed:", genErr.message);
-      }
     } else {
-      const { error } = await supabase.from("transactions").insert({ ...base, type: parsed.data.type, user_id: ctx.userId, family_id: ctx.familyId });
+      const { error } = await supabase.from("transactions").insert({ ...base, type: parsed.data.type, user_id: ctx.userId });
       if (error) errorMessage = error.message;
     }
 
@@ -810,20 +741,8 @@ const TransactionsPage = () => {
     setDeleteOpen(true);
   };
 
-  const executeDelete = async (mode: "one" | "remaining" | "all" | "pair") => {
+  const executeDelete = async (mode: "one" | "remaining" | "all") => {
     if (!deleteTarget) return;
-    if (mode === "pair" && deleteTarget.linked_pair_id) {
-      const { error } = await supabase.rpc("delete_linked_pair", { p_pair_id: deleteTarget.linked_pair_id });
-      if (error) {
-        toast.error("Não foi possível excluir o par");
-        return;
-      }
-      setDeleteOpen(false);
-      setDeleteTarget(null);
-      await loadData();
-      toast.success("Par excluído nos dois membros");
-      return;
-    }
     if (deleteTarget.type === "transfer" && deleteTarget.transfer_group_id) {
       // Exclui as DUAS pernas do par (F13): senão a perna órfã continua sendo
       // somada pelo trigger de saldo e o total do banco fica errado.
@@ -847,28 +766,6 @@ const TransactionsPage = () => {
     }
     const isRecurringTarget = Boolean(deleteTarget.is_recurring) || Boolean(deleteTarget.recurrence_parent_id);
     const recurrenceRootId = deleteTarget.recurrence_parent_id ?? (deleteTarget.is_recurring ? deleteTarget.id : null);
-
-    // Recorrência LINKED (espelhada em outro membro): excluir a série (all/
-    // remaining) precisa limpar as DUAS séries. A RLS impede o client de apagar
-    // as linhas do outro membro, então delegamos na RPC delete_linked_transaction,
-    // que encerra os dois pais e apaga as ocorrencias nos dois lados (F19).
-    if (deleteTarget.linked_pair_id && isRecurringTarget && (mode === "all" || mode === "remaining")) {
-      const { error } = await supabase.rpc("delete_linked_transaction", { p_id: deleteTarget.id, p_mode: mode });
-      if (error) {
-        toast.error("Não foi possível excluir a recorrência vinculada");
-        return;
-      }
-      if (user?.id) invalidateRecurrenceHorizon(user.id);
-      setDeleteOpen(false);
-      setDeleteTarget(null);
-      if (editing?.id === deleteTarget.id) {
-        setOpen(false);
-        resetForm();
-      }
-      await loadData();
-      toast.success("Recorrência excluída nos dois membros");
-      return;
-    }
 
     let query = supabase.from("transactions").delete();
 
@@ -1209,7 +1106,6 @@ const TransactionsPage = () => {
         <Select value={categoryFilter} onValueChange={setCategoryFilter}><SelectTrigger className="h-[38px] w-[170px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Categoria" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="all">Todas</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent></Select>
         <Select value={accountFilter} onValueChange={setAccountFilter}><SelectTrigger className="h-[38px] w-[170px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Conta" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="all">Todas</SelectItem>{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent></Select>
         <Select value={cardFilter} onValueChange={setCardFilter}><SelectTrigger className="h-[38px] w-[170px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Cartão" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="all">Todos</SelectItem><SelectItem value="none">Sem cartão</SelectItem>{cards.map((card) => <SelectItem key={card.id} value={card.id}>{card.name}</SelectItem>)}</SelectContent></Select>
-        <Select value={memberFilter} onValueChange={setMemberFilter}><SelectTrigger className="h-[38px] w-[170px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Membro" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="all">Todos</SelectItem>{members.map((member) => <SelectItem key={member.user_id} value={member.user_id}>{member.profiles?.full_name || member.profiles?.email || "Usuário"}</SelectItem>)}</SelectContent></Select>
       </div>
 
       <div className="flex flex-col gap-4 md:flex-row">
@@ -1238,19 +1134,15 @@ const TransactionsPage = () => {
           ) : (
             <>
               <Table>
-                <TableHeader><TableRow className="border-b border-border bg-background hover:bg-background"><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Data</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Descrição</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Categoria</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Valor</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Conta</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Membro</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground text-right">Ações</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow className="border-b border-border bg-background hover:bg-background"><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Data</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Descrição</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Categoria</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Valor</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Conta</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground text-right">Ações</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {pageRows.map((tx) => {
                     const computedStatus = getComputedStatus(tx);
                     const category = asSingle(tx.categories);
                     const account = asSingle(tx.accounts);
                     const card = asSingle(tx.cards);
-                    const member = tx.user_id ? memberMap.get(tx.user_id) : null;
-                    const memberName = member?.name || "Usuário";
-                    const memberInitials = member?.initials || memberName.slice(0, 1).toUpperCase();
                     const installmentLabel = tx.installment_current && tx.installment_total ? ` (${tx.installment_current}/${tx.installment_total})` : "";
                     const isRecurringRow = Boolean(tx.is_recurring) || Boolean(tx.recurrence_parent_id);
-                    const linkedMember = tx.linked_user_id ? memberMap.get(tx.linked_user_id) : null;
                     const isInvoicePay = isInvoicePayment(tx);
                     const valuePrefix = tx.type === "income" ? "+" : tx.type === "expense" ? "-" : "";
                     // Pagamento de fatura debita a conta mas não é gasto novo — mostrado
@@ -1260,7 +1152,7 @@ const TransactionsPage = () => {
                     return (
                       <TableRow key={tx.id} className="group cursor-pointer border-b border-border bg-transparent hover:bg-secondary" onClick={() => { if (tx.investment_id) { window.location.href = "/investments"; return; } openEdit(tx); }}>
                         <TableCell className="px-4 py-3 text-sm text-muted-foreground">{formatDateDDMM(tx.date)}</TableCell>
-                        <TableCell className="px-4 py-3 text-sm font-medium text-foreground"><span>{tx.description || "Sem descrição"}</span>{installmentLabel && <span className="text-muted-foreground">{installmentLabel}</span>}{isRecurringRow && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary"><Repeat className="h-3 w-3" />Recorrente</span>}{tx.linked_pair_id && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-info/15 px-2 py-0.5 text-[10px] font-semibold text-info">↔ {linkedMember?.name ?? "Vinculada"}</span>}</TableCell>
+                        <TableCell className="px-4 py-3 text-sm font-medium text-foreground"><span>{tx.description || "Sem descrição"}</span>{installmentLabel && <span className="text-muted-foreground">{installmentLabel}</span>}{isRecurringRow && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary"><Repeat className="h-3 w-3" />Recorrente</span>}</TableCell>
                         <TableCell className="px-4 py-3 text-sm text-muted-foreground">{isInvoicePay ? (<div className="flex items-center gap-2 text-info"><CreditCard className="h-3.5 w-3.5" />Pagamento de fatura</div>) : (<div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-muted-foreground" />{category?.name || "Sem categoria"}</div>)}</TableCell>
                         <TableCell className={cn("px-4 py-3 text-sm font-semibold tabular-nums", valueColor)}>
                           {computedStatus !== "paid" && (
@@ -1270,7 +1162,6 @@ const TransactionsPage = () => {
                           {ptCurrency.format(Number(tx.amount || 0))}
                         </TableCell>
                         <TableCell className="px-4 py-3 text-sm text-muted-foreground">{tx.card_id ? <span className="inline-flex items-center gap-1"><CreditCard className="h-3.5 w-3.5" />{card?.name || "Cartão"}</span> : account?.name || "Sem conta"}</TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-muted-foreground"><span className="inline-flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-[11px] font-bold text-foreground">{memberInitials}</span><span className="text-foreground">{memberName}</span></span></TableCell>
                         <TableCell className="px-4 py-3">{tx.investment_id ? (<div className="flex justify-end"><span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">Investimento</span></div>) : (<div className="flex justify-end gap-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"><button type="button" aria-label="Editar transação" className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); openEdit(tx); }}><Pencil className="h-4 w-4" /></button>{computedStatus !== "paid" && !(tx.card_id && tx.type === "expense") && <button type="button" aria-label="Marcar como paga" className="text-muted-foreground hover:text-success" onClick={(e) => { e.stopPropagation(); void markPaid(tx); }}><CheckCircle className="h-4 w-4" /></button>}<button type="button" aria-label="Excluir transação" className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); openDelete(tx); }}><Trash2 className="h-4 w-4" /></button></div>)}</TableCell>
                       </TableRow>
                     );
@@ -1442,35 +1333,6 @@ const TransactionsPage = () => {
               </div>
             )}
 
-            {!editing && formType !== "transfer" && !isInstallment && members.filter((m) => m.user_id !== user?.id).length > 0 && (
-              <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-3">
-                <Label className="text-sm font-medium text-foreground">Vincular com outro membro (opcional)</Label>
-                <p className="text-xs text-muted-foreground">
-                  {formType === "income"
-                    ? "Cria uma despesa pendente pra essa pessoa no mesmo dia/valor."
-                    : "Cria uma receita pendente pra essa pessoa no mesmo dia/valor."}
-                </p>
-                <Select value={linkedMemberId} onValueChange={setLinkedMemberId}>
-                  <SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground">
-                    <SelectValue placeholder="Sem vínculo" />
-                  </SelectTrigger>
-                  <SelectContent className="border-border bg-card text-card-foreground">
-                    <SelectItem value="none">Sem vínculo</SelectItem>
-                    {members
-                      .filter((m) => m.user_id !== user?.id)
-                      .map((m) => {
-                        const fullName = m.profiles?.full_name?.trim() || m.profiles?.email || "Membro";
-                        return (
-                          <SelectItem key={m.user_id} value={m.user_id}>
-                            {fullName}
-                          </SelectItem>
-                        );
-                      })}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
             <div className="space-y-2"><Label className="text-xs text-muted-foreground">Tags (opcional)</Label><TagsInput value={tags} onChange={setTags} placeholder="ex: trabalho, viagem, presente" /></div>
             <div className="space-y-2"><Label className="text-xs text-muted-foreground">Notas</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 600))} rows={3} className="resize-y rounded-lg border-border bg-secondary text-foreground" /></div>
             {formError && <p className="text-sm text-destructive">{formError}</p>}
@@ -1490,13 +1352,6 @@ const TransactionsPage = () => {
             <div className="space-y-3"><p className="text-sm text-muted-foreground">Escolha como excluir esta transação parcelada:</p><Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("one")}>Excluir só esta parcela</Button><Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("remaining")}>Excluir todas as parcelas restantes</Button><Button variant="destructive" className="w-full justify-start" onClick={() => void executeDelete("all")}>Excluir todas as parcelas</Button><Button variant="ghost" className="w-full" onClick={() => setDeleteOpen(false)}>Cancelar</Button></div>
           ) : (deleteTarget?.is_recurring || deleteTarget?.recurrence_parent_id) ? (
             <div className="space-y-3"><p className="text-sm text-muted-foreground">Escolha como excluir esta transação recorrente:</p><Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("one")}>Excluir só esta ocorrência</Button><Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("remaining")}>Excluir esta e as futuras</Button><Button variant="destructive" className="w-full justify-start" onClick={() => void executeDelete("all")}>Excluir todas as ocorrências</Button><Button variant="ghost" className="w-full" onClick={() => setDeleteOpen(false)}>Cancelar</Button></div>
-          ) : deleteTarget?.linked_pair_id ? (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">Esta transação está vinculada com outro membro. Como deseja excluir?</p>
-              <Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("one")}>Excluir só a minha</Button>
-              <Button variant="destructive" className="w-full justify-start" onClick={() => void executeDelete("pair")}>Excluir nos dois membros</Button>
-              <Button variant="ghost" className="w-full" onClick={() => setDeleteOpen(false)}>Cancelar</Button>
-            </div>
           ) : (
             <div className="space-y-4"><p className="text-sm text-muted-foreground">Tem certeza que deseja excluir esta transação?</p><div className="flex justify-end gap-2"><Button variant="outline" className="border-border bg-secondary" onClick={() => setDeleteOpen(false)}>Cancelar</Button><Button variant="destructive" onClick={() => void executeDelete("one")}>Excluir</Button></div></div>
           )}
