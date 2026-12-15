@@ -1,104 +1,128 @@
-# Fase 0 · Parte 1: identidade do Flow
+# Fase 0 · Parte 1: identidade e design system do Flow
 
-Data: 15/12/2026. Roteiro geral em [docs/roteiro.md](../../roteiro.md).
+Data: 15/12/2026, revisado no mesmo dia: o tema claro liso foi trocado pelo escuro de vidro da referência.
+Roteiro geral em [docs/roteiro.md](../../roteiro.md).
 
 ## Intenção
 
-O app deixa de ser o "Finance Family" e vira o **Flow**, um sistema pessoal do Lucas. Esta parte troca só a
-cara: nome, logo, cores, fonte e o jeito de usar cor. O visual é minimalista, em preto e branco, e **a cor
-aparece só quando significa alguma coisa**: ciano para dado, verde para positivo, vermelho para negativo.
+O app deixa de ser o "Finance Family" e vira o **Flow**, um sistema pessoal do Lucas. Esta parte troca a
+cara do app inteiro: nome, logo, cores, fontes, formas e o jeito de usar cor. O estilo é escuro, de vidro,
+com painéis flutuantes, quase todo em tons de cinza; **a cor aparece quando significa alguma coisa**.
+
+## Referência visual
+
+**[docs/design/flow-referencia.html](../../design/flow-referencia.html)**: abrir no navegador, tema
+"Escuro". É o padrão visual aprovado pelo Lucas ("de design não mudaria nada"). A tela desenhada é a Hoje
+da Fase 1; nesta parte vale o **estilo** dela (painel, barra lateral, pílulas, itens, números, cores),
+aplicado às telas que já existem. O logo original está em
+[docs/design/flow-logo-original.png](../../design/flow-logo-original.png).
 
 ## Decidido com o Lucas
 
-- **Nome:** Flow. O logo é o wordmark "Flow" com o F de duas faixas curvas (imagem enviada em 14/12/2026).
-- **Tema único, claro:** fundo cinza claro e frio (opção C dos mockups), cartões brancos com borda fina,
-  texto quase preto. **Barra lateral preta**, com o logo em branco. Botão principal preto com texto branco.
-- **Sem modo escuro por enquanto.** O botão de trocar tema sai.
-- **Cor só em dado:** ciano para gráficos, barras de progresso e %; verde para positivo (receita, meta
-  batida, dia cumprido); vermelho para negativo (gasto, atraso, dia perdido). **Sem amarelo:** atrasado é
-  vermelho, e "vence em breve" é um selo neutro com contorno.
-- **Gastos por categoria:** pizza em **tons de ciano** (opção B). A fatia maior fica com o tom mais escuro,
-  são no máximo 5 categorias e o resto vira "Outros" em cinza, com a % na legenda.
-- **A cor própria de cada categoria deixa de ser usada.** O seletor de cor sai do cadastro; a coluna
-  `categories.color` continua no banco, sem uso.
+- **Nome:** Flow. Logo: o wordmark "Flow" com o F de duas faixas curvas. Ícone do app e favicon: só o F.
+- **Tema escuro de vidro**, no estilo da referência. A versão clara foi testada e ficou de fora por ora
+  (está no mesmo mockup, no botão "Claro").
+- **Painéis de vidro flutuantes** sobre fundo quase preto; **barra lateral também de vidro e flutuante**,
+  com o item ativo numa **pílula branca** com texto preto.
+- **Cor:** ciano para dado (gráficos, progresso, %, destaque de gráfico); verde para positivo; vermelho
+  para negativo. **Sem amarelo:** atrasado é vermelho, "vence em breve" é um selo neutro. O amarelo, o
+  laranja e o azul da referência viram ciano.
+- **Gastos por categoria:** pizza em **tons de ciano**: no máximo 5 categorias, o resto vira "Outros" em
+  cinza, com a % na legenda.
+- **A cor própria de cada categoria deixa de ser usada.** O seletor sai do cadastro; a coluna
+  `categories.color` fica no banco, sem uso.
 - **Cores fixas de tipos** (dívida, investimento, agenda) viram cinza.
-- **Fonte:** Inter, com números de largura fixa (`tnum`).
-- **Ícone do app e favicon:** só o F. O logo é redesenhado em SVG a partir da imagem.
+- **Áreas** (chegam na Fase 1) têm uma bolinha colorida, como na referência. É a única cor fora de dado.
+- **Fontes:** Inter no texto; números em JetBrains Mono, como na referência.
 
 ## Abordagens
 
 1. **Trocar os valores das variáveis de cor e corrigir as cores fixas (escolhida).** O app já usa variáveis
-   de tema em cerca de 1.700 lugares; mudando os valores, quase tudo ganha a cara nova de uma vez. Depois
-   entram à mão os cerca de 240 pontos com cor fixa (146 hex em 12 arquivos e 96 classes de paleta em 17).
-2. **Fazer junto a migração para o Tailwind 4**, com os tokens novos direto no `@theme`. Descartada:
-   mistura troca de visual com troca de ferramenta, e um bug fica difícil de rastrear. O Tailwind 4 fica na
-   parte 3 (Estrutura).
+   de tema em cerca de 1.700 lugares, e já é escuro, de vidro e com números em mono: o caminho é trocar
+   verde por neutro e ciano, ajustar o vidro e as formas, e corrigir à mão os cerca de 240 pontos com cor
+   fixa (146 hex em 12 arquivos e 96 classes de paleta em 17).
+2. **Fazer junto a migração para o Tailwind 4.** Descartada: mistura troca de visual com troca de
+   ferramenta, e um bug fica difícil de rastrear. O Tailwind 4 fica na parte 3 (Estrutura).
 3. **Refazer tela por tela com componentes novos.** Descartada: semanas até o Flow aparecer.
 
 ## Tokens
 
-Os valores abaixo vão para `src/index.css` (em HSL, como hoje). O bloco `.dark` sai.
+Os valores vão para `src/index.css` (em HSL ou rgba, como hoje), num único tema: o bloco claro sai e o
+escuro passa a ser o `:root`.
 
 | Papel | Token(s) | Valor |
 |-------|----------|-------|
-| Fundo da página | `--background` | #f0f1f3 |
-| Cartão e popover | `--card`, `--popover` | #ffffff |
-| Texto | `--foreground` (e os `*-foreground` de superfícies claras) | #0a0a0a |
-| Texto secundário | `--muted-foreground` | #666a73 |
-| Superfície secundária, trilho de barra | `--muted`, `--secondary`, `--accent` | #eceef1 |
-| Borda | `--border`, `--input` | #e1e3e7 |
-| Botão principal, foco | `--primary`, `--ring` | #0a0a0a (hover #262626), texto #ffffff |
-| Dado (gráfico, barra, progresso) | novo `--data` | #06b6d4 |
-| Dado em texto (%) | novo `--data-foreground`; `--info` | #0e7490 |
-| Positivo | `--success` (texto) / gráfico | #15803d / #22c55e |
-| Negativo | `--destructive` (texto e botão de apagar) / gráfico | #b91c1c / #ef4444 |
-| Aviso | `--warning` | neutro: texto #0a0a0a, selo com contorno #a3a3a3 |
-| Rampa de séries | novos `--data-1` … `--data-5`, `--data-other` | #164e63, #0e7490, #06b6d4, #67e8f9, #cffafe; Outros #d4d7dd |
-| Barra lateral | `--sidebar-*` | fundo #0a0a0a; texto #a3a3a3; ativo: fundo #1f1f1f e texto #ffffff; borda #262626; rótulos de seção #525252 |
+| Fundo da página | `--background` | #050507, com um brilho central suave branco a 4–5% (sem cor) |
+| Painel de vidro (cartão, popover, barra lateral) | `--card`, `--popover`, `--glass-*` | rgba(22,22,26,.55); borda rgba(255,255,255,.09); blur 22px, saturação 140%; sombra 0 16px 50px rgba(0,0,0,.5) + luz interna inset 0 1px 0 rgba(255,255,255,.05) |
+| Item aninhado (dentro de painel) | novo `--inner` | rgba(255,255,255,.035); borda rgba(255,255,255,.07) |
+| Chip de ícone, superfície secundária | `--muted`, `--secondary`, `--accent`, `--input` | rgba(255,255,255,.06); forte (aba ativa, trilho) rgba(255,255,255,.10) |
+| Texto | `--foreground` | #f4f4f5; secundário #d4d4d8 |
+| Texto apagado | `--muted-foreground`; novo `--faint` | #8a8a93; fraco #5a5a62 |
+| Pílula ativa e botão principal | `--primary`, `--primary-foreground` | #f4f4f5, texto #0a0a0a |
+| Foco | `--ring` | branco a 35% |
+| Linhas e traços (conectores, barra zerada) | novo `--line`, `--dash` | rgba(255,255,255,.2) / .3 |
+| Dado | novo `--data` | #22d3ee, brilho rgba(34,211,238,.35) |
+| Positivo | `--success` | #4ade80 |
+| Negativo | `--destructive` | #f87171 (texto); botão de apagar #ef4444 |
+| Aviso | `--warning` | neutro (texto #f4f4f5, selo com contorno) |
+| Rampa da pizza e de séries | novos `--data-1` … `--data-5`, `--data-other` | #22d3ee, #06b6d4, #0891b2, #0e7490, #155e75; Outros #3f3f46 |
+| Status "ok" (conectado) | — | #22c55e com brilho |
+| Áreas | (Fase 1) | espectro: #f59e0b, #eab308, #a3e635, #4ade80, #2dd4bf, #22d3ee, #60a5fa, #818cf8, #a78bfa, #c084fc |
 
-## Regras de uso
+## Formas e padrões
 
-- Cor nunca é decoração. Ícone, título, item de menu e cabeçalho ficam em preto, cinza ou branco.
-- Um gráfico de uma série usa `--data`. Com várias séries, usa a rampa, ordenada do maior valor (tom mais
-  escuro) para o menor. Receita contra despesa usa verde e vermelho.
-- Usos atuais de `primary` como cor de dado (gráfico, barra, número em destaque) passam para `--data`;
-  `primary` fica só para botões e foco.
-- Valores de dinheiro: positivo em verde, negativo em vermelho, neutro (saldo, total) em preto.
+- **Raios:** painel 18px; item aninhado 12px; chip de ícone 9px (30×30); pílula (99px) em botões, abas,
+  busca, itens do menu e selos; campos de formulário 12px.
+- **Painel:** cabeçalho com chip de ícone, título (14px, 500), subtítulo apagado e, à direita, um meta
+  ("2 itens", "9 de 10") ou ícones de ação.
+- **Item aninhado:** ícone em círculo, título (12,5px, 500) e subtítulo, valor em mono à direita.
+- **Abas:** grupo em pílula de vidro; a aba ativa ganha fundo branco a 10%.
+- **Barra lateral:** flutuante (12px de margem), vidro, itens com ícone Lucide; ativo em pílula branca.
+- **Gráficos de barra:** zero é um traço fino; as barras comuns são cinza; o destaque é ciano com brilho.
+- **Números:** mono (`tabular-nums` já vira JetBrains Mono no app); o número herói de um painel ("R$ 4.210")
+  é Inter 300 grande.
+- **Ícones:** Lucide com traço 1,6.
 
 ## O que muda
 
-- `src/index.css`: tokens acima; sai o bloco `.dark`; saem o vidro (`.glass`, `.glass-card` e a
-  "promoção" de `.bg-card`, `.bg-secondary`, `.bg-input` e `.bg-muted` para vidro com `!important`), o fundo
-  ambiente, os brilhos e o gradiente verde da barra lateral; `.tabular-nums` e `.metric-value` passam a
-  usar Inter com `tnum` (sai o JetBrains Mono); a barra de rolagem fica cinza.
-- `tailwind.config.ts`: tokens novos (`data`, rampa) e raios novos.
-- `ThemeContext` e `AppLayout`: tema fixo no claro, sem o botão de trocar.
-- As 12 + 17 telas e componentes com cor fixa, seguindo as regras acima (inclui o seletor de cor da
-  categoria e as cores de tipos em Dívidas, Investimentos e Agenda).
-- Gráficos (Recharts): cores vindas dos tokens; pizza de categorias com a rampa.
-- Marca: logo SVG (wordmark com `currentColor`, branco na barra lateral e preto no login) e o F;
-  `favicon.png`, `apple-touch-icon.png`, `pwa-192.png`, `pwa-512.png` e `pwa-512-maskable.png` (F branco no
-  preto, com margem de segurança); "Finance Family" vira "Flow" em `index.html`, no manifest do
-  `vite.config.ts` (`name` e `short_name` = Flow), em `AppLayout`, `Login`, `ImportCsv`, `sw.ts`,
-  `useEnsureNotificationsGenerated` e na rotina `generate-recurrences` (que precisa de novo deploy).
-- `CLAUDE.md`: nome e seção de Design System atualizados.
+- `src/index.css`: tokens acima num tema só; o verde sai de tudo (brilhos, gradiente do item ativo,
+  `--accent-rgb`, rolagem); o fundo ambiente perde o halo verde e fica no brilho neutro; o vidro segue a
+  tabela; o hover do `.glass-card` só clareia a borda, sem brilho colorido; a promoção de `tabular-nums`
+  para mono continua.
+- `tailwind.config.ts`: tokens novos (`data`, rampa, `inner`, `line`, `faint`) e raios.
+- `ThemeContext` e `AppLayout`: tema fixo no escuro, sem o botão de trocar; a barra lateral vira painel de
+  vidro flutuante com o item ativo em pílula branca (os itens do menu continuam os de hoje até a parte 3).
+- As 12 + 17 telas e componentes com cor fixa, seguindo as regras (inclui o seletor de cor da categoria e as
+  cores de tipos em Dívidas, Investimentos e Agenda).
+- Gráficos (Recharts): cores dos tokens; pizza de categorias com a rampa.
+- Marca: logo SVG (wordmark e F, a partir de `flow-logo-original.png`); `favicon.png`,
+  `apple-touch-icon.png`, `pwa-192.png`, `pwa-512.png` e `pwa-512-maskable.png` (F branco no preto, com margem
+  de segurança); "Finance Family" vira "Flow" em `index.html`, no manifest do `vite.config.ts` (`name` e
+  `short_name` = Flow; `theme_color` e `background_color` = #050507), em `AppLayout`, `Login`, `ImportCsv`,
+  `sw.ts`, `useEnsureNotificationsGenerated` e na rotina `generate-recurrences` (que precisa de novo deploy).
+- `CLAUDE.md`: nome e seção de Design System atualizados, apontando para a referência.
 
 ## Fora desta parte
 
-Navegação por espaços e itens novos da barra lateral; Tailwind 4; reorganizar o código (parte 3). Tirar a
-família (parte 2): a tela SetupFamily só recebe a troca de tokens, porque ela sai na parte 2. Modo escuro.
+- **A tela Hoje** do mockup (esfera, saudação, barra de perguntar, painéis Agora/Feito hoje/Hábitos/Agenda/
+  Saldo) é da Fase 1; as estrelas e a esfera aparecem só nela.
+- **Busca e abas no topo, e os itens novos do menu:** parte 3 (Estrutura); **Áreas** na barra: Fase 1.
+- **Voz** ("Gravar", "Falando", idioma da voz): aparece no mockup, mas não está no roteiro. Fica como ideia.
+- Tirar a família (parte 2); Tailwind 4 (parte 3); tema claro.
 
 ## Chamadas minhas (para conferir)
 
-- Raio dos cantos: 10px nos cartões e 8px em botões e campos (hoje são 16px), como nos mockups.
-- Cartões sem sombra, só com borda; popovers e menus com sombra leve.
-- O JetBrains Mono sai: números em Inter com largura fixa.
-- `--warning` vira neutro em vez de amarelo.
-- Cor da barra do navegador no celular (`theme-color`) igual à cor do topo do app no celular; a tela de
-  abertura do app instalado (`background_color`) é preta, com o F branco.
+- Só o tema escuro; o botão de trocar tema sai. A versão clara fica guardada no mockup.
+- Estrelas e esfera só na tela Hoje; o resto do app usa o fundo quase preto com o brilho suave.
+- Na pizza, a maior fatia fica com o ciano mais forte e as menores vão escurecendo: no fundo escuro, um tom
+  escuro some.
+- Campos de formulário com raio 12px; pílula só em botões, abas, busca, menu e selos.
+- Ao passar o mouse, o painel só clareia a borda, sem brilho colorido.
+- Número herói em Inter fina; números comuns em mono.
 - A notificação push passa a dizer "Flow", o que exige deploy de `generate-recurrences`.
 
 ## Como conferir
 
-`npm run build` e `npm run lint` passam; cada tela aberta no navegador, sem nenhum verde, roxo, azul,
-laranja, rosa ou amarelo fora das regras; o app instalado no celular mostra o nome Flow e o ícone F.
+`npm run build` e `npm run lint` passam; cada tela aberta no navegador ao lado da referência, sem verde,
+roxo, azul, laranja, rosa ou amarelo fora das regras; o app instalado no celular mostra o nome Flow e o
+ícone F.

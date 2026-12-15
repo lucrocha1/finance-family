@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Flow · estilo da referência</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
+<style>
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:'Inter',system-ui,sans-serif; background:var(--page); color:var(--text); overflow:hidden; transition:background .3s; -webkit-font-smoothing:antialiased; }
+body[data-theme="dark"] {
+  --page:#000; --bg:#050507; --bg-glow:rgba(255,255,255,.045);
+  --panel:rgba(22,22,26,.55); --panel-border:rgba(255,255,255,.09);
+  --panel-shadow:0 16px 50px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
+  --inner:rgba(255,255,255,.035); --inner-border:rgba(255,255,255,.07);
+  --chip:rgba(255,255,255,.06); --chip-strong:rgba(255,255,255,.1); --seg-on:rgba(255,255,255,.1);
+  --text:#f4f4f5; --text2:#d4d4d8; --muted:#8a8a93; --faint:#5a5a62; --faint2:#64646c;
+  --pill-bg:#f4f4f5; --pill-fg:#0a0a0a;
+  --line:rgba(255,255,255,.2); --dash:rgba(255,255,255,.3); --bar-gray:rgba(255,255,255,.16);
+  --node-bg:#f4f4f5; --node-border:rgba(255,255,255,.35); --node-fg:#0a0a0a; --node-shadow:0 0 18px rgba(255,255,255,.12);
+  --cyan:#22d3ee; --cyan-glow:rgba(34,211,238,.35); --green:#4ade80; --red:#f87171;
+}
+body[data-theme="light"] {
+  --page:#e4e6ea; --bg:#f3f4f6; --bg-glow:rgba(255,255,255,.95);
+  --panel:rgba(255,255,255,.6); --panel-border:rgba(15,23,42,.08);
+  --panel-shadow:0 12px 40px rgba(15,23,42,.08), inset 0 1px 0 rgba(255,255,255,.95);
+  --inner:rgba(255,255,255,.75); --inner-border:rgba(15,23,42,.07);
+  --chip:rgba(15,23,42,.045); --chip-strong:rgba(15,23,42,.08); --seg-on:#ffffff;
+  --text:#0a0a0a; --text2:#27272a; --muted:#6b7280; --faint:#a1a1aa; --faint2:#a1a1aa;
+  --pill-bg:#0a0a0a; --pill-fg:#ffffff;
+  --line:rgba(15,23,42,.16); --dash:rgba(15,23,42,.2); --bar-gray:rgba(15,23,42,.13);
+  --node-bg:#ffffff; --node-border:rgba(15,23,42,.12); --node-fg:#0a0a0a; --node-shadow:0 4px 14px rgba(15,23,42,.10);
+  --cyan:#0891b2; --cyan-glow:rgba(8,145,178,.25); --green:#15803d; --red:#b91c1c;
+}
+.mono { font-family:'JetBrains Mono',ui-monospace,monospace; }
+svg.lucide { width:15px; height:15px; stroke-width:1.6; flex-shrink:0; }
+
+/* barra de controle (fora do mockup) */
+.bar { height:52px; display:flex; align-items:center; justify-content:center; gap:14px; font-size:13px; color:var(--muted); }
+.bar b { color:var(--text); font-weight:600; }
+.tg { display:flex; background:var(--chip); border:1px solid var(--panel-border); border-radius:99px; padding:3px; }
+.tg button { all:unset; cursor:pointer; padding:5px 16px; border-radius:99px; font-size:12.5px; color:var(--muted); }
+.tg button.on { background:var(--pill-bg); color:var(--pill-fg); }
+
+.box { position:relative; margin:0 auto; }
+.stage { position:absolute; left:0; top:0; width:1440px; height:880px; transform-origin:top left; background:var(--bg); overflow:hidden; border-radius:14px; transition:background .3s; }
+.glow { position:absolute; inset:0; background:radial-gradient(ellipse 45% 55% at 58% 40%, var(--bg-glow), transparent 70%); }
+#c { position:absolute; left:0; top:0; width:1440px; height:880px; }
+#wires { position:absolute; left:0; top:0; width:1440px; height:880px; pointer-events:none; }
+
+.glass { position:absolute; background:var(--panel); border:1px solid var(--panel-border); border-radius:18px; box-shadow:var(--panel-shadow);
+  backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%); }
+
+/* barra lateral */
+.side { left:12px; top:12px; bottom:12px; width:210px; padding:14px 10px; display:flex; flex-direction:column; }
+.brand { display:flex; justify-content:space-between; align-items:flex-start; padding:0 4px 12px 6px; color:var(--muted); }
+.logo { width:104px; height:36px; background:url(flow-logo-original.png) -49.8px -81.6px / 204px auto no-repeat; mix-blend-mode:screen; }
+body[data-theme="light"] .logo { filter:invert(1); mix-blend-mode:multiply; }
+.sub { font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:3px; margin-top:3px; }
+.sub svg.lucide { width:12px; height:12px; }
+.nav a { display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:99px; font-size:13px; color:var(--text2); text-decoration:none; }
+.nav a.on { background:var(--pill-bg); color:var(--pill-fg); font-weight:500; }
+.nav .n { margin-left:auto; font-size:10.5px; color:var(--faint); }
+.lab { font-size:11px; color:var(--faint); margin:16px 10px 6px; }
+.hint { font-size:11.5px; color:var(--faint); padding:0 10px; }
+.areas div { display:flex; align-items:center; gap:10px; padding:4px 10px; font-size:12.5px; color:var(--text2); }
+.areas i { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.areas .n { margin-left:auto; font-size:10.5px; color:var(--faint); }
+.new { margin-top:auto; display:flex; gap:8px; align-items:center; padding:6px 10px; font-size:12.5px; color:var(--text2); }
+
+/* topo */
+.search { left:627px; top:14px; width:420px; height:44px; border-radius:99px; display:flex; align-items:center; padding:0 6px 0 20px; font-size:14px; color:var(--muted); }
+.sbtn { margin-left:auto; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; background:var(--chip); color:var(--text2); }
+.seg { left:647px; top:66px; display:flex; gap:2px; padding:4px; border-radius:99px; }
+.seg span { display:flex; gap:6px; align-items:center; padding:5px 12px; border-radius:99px; font-size:12.5px; color:var(--muted); }
+.seg span.on { background:var(--seg-on); color:var(--text); }
+.seg svg.lucide { width:13px; height:13px; }
+.tr { position:absolute; right:14px; top:16px; display:flex; align-items:center; gap:16px; color:var(--text2); }
+.kbd { display:flex; align-items:center; gap:6px; }
+.kbd span { font-size:10px; background:var(--chip); border:1px solid var(--inner-border); border-radius:5px; padding:2px 5px; color:var(--muted); }
+.ava { width:22px; height:22px; border-radius:50%; background:conic-gradient(#f59e0b,#ec4899,#8b5cf6,#22d3ee,#4ade80,#f59e0b); }
+.rec { display:flex; align-items:center; gap:7px; background:var(--pill-bg); color:var(--pill-fg); padding:8px 15px; border-radius:99px; font-size:13px; font-weight:500; }
+.rec i { width:7px; height:7px; border-radius:50%; background:#ef4444; }
+.status { right:14px; top:64px; padding:6px 13px; border-radius:99px; font-size:11.5px; color:var(--muted); display:flex; gap:7px; align-items:center; }
+.status i { width:6px; height:6px; border-radius:50%; background:#22c55e; box-shadow:0 0 8px #22c55e; }
+
+/* cartões */
+.card { padding:14px; }
+.ch { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+.ic { width:30px; height:30px; border-radius:9px; display:grid; place-items:center; background:var(--chip); border:1px solid var(--inner-border); color:var(--text2); }
+.ct { font-size:14px; font-weight:500; }
+.cs { font-size:11.5px; color:var(--muted); margin-top:1px; }
+.cm { margin-left:auto; font-size:11.5px; color:var(--muted); display:flex; gap:10px; align-items:center; }
+.cm svg.lucide { width:13px; height:13px; }
+.item { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:12px; background:var(--inner); border:1px solid var(--inner-border); margin-top:7px; }
+.ci { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; border:1px solid var(--inner-border); background:var(--chip); color:var(--text2); flex-shrink:0; }
+.ci svg.lucide { width:13px; height:13px; }
+.item .t { font-size:12.5px; font-weight:500; }
+.item .s { font-size:11px; color:var(--muted); margin-top:1px; }
+.item .r { margin-left:auto; text-align:right; font-size:10.5px; color:var(--muted); display:flex; flex-direction:column; align-items:flex-end; gap:3px; }
+.item .r svg.lucide { width:13px; height:13px; color:var(--text2); }
+.ok { color:var(--green) !important; }
+.pos { color:var(--green); } .neg { color:var(--red); } .cy { color:var(--cyan); }
+
+.bars { display:flex; align-items:flex-end; gap:7px; height:82px; padding:0 4px; margin-top:10px; }
+.bars .col { flex:1; height:100%; display:flex; align-items:flex-end; }
+.bars i { width:100%; border-radius:3px; background:var(--bar-gray); }
+.bars i.dash { height:2px; background:var(--dash); }
+.bars i.hi { background:var(--cyan); box-shadow:0 0 18px var(--cyan-glow); }
+.xl { display:flex; justify-content:space-between; font-size:10px; color:var(--faint); padding:7px 2px 0; }
+.thin { height:3px; border-radius:99px; background:var(--chip-strong); margin-top:5px; width:70px; overflow:hidden; }
+.thin b { display:block; height:100%; width:79%; background:var(--cyan); }
+
+.wk { display:grid; grid-template-columns:repeat(7,1fr); text-align:center; gap:3px; margin:10px 0 12px; }
+.wk div { padding:7px 0 6px; border-radius:13px; }
+.wk .d { font-size:10px; color:var(--faint); }
+.wk .n { font-size:15px; margin-top:3px; color:var(--text2); }
+.wk .on { background:var(--pill-bg); }
+.wk .on .d, .wk .on .n { color:var(--pill-fg); }
+.wk .dot { width:3px; height:3px; border-radius:50%; background:var(--muted); margin:5px auto 0; }
+.wk .on .dot { background:var(--pill-fg); }
+.tl { position:relative; height:34px; }
+.tl .track { position:absolute; left:0; right:0; top:12px; height:5px; border-radius:99px; background:var(--chip-strong); }
+.tl .evb { position:absolute; top:12px; height:5px; border-radius:99px; background:var(--cyan); left:58.3%; width:6.3%; box-shadow:0 0 10px var(--cyan-glow); }
+.tl .mk { position:absolute; top:2px; left:68%; width:0; height:0; border-left:4px solid transparent; border-right:4px solid transparent; border-top:6px solid var(--cyan); transform:translateX(-50%); }
+.tl .lbl { position:absolute; top:22px; left:0; right:0; display:flex; justify-content:space-between; font-size:9.5px; color:var(--faint); }
+.ev { display:flex; gap:14px; align-items:center; padding:10px 12px; border-radius:12px; background:var(--inner); border:1px solid var(--inner-border); border-left:3px solid var(--cyan); margin-top:8px; }
+.ev .tm { font-size:10.5px; color:var(--muted); white-space:nowrap; }
+
+.big { font-size:40px; font-weight:300; letter-spacing:-.03em; line-height:1; }
+.big small { font-size:18px; font-weight:400; color:var(--muted); margin-right:3px; letter-spacing:0; }
+.bt { font-size:13px; }
+.bs { font-size:11.5px; color:var(--muted); margin-top:2px; }
+.mini { display:flex; align-items:flex-end; justify-content:space-between; height:28px; padding:0 8px; margin-top:4px; }
+.mini i { width:5px; border-radius:2px; background:var(--cyan); }
+.mini i.dash { height:2px; background:var(--dash); }
+
+/* centro */
+.node { position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; display:grid; place-items:center;
+  background:var(--node-bg); border:1px solid var(--node-border); color:var(--node-fg); box-shadow:var(--node-shadow); }
+.node svg.lucide { width:13px; height:13px; stroke-width:1.8; }
+.speak { position:absolute; top:472px; left:837px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--muted);
+  padding:4px 11px; border-radius:99px; background:var(--chip); border:1px solid var(--inner-border); }
+.speak i { width:5px; height:5px; border-radius:50%; background:var(--text); animation:pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { opacity:.3; } 50% { opacity:1; } }
+.greet { position:absolute; top:506px; left:837px; transform:translateX(-50%); width:470px; text-align:center; font-size:21px; font-weight:300; line-height:1.38; color:var(--faint2); letter-spacing:-.01em; }
+.greet b { font-weight:300; color:var(--text); }
+
+.ask { left:567px; bottom:18px; width:540px; height:58px; border-radius:99px; display:flex; align-items:center; gap:10px; padding:0 9px 0 18px; }
+.voice { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--text2); white-space:nowrap; }
+.voice svg.lucide { width:13px; height:13px; }
+.inp { flex:1; height:40px; border-radius:99px; background:var(--inner); border:1px solid var(--inner-border); display:flex; align-items:center; padding:0 16px; font-size:13px; color:var(--muted); }
+.mic { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; background:var(--chip-strong); color:var(--text); }
+.rb { width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:var(--text2); }
+</style>
+</head>
+<body data-theme="dark">
+
+<div class="bar">
+  <b>Flow</b><span>no estilo da referência</span>
+  <div class="tg">
+    <button data-choice="escuro" class="on" onclick="setTheme('dark', this)">Escuro</button>
+    <button data-choice="claro" onclick="setTheme('light', this)">Claro</button>
+  </div>
+  <span>Os números e textos são de exemplo.</span>
+</div>
+
+<div class="box" id="box">
+<div class="stage" id="stage">
+  <div class="glow"></div>
+  <canvas id="c"></canvas>
+  <svg id="wires" viewBox="0 0 1440 880"></svg>
+
+  <!-- barra lateral -->
+  <div class="glass side">
+    <div class="brand">
+      <div><div class="logo"></div><div class="sub">Lucas · pessoal <i data-lucide="chevron-down"></i></div></div>
+      <i data-lucide="panel-left"></i>
+    </div>
+    <div class="nav">
+      <a class="on"><i data-lucide="sun"></i>Hoje</a>
+      <a><i data-lucide="inbox"></i>Inbox<span class="n mono">3</span></a>
+      <a><i data-lucide="check-square"></i>Tarefas</a>
+      <a><i data-lucide="file-text"></i>Notas</a>
+      <a><i data-lucide="orbit"></i>Grafo</a>
+      <a><i data-lucide="wallet"></i>Finanças</a>
+      <a><i data-lucide="activity"></i>Hábitos</a>
+      <a><i data-lucide="book-open"></i>Diário</a>
+      <a><i data-lucide="calendar"></i>Agenda</a>
+      <a><i data-lucide="layout-grid"></i>Coleções</a>
+      <a><i data-lucide="search"></i>Buscar</a>
+      <a><i data-lucide="sparkles"></i>Perguntar</a>
+    </div>
+    <div class="lab">Fixados</div>
+    <div class="hint">Fixe uma nota para mantê-la aqui</div>
+    <div class="lab">Áreas</div>
+    <div class="areas">
+      <div><i style="background:#f59e0b"></i>Faculdade<span class="n mono">42</span></div>
+      <div><i style="background:#eab308"></i>Corpo<span class="n mono">18</span></div>
+      <div><i style="background:#a3e635"></i>Saúde<span class="n mono">9</span></div>
+      <div><i style="background:#4ade80"></i>Casa<span class="n mono">23</span></div>
+      <div><i style="background:#2dd4bf"></i>Finanças<span class="n mono">156</span></div>
+      <div><i style="background:#22d3ee"></i>Trabalho<span class="n mono">87</span></div>
+      <div><i style="background:#60a5fa"></i>Leitura<span class="n mono">31</span></div>
+      <div><i style="background:#818cf8"></i>Ideias<span class="n mono">64</span></div>
+      <div><i style="background:#a78bfa"></i>Pessoas<span class="n mono">27</span></div>
+      <div><i style="background:#c084fc"></i>Viagens<span class="n mono">12</span></div>
+    </div>
+    <div class="new"><i data-lucide="plus"></i>Nova nota</div>
+  </div>
+
+  <!-- topo -->
+  <div class="glass search">Encontrar algo no Flow<div class="sbtn"><i data-lucide="search"></i></div></div>
+  <div class="glass seg">
+    <span class="on"><i data-lucide="layout-grid"></i>Visão geral</span>
+    <span><i data-lucide="check-square"></i>Tarefas</span>
+    <span><i data-lucide="activity"></i>Métricas</span>
+    <span><i data-lucide="wallet"></i>Finanças</span>
+  </div>
+  <div class="tr">
+    <div class="kbd"><i data-lucide="search"></i><span class="mono">Ctrl K</span></div>
+    <i data-lucide="send"></i>
+    <div class="ava"></div>
+    <div class="rec"><i></i>Gravar</div>
+  </div>
+  <div class="glass status"><i></i>Claude · conectado ao Flow</div>
+
+  <!-- coluna esquerda -->
+  <div class="glass card" style="left:246px; top:104px; width:300px;">
+    <div class="ch"><div class="ic"><i data-lucide="zap"></i></div><div class="ct">Agora</div><div class="cm">2 itens</div></div>
+    <div class="item"><div class="ci"><i data-lucide="book-open"></i></div><div><div class="t">Foco: Estatística</div><div class="s">em andamento</div></div><div class="r mono"><i data-lucide="timer"></i>42 min</div></div>
+    <div class="item"><div class="ci"><i data-lucide="dumbbell"></i></div><div><div class="t">Jiu-jitsu</div><div class="s">academia</div></div><div class="r mono"><i data-lucide="clock"></i>19:00</div></div>
+  </div>
+
+  <div class="glass card" style="left:246px; top:276px; width:300px;">
+    <div class="ch"><div class="ic"><i data-lucide="activity"></i></div><div class="ct">Feito hoje</div><div class="cm">9 de 10 tarefas</div></div>
+    <div class="bars">
+      <div class="col"><i class="dash"></i></div><div class="col"><i style="height:22%"></i></div><div class="col"><i style="height:40%"></i></div>
+      <div class="col"><i style="height:18%"></i></div><div class="col"><i class="dash"></i></div><div class="col"><i class="dash"></i></div>
+      <div class="col"><i style="height:30%"></i></div><div class="col"><i class="dash"></i></div><div class="col"><i class="hi" style="height:100%"></i></div>
+      <div class="col"><i class="dash"></i></div><div class="col"><i class="dash"></i></div><div class="col"><i class="dash"></i></div>
+    </div>
+    <div class="xl mono"><span>8</span><span>10</span><span>12</span><span>14</span><span>16</span><span>18</span><span>20</span></div>
+  </div>
+
+  <div class="glass card" style="left:246px; top:448px; width:300px;">
+    <div class="ch"><div class="ic"><i data-lucide="flame"></i></div><div class="ct">Hábitos</div><div class="cm">3 de 4</div></div>
+    <div class="item"><div class="ci"><i data-lucide="salad"></i></div><div><div class="t">Dieta</div><div class="s">5 de 7 dias na semana</div></div><div class="r mono"><i data-lucide="check" class="ok"></i>no plano</div></div>
+    <div class="item"><div class="ci"><i data-lucide="dumbbell"></i></div><div><div class="t">Treino</div><div class="s">4 dias seguidos</div></div><div class="r mono"><i data-lucide="check" class="ok"></i>feito</div></div>
+    <div class="item"><div class="ci"><i data-lucide="briefcase"></i></div><div><div class="t">Trabalho</div><div class="thin"><b></b></div></div><div class="r mono"><span class="cy">6h20</span>meta 8h</div></div>
+  </div>
+
+  <!-- coluna direita -->
+  <div class="glass card" style="left:1128px; top:104px; width:300px;">
+    <div class="ch"><div class="ic"><i data-lucide="calendar"></i></div><div><div class="ct">Agenda</div><div class="cs">Hoje · 14 dez</div></div><div class="cm"><i data-lucide="external-link"></i><i data-lucide="x"></i></div></div>
+    <div class="wk mono">
+      <div class="on"><div class="d">S</div><div class="n">14</div><div class="dot"></div></div>
+      <div><div class="d">T</div><div class="n">15</div></div>
+      <div><div class="d">Q</div><div class="n">16</div><div class="dot"></div></div>
+      <div><div class="d">Q</div><div class="n">17</div></div>
+      <div><div class="d">S</div><div class="n">18</div><div class="dot"></div></div>
+      <div><div class="d">S</div><div class="n">19</div></div>
+      <div><div class="d">D</div><div class="n">20</div></div>
+    </div>
+    <div class="tl"><div class="track"></div><div class="evb"></div><div class="mk"></div><div class="lbl mono"><span>8</span><span>12</span><span>16</span><span>20</span></div></div>
+    <div class="ev"><div class="tm mono">15:00 – 15:45</div><div><div class="t" style="font-size:12.5px;font-weight:500">Dentista</div><div class="s" style="font-size:11px;color:var(--muted)">Saúde</div></div></div>
+  </div>
+
+  <div class="glass card" style="left:1128px; top:358px; width:300px;">
+    <div class="ch"><div class="ic"><i data-lucide="wallet"></i></div><div><div class="ct">Saldo</div><div class="cs">Contas somadas · hoje</div></div><div class="cm"><i data-lucide="x"></i></div></div>
+    <div style="display:flex; gap:16px; align-items:center; margin:12px 0 8px;">
+      <div class="big"><small>R$</small>4.210</div>
+      <div><div class="bt">salário entra dia 20</div><div class="bs">fatura fecha em 3 dias</div></div>
+    </div>
+    <svg viewBox="0 0 272 56" width="272" height="56" style="display:block">
+      <path d="M0,16 C24,14 44,8 70,12 S118,28 150,33 S205,44 232,34 S260,22 272,22" fill="none" style="stroke:var(--text)" stroke-width="1.5"/>
+    </svg>
+    <div class="mini"><i style="height:30%"></i><i class="dash"></i><i style="height:70%"></i><i style="height:45%"></i><i class="dash"></i><i style="height:100%"></i><i style="height:35%"></i><i class="dash"></i><i style="height:55%"></i><i class="dash"></i></div>
+    <div class="xl mono" style="padding-top:4px"><span>1</span><span>8</span><span>15</span><span>22</span><span>31</span></div>
+    <div class="item"><div class="ci"><i data-lucide="arrow-down-left"></i></div><div class="t">Entrou no mês</div><div class="r mono" style="font-size:11.5px"><span class="pos">+ R$ 6.430</span></div></div>
+    <div class="item"><div class="ci"><i data-lucide="arrow-up-right"></i></div><div class="t">Saiu no mês</div><div class="r mono" style="font-size:11.5px"><span class="neg">− R$ 4.120</span></div></div>
+  </div>
+
+  <!-- centro -->
+  <div id="nodes"></div>
+  <div class="speak"><i></i>Falando</div>
+  <div class="greet"><b>Boa tarde, Lucas.</b> Você fez 9 de 10 tarefas e ficou na dieta. O dentista é às 15h e o jiu-jitsu às 19h.</div>
+
+  <div class="glass ask">
+    <div class="voice"><i data-lucide="audio-lines"></i>Flow · Português <i data-lucide="chevron-down"></i></div>
+    <div class="inp">Pergunte ou capture algo…</div>
+    <div class="mic"><i data-lucide="mic"></i></div>
+    <i data-lucide="file-text" style="color:var(--muted); margin:0 6px"></i>
+  </div>
+  <div class="glass rb" style="right:66px; bottom:24px;"><i data-lucide="smartphone"></i></div>
+  <div class="glass rb" style="right:12px; bottom:24px;"><i data-lucide="volume-2"></i></div>
+</div>
+</div>
+
+<script>
+(function () {
+  var W = 1440, H = 880, CX = 837, CY = 318;
+  var stage = document.getElementById('stage'), box = document.getElementById('box');
+
+  function fit() {
+    var s = Math.min((window.innerWidth - 24) / W, (window.innerHeight - 64) / H);
+    stage.style.transform = 'scale(' + s + ')';
+    box.style.width = (W * s) + 'px';
+    box.style.height = (H * s) + 'px';
+  }
+  window.addEventListener('resize', fit); fit();
+
+  // nós ao redor da esfera
+  var nodes = [
+    [-93,-126,'book-open'], [-136,-89,'layers'], [-176,-50,'check-square'], [-203,-7,'list'], [-221,35,'calendar'],
+    [89,-126,'plane'], [135,-89,'heart-pulse'], [171,-50,'user'], [199,-7,'wallet'], [216,37,'message-circle']
+  ];
+  var nodesEl = document.getElementById('nodes'), wires = document.getElementById('wires');
+  var svg = '';
+  nodes.forEach(function (n, i) {
+    var x = CX + n[0], y = CY + n[1];
+    var d = document.createElement('div');
+    d.className = 'node'; d.style.left = x + 'px'; d.style.top = y + 'px';
+    d.innerHTML = '<i data-lucide="' + n[2] + '"></i>';
+    nodesEl.appendChild(d);
+    var endY = Math.max(y + 30, CY + 46 + (i % 2) * 12);
+    svg += '<line x1="' + x + '" y1="' + (y + 15) + '" x2="' + x + '" y2="' + endY + '" style="stroke:var(--line)" stroke-width="1"/>';
+    svg += '<circle cx="' + x + '" cy="' + endY + '" r="1.8" style="fill:var(--line)"/>';
+  });
+  var curves = [
+    'M546,140 C612,140 640,205 661,253',
+    'M1128,140 C1062,140 1030,205 1008,253',
+    'M1128,382 C1096,382 1076,372 1060,366'
+  ];
+  curves.forEach(function (p) { svg += '<path d="' + p + '" fill="none" style="stroke:var(--line)" stroke-width="1"/>'; });
+  [[546,140],[1128,140],[1128,382]].forEach(function (p) { svg += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.5" style="fill:var(--line)"/>'; });
+  wires.innerHTML = svg;
+
+  if (window.lucide) lucide.createIcons({ attrs: { 'stroke-width': 1.6 } });
+
+  // tema
+  var light = false;
+  window.setTheme = function (t, btn) {
+    document.body.dataset.theme = t; light = (t === 'light');
+    document.querySelectorAll('.tg button').forEach(function (b) { b.classList.toggle('on', b === btn); });
+  };
+
+  // canvas: estrelas + esfera de partículas + anéis
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d'), dpr = 2;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.scale(dpr, dpr);
+  var stars = [];
+  for (var i = 0; i < 190; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, r: .5 + Math.random() * .9, a: .12 + Math.random() * .5, ph: Math.random() * 6.28, sp: .5 + Math.random() * 1.5 });
+  var N = 1700, R = 96, pts = [], ga = Math.PI * (3 - Math.sqrt(5));
+  for (var k = 0; k < N; k++) {
+    var y = 1 - (k / (N - 1)) * 2, rr = Math.sqrt(1 - y * y), th = ga * k;
+    var j = 1 + (Math.random() - .5) * .04;
+    pts.push([Math.cos(th) * rr * j, y * j, Math.sin(th) * rr * j]);
+  }
+  function inGap(d) { return (d > 195 && d < 212) || (d > 328 && d < 342) || (d > 62 && d < 70); }
+
+  function draw(t) {
+    var rgb = light ? '15,23,42' : '255,255,255';
+    ctx.clearRect(0, 0, W, H);
+    // estrelas
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i], a = s.a * (.65 + .35 * Math.sin(t * .001 * s.sp + s.ph)) * (light ? .3 : 1);
+      ctx.fillStyle = 'rgba(' + rgb + ',' + a.toFixed(3) + ')'; ctx.fillRect(s.x, s.y, s.r, s.r);
+    }
+    // halo
+    var g = ctx.createRadialGradient(CX, CY, 10, CX, CY, 200);
+    g.addColorStop(0, 'rgba(' + rgb + ',' + (light ? .05 : .07) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX, CY, 200, 0, 6.2832); ctx.fill();
+    // anéis da base
+    for (var r = 0; r < 8; r++) {
+      var rx = 118 + r * 19, ry = rx * .17, yc = CY + 96, n = Math.floor(rx * 1.15), a0 = (light ? .3 : .34) * (1 - r / 9);
+      var dir = r % 2 ? 1 : -1;
+      for (var q = 0; q < n; q++) {
+        var an = q / n * 6.2832 + t * .00008 * dir;
+        var sn = Math.sin(an), al = a0 * (sn > 0 ? 1 : .4);
+        ctx.fillStyle = 'rgba(' + rgb + ',' + al.toFixed(3) + ')';
+        ctx.fillRect(CX + Math.cos(an) * rx, yc + sn * ry, 1.1, 1.1);
+      }
+    }
+    // anel de marcações
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + (light ? .35 : .32) + ')'; ctx.lineWidth = 1; ctx.beginPath();
+    var rot = t * .00003;
+    for (var d = 0; d < 360; d += 2.5) {
+      if (inGap(d)) continue;
+      var ang = d * Math.PI / 180 + rot, len = (d % 15 === 0) ? 9 : 5, r1 = 142;
+      ctx.moveTo(CX + Math.cos(ang) * r1, CY + Math.sin(ang) * r1);
+      ctx.lineTo(CX + Math.cos(ang) * (r1 + len), CY + Math.sin(ang) * (r1 + len));
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(' + rgb + ',' + (light ? .3 : .28) + ')';
+    for (var d2 = 0; d2 < 360; d2 += 6) {
+      var a2 = d2 * Math.PI / 180 - rot * 2;
+      ctx.fillRect(CX + Math.cos(a2) * 164, CY + Math.sin(a2) * 164, 1.4, 1.4);
+    }
+    // esfera
+    var th = t * .00025, ph = .38, ct = Math.cos(th), st = Math.sin(th), cp = Math.cos(ph), sp = Math.sin(ph);
+    for (var m = 0; m < pts.length; m++) {
+      var p = pts[m];
+      var x1 = p[0] * ct + p[2] * st, z1 = -p[0] * st + p[2] * ct;
+      var y2 = p[1] * cp - z1 * sp, z2 = p[1] * sp + z1 * cp;
+      var dep = (z2 + 1) / 2, al2 = .06 + (light ? .7 : .66) * Math.pow(dep, 1.6), sz = .6 + .9 * dep;
+      ctx.fillStyle = 'rgba(' + rgb + ',' + al2.toFixed(3) + ')';
+      ctx.fillRect(CX + x1 * R, CY + y2 * R, sz, sz);
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
