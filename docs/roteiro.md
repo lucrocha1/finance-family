@@ -1,0 +1,85 @@
+# Roteiro: de Finance Family a sistema pessoal
+
+Atualizado em 14/12/2026.
+
+## O que é
+
+Um sistema pessoal para organizar a vida inteira em um lugar: tarefas e projetos, notas (second brain),
+finanças, hábitos e métricas do dia, agenda e coleções (livros, wishlist, receitas...). Usado no
+navegador, no celular (PWA) e pelo Claude, via MCP.
+
+## Decisões tomadas
+
+- **Só um usuário.** O sistema é só do Lucas. A estrutura de família sai do app e do banco na Fase 0, e
+  o nome e o logo deixam de falar em família. Nada é compartilhado com ninguém.
+- **Stack mantida:** React + Vite + Supabase. A Fase 0 reorganiza o código por módulo e migra para o
+  Tailwind 4.
+- **MCP cedo:** vem na Fase 2, logo depois de Tarefas, e cada módulo novo já sai com as suas ferramentas.
+  É por ele que o sistema vai ser usado no dia a dia com o Claude ("joga isso no inbox", "o que eu
+  tenho hoje?", "hoje treinei jiu-jitsu e fiquei na dieta").
+- **Senhas fora:** senhas ficam num gerenciador (ex.: Bitwarden). No sistema fica só a referência, e os
+  documentos escaneados ficam num armazenamento privado. O MCP não acessa nada disso.
+- **Cada fase passa por desenho, plano e execução**, como na integração dos investimentos
+  (`docs/superpowers/specs` e `docs/superpowers/plans`).
+
+## Peças centrais
+
+Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são montados:
+
+- **Áreas:** os grandes temas da vida (Saúde, Faculdade, Casa, Finanças, Corpo...). Tudo pertence a uma área.
+- **Tarefas e Projetos:** com datas, recorrência e checklist. O cabeleireiro a cada 5 semanas é uma
+  tarefa recorrente; um trabalho da faculdade é um projeto com tarefas.
+- **Notas:** o lado Obsidian: texto rico, links entre notas, tags e busca.
+- **Coleções:** o lado Notion: listas com campos próprios (livros, guarda-roupa, wishlist, receitas,
+  itens de casa, lazer). Um motor só para todos esses usos.
+- **Links entre tudo:** uma nota cita um livro, um projeto gera um gasto, um item da wishlist vira uma meta.
+- **Captura rápida (Inbox):** qualquer coisa entra em 2 segundos, por atalho, pelo celular ou pelo
+  Claude, e é organizada depois.
+
+## Fases
+
+| # | Fase | O que entra | Tamanho |
+|---|------|-------------|---------|
+| 0 | Fundação | nome, logo, paleta, tipografia e design system; família removida; navegação por espaços e Ctrl+K; código por módulo; componentes base; Tailwind 4; limpeza do que sobrou do Lovable; CLAUDE.md atualizado; financeiro com a nova identidade | G |
+| 1 | Tarefas & Projetos | áreas, projetos, tarefas (lista, quadro e calendário), recorrência, checklist, Inbox e tela Hoje, com a % de tarefas feitas no dia | G |
+| 2 | MCP v1 | captura no Inbox, tarefas e consultas ao financeiro | M |
+| 3 | Hábitos & Métricas | hábitos com sequência de dias; métricas do dia: horas de trabalho e de estudo, dieta (sim/não), academia, jiu-jitsu, meditação, leitura; histórico e gráficos; ferramentas no MCP | M |
+| 4 | Financeiro (ajuste) | quebrar as telas gigantes (Metas 1.672 linhas, Transações 1.508, Dashboard 1.201), polir o visual, ferramentas no MCP | M |
+| 5 | Second brain | notas com links, tags e busca; diário (uma nota por dia, ligada à tela Hoje); Livros como primeira coleção; caderno de frases marcantes, com uma frase do dia na tela Hoje | G |
+| 6 | Agenda | uma agenda só com tarefas, contas a pagar e compromissos; integração com o Google Agenda | M |
+| 7 | Coleções | wishlist com "posso comprar?" (compara o preço com o orçamento), guarda-roupa, receitas, itens de casa, lazer | M |
+| 8 | Vida | saúde (consultas, exames, medicamentos, peso, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento | M |
+| 9 | Metas & Revisões | metas de vida ligadas a projetos, hábitos e dinheiro; revisão semanal e mensal com as métricas, gastos, leituras e treinos | M |
+
+**Por que essa ordem:** cada fase entrega algo que se usa no dia seguinte; o maior risco é virar um
+Notion que nunca termina. Hábitos & Métricas vêm cedo porque são de uso diário e, com o MCP pronto, já
+podem ser registradas conversando com o Claude. A Agenda ficou separada porque a integração com o
+Google exige login no Google e sincronização. Metas & Revisões ficam por último porque dependem dos dados
+de todos os outros módulos. O Second brain pode subir se a faculdade começar antes.
+
+**Nomes que vão mudar:** hoje "Agenda" é a agenda de pagamentos e "Metas & Orçamento" são só metas
+financeiras. As duas telas passam a fazer parte dos módulos novos (Agenda na Fase 6, Metas na Fase 9).
+
+## Fase 0 em partes
+
+A Fase 0 é grande e tem partes independentes; cada uma passa pelo seu próprio desenho:
+
+1. **Identidade:** nome, logo, paleta e tipografia. Hoje está desencontrada: o CLAUDE.md diz ciano, o CSS
+   usa verde, a barra do navegador é verde-petróleo e o logo é uma família ciano com um gráfico.
+2. **Sair da família:** 9 tabelas exigem `family_id`; a entrada no app obriga a criar uma família
+   (`SetupFamilyRoute`); `FamilyContext` e `useFamily` aparecem em 26 arquivos; as rotinas
+   `generate-notifications` e `generate-recurrences` usam a família; há as telas Família e SetupFamily e
+   as RPCs `create_family`/`join_family`.
+3. **Estrutura:** código por módulo, componentes base (cabeçalho de página, estado vazio, lista, quadro
+   kanban, painel de detalhes), navegação por espaços (Hoje, Inbox, Tarefas, Notas, Finanças, Vida,
+   Coleções) com o Ctrl+K como jeito principal de ir a qualquer lugar, Tailwind 4, limpeza do Lovable,
+   CLAUDE.md.
+4. **Financeiro com a nova identidade.**
+
+As partes 1 e 2 não dependem uma da outra. A 3 usa as cores e fontes da 1. A 4 vem por último.
+
+## Em aberto
+
+- Fase 0: o nome e a identidade visual.
+- Fase 3: como registrar as horas (cronômetro, digitar no fim do dia ou puxar da agenda).
+- Fase 6: Google Agenda só para leitura ou nos dois sentidos.
