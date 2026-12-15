@@ -55,7 +55,7 @@ navegador, tema "Escuro"). Na dúvida sobre um detalhe visual, vale a referênci
 
 ---
 
-### Tarefa 1: Cores de gráfico e fatias por categoria
+### Task 1: Cores de gráfico e fatias por categoria
 
 **Files:**
 - Modify: `src/lib/chartColors.ts`
@@ -135,7 +135,7 @@ describe("toCategorySlices", () => {
 - [ ] **Passo 4:** rodar os dois testes de novo. Esperado: PASSA. Rodar `npx vitest run`: tudo passa.
 - [ ] **Passo 5:** commit `feat(flow): paleta de graficos e fatias por categoria em ciano` + push.
 
-### Tarefa 2: Tokens e CSS do tema único
+### Task 2: Tokens e CSS do tema único
 
 **Files:**
 - Modify: `src/index.css`, `tailwind.config.ts`, `index.html`
@@ -236,7 +236,7 @@ describe("tema do Flow", () => {
 - [ ] **Passo 6:** `npx vitest run`: tudo passa. `npm run build`: passa.
 - [ ] **Passo 7:** commit `feat(flow): tokens do tema unico escuro de vidro` + push.
 
-### Tarefa 3: Logo do Flow em SVG e ícones do app
+### Task 3: Logo do Flow em SVG e ícones do app
 
 **Files:**
 - Create: `src/components/brand/flowPaths.ts`, `src/components/brand/FlowLogo.tsx`, `scripts/generate-icons.ts`
@@ -309,7 +309,7 @@ describe("logo do Flow", () => {
 - [ ] **Passo 6:** `npx vitest run`: tudo passa. Abrir `public/pwa-512.png` e `public/favicon.png` e conferir o F.
 - [ ] **Passo 7:** commit `feat(flow): logo em SVG e icones do app` + push.
 
-### Tarefa 4: Nome Flow nos textos e no app instalado
+### Task 4: Nome Flow nos textos e no app instalado
 
 **Files:**
 - Modify: `index.html`, `vite.config.ts`, `src/pages/Login.tsx`, `src/pages/ImportCsv.tsx`, `src/sw.ts`, `src/index.css` (comentário do topo)
@@ -350,7 +350,7 @@ describe("nome Flow", () => {
 - [ ] **Passo 4:** `npx vitest run`: tudo passa. `npm run build`: passa.
 - [ ] **Passo 5:** commit `feat(flow): nome Flow nos textos e no manifest` + push.
 
-### Tarefa 5: Tema fixo e barra lateral de vidro flutuante
+### Task 5: Tema fixo e barra lateral de vidro flutuante
 
 **Files:**
 - Delete: `src/contexts/ThemeContext.tsx`, `src/assets/sidebar-logo.png`, `public/sidebar-logo.png`
@@ -404,7 +404,7 @@ describe("tema fixo", () => {
 - [ ] **Passo 6:** `npx vitest run`: tudo passa. `npm run build`: passa. Lint ≤ 66.
 - [ ] **Passo 7:** commit `feat(flow): tema fixo e barra lateral de vidro com pilula ativa` + push.
 
-### Tarefa 6: Botões, selos e barra de progresso
+### Task 6: Botões, selos e barra de progresso
 
 **Files:**
 - Modify: `src/components/ui/button.tsx`, `src/components/ui/badge.tsx`, `src/components/ui/progress.tsx`, `src/components/ui/toast.tsx`
@@ -457,7 +457,7 @@ describe("componentes no padrão Flow", () => {
 - [ ] **Passo 4:** `npx vitest run`: tudo passa. Lint ≤ 66.
 - [ ] **Passo 5:** commit `feat(flow): botoes em pilula, selos e progresso no padrao Flow` + push.
 
-### Tarefa 7: Dashboard, Relatórios e Metas sem cor de categoria
+### Task 7: Dashboard, Relatórios e Metas sem cor de categoria
 
 **Files:**
 - Create: `src/lib/entityColors.ts`
@@ -502,7 +502,7 @@ describe.each(FILES)("%s", (f) => {
 - [ ] **Passo 6:** `npx vitest run`: tudo passa. `npm run build`: passa. Lint ≤ 66.
 - [ ] **Passo 7:** commit `feat(flow): dashboard, relatorios e metas com a rampa ciano` + push.
 
-### Tarefa 8: Telas de finanças com cor fixa
+### Task 8: Telas de finanças com cor fixa
 
 **Files:**
 - Modify: `src/pages/Cards.tsx`, `src/pages/CardInvoiceDetail.tsx`, `src/pages/Investments.tsx`,
@@ -536,7 +536,7 @@ Regras desta tarefa:
 - [ ] **Passo 5:** `npx vitest run`: tudo passa. `npm run build`: passa. Lint ≤ 66.
 - [ ] **Passo 6:** commit `feat(flow): cartoes, faturas, investimentos, agenda e dividas sem cor fixa` + push.
 
-### Tarefa 9: Ajustes, login e o guarda em todo o app
+### Task 9: Ajustes, login e o guarda em todo o app
 
 **Files:**
 - Modify: `src/pages/Settings.tsx`, `src/pages/Transactions.tsx` (as duas bolinhas de categoria, linhas ~1264 e
@@ -575,7 +575,7 @@ it.each([["src/pages/Settings.tsx", 2], ["src/pages/Cards.tsx", 1], ["src/pages/
 - [ ] **Passo 6:** `npm run build`: passa. Lint ≤ 66.
 - [ ] **Passo 7:** commit `feat(flow): ajustes e login no padrao Flow; guarda de cor em todo o app` + push.
 
-### Tarefa 10: CLAUDE.md e conferência final
+### Task 10: CLAUDE.md e conferência final
 
 **Files:**
 - Modify: `CLAUDE.md`

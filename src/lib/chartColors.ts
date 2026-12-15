@@ -1,6 +1,5 @@
-import { useMemo } from "react";
-
-import { useTheme } from "@/contexts/ThemeContext";
+// Cores de gráfico do Flow: tema único escuro. Ciano é dado, verde é positivo,
+// vermelho é negativo. Séries múltiplas usam a rampa de ciano, da maior para a menor.
 
 export type ChartColors = {
   income: string;
@@ -18,39 +17,31 @@ export type ChartColors = {
   info: string;
 };
 
-const LIGHT: ChartColors = {
-  income: "#0F3E3C",
-  expense: "#22C55E",
-  primary: "#10B981",
-  primarySoft: "rgba(16, 185, 129, 0.12)",
-  brandDark: "#0F3E3C",
-  accentBright: "#22C55E",
-  grid: "#F0F1F3",
-  axis: "#9CA3AF",
-  tooltipBg: "#FFFFFF",
-  tooltipBorder: "#E5E7EB",
-  tooltipText: "#111827",
-  warning: "#F59E0B",
-  info: "#3B82F6",
+/** Rampa de ciano: a maior fatia/série leva o tom mais forte. */
+export const DATA_RAMP = ["#22d3ee", "#06b6d4", "#0891b2", "#0e7490", "#155e75"] as const;
+
+/** Cor de "Outros" (o que passa da 5ª posição). */
+export const DATA_OTHER = "#3f3f46";
+
+/** Cor da posição `rank` (0 = maior). Fora da rampa vira "Outros". */
+export function rampColor(rank: number): string {
+  return rank >= 0 && rank < DATA_RAMP.length ? DATA_RAMP[rank] : DATA_OTHER;
+}
+
+export const CHART_COLORS: ChartColors = {
+  income: "#4ade80",
+  expense: "#f87171",
+  primary: DATA_RAMP[0],
+  primarySoft: "rgba(34, 211, 238, 0.18)",
+  brandDark: "#155e75",
+  accentBright: DATA_RAMP[0],
+  grid: "rgba(255, 255, 255, 0.06)",
+  axis: "#8a8a93",
+  tooltipBg: "rgba(22, 22, 26, 0.92)",
+  tooltipBorder: "rgba(255, 255, 255, 0.09)",
+  tooltipText: "#f4f4f5",
+  warning: "#f4f4f5",
+  info: DATA_RAMP[0],
 };
 
-const DARK: ChartColors = {
-  income: "#14524F",
-  expense: "#34D399",
-  primary: "#10B981",
-  primarySoft: "rgba(16, 185, 129, 0.18)",
-  brandDark: "#0B2D2B",
-  accentBright: "#34D399",
-  grid: "#22252F",
-  axis: "#8B8FA3",
-  tooltipBg: "#1A1D27",
-  tooltipBorder: "#2A2D3A",
-  tooltipText: "#F0F1F3",
-  warning: "#F59E0B",
-  info: "#3B82F6",
-};
-
-export const useChartColors = (): ChartColors => {
-  const { isDark } = useTheme();
-  return useMemo(() => (isDark ? DARK : LIGHT), [isDark]);
-};
+export const useChartColors = (): ChartColors => CHART_COLORS;
