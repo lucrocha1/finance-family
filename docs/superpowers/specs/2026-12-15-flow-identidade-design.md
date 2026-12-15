@@ -98,8 +98,9 @@ escuro passa a ser o `:root`.
 - Marca: logo SVG (wordmark e F, a partir de `flow-logo-original.png`); `favicon.png`,
   `apple-touch-icon.png`, `pwa-192.png`, `pwa-512.png` e `pwa-512-maskable.png` (F branco no preto, com margem
   de segurança); "Finance Family" vira "Flow" em `index.html`, no manifest do `vite.config.ts` (`name` e
-  `short_name` = Flow; `theme_color` e `background_color` = #050507), em `AppLayout`, `Login`, `ImportCsv`,
-  `sw.ts`, `useEnsureNotificationsGenerated` e na rotina `generate-recurrences` (que precisa de novo deploy).
+  `short_name` = Flow; `theme_color` e `background_color` = #050507), em `AppLayout`, `Login`, `ImportCsv`
+  e `sw.ts`. Em `useEnsureNotificationsGenerated` (chave do navegador) e na rotina `generate-recurrences`
+  (comentário com o nome do job), "finance-family" é interno e fica; nenhuma rotina precisa de novo deploy.
 - `CLAUDE.md`: nome e seção de Design System atualizados, apontando para a referência.
 
 ## Fora desta parte
@@ -119,7 +120,9 @@ escuro passa a ser o `:root`.
 - Campos de formulário com raio 12px; pílula só em botões, abas, busca, menu e selos.
 - Ao passar o mouse, o painel só clareia a borda, sem brilho colorido.
 - Número herói em Inter fina; números comuns em mono.
-- A notificação push passa a dizer "Flow", o que exige deploy de `generate-recurrences`.
+- A notificação push passa a dizer "Flow" pelo título padrão do `sw.ts`, sem deploy de rotina.
+- Contas, cartões e metas seguem a mesma regra das categorias: o seletor de cor sai, criar grava uma cor
+  neutra fixa e a coluna fica no banco.
 
 ## Como conferir
 
