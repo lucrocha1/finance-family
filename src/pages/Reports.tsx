@@ -26,6 +26,7 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/lib/invoicePayment";
+import { DATA_OTHER, rampColor } from "@/lib/chartColors";
 
 type PeriodOption = "month" | "3months" | "6months" | "year" | "custom";
 type TxRow = {
@@ -164,14 +165,13 @@ const ReportsPage = () => {
   }, [realizedRows, monthly, from, to]);
 
   const categoryExpenses = useMemo(() => {
-    const grouped = new Map<string, { id: string; category: string; color: string; value: number }>();
+    const grouped = new Map<string, { id: string; category: string; value: number }>();
     realizedRows.filter((tx) => tx.type === "expense" && !isInvoicePayment(tx)).forEach((tx) => {
       const cat = asSingle(tx.categories);
       const id = tx.category_id || cat?.id || "none";
       const entry = grouped.get(id) ?? {
         id,
         category: cat?.name || "Sem categoria",
-        color: cat?.color || "hsl(var(--muted-foreground))",
         value: 0,
       };
       entry.value += Number(tx.amount || 0);
@@ -179,7 +179,10 @@ const ReportsPage = () => {
     });
 
     const total = [...grouped.values()].reduce((s, i) => s + i.value, 0);
-    const items = [...grouped.values()].sort((a, b) => b.value - a.value).map((item, index) => ({ ...item, rank: index + 1, percent: total > 0 ? (item.value / total) * 100 : 0 }));
+    // Cor pela posição: as 5 maiores na rampa de ciano, o resto no cinza de "Outros".
+    const items = [...grouped.values()]
+      .sort((a, b) => b.value - a.value)
+      .map((item, index) => ({ ...item, color: rampColor(index), rank: index + 1, percent: total > 0 ? (item.value / total) * 100 : 0 }));
     return { total, items };
   }, [realizedRows]);
 
@@ -190,7 +193,7 @@ const ReportsPage = () => {
     // gasto nem divergir do total das outras seções.
     const hasOthers = categoryExpenses.items.length > 5;
     const keys = hasOthers
-      ? [...top5, { id: "__others__", category: "Outros", color: "hsl(var(--muted-foreground))", value: 0, rank: 6, percent: 0 }]
+      ? [...top5, { id: "__others__", category: "Outros", color: DATA_OTHER, value: 0, rank: 6, percent: 0 }]
       : top5;
     const monthList = monthly.map((m) => m.key);
     const catIdOf = (tx: TxRow) => tx.category_id || asSingle(tx.categories)?.id || "none";
@@ -442,13 +445,13 @@ const ReportsPage = () => {
                       setHiddenTrendKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
                     }}
                   />
-                  {trendByCategory.keys.map((cat) => (
+                  {trendByCategory.keys.map((cat, i) => (
                     <Line
                       key={cat.id}
                       type="monotone"
                       dataKey={cat.id}
                       name={cat.category}
-                      stroke={cat.color}
+                      stroke={rampColor(i)}
                       strokeWidth={2}
                       dot={{ r: 2 }}
                       hide={hiddenTrendKeys.includes(cat.id)}

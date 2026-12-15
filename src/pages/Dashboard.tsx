@@ -37,6 +37,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getInvoiceCycleForMonth, getOpenInvoiceWindow } from "@/lib/cardCycle";
 import { computeSpentByCard } from "@/lib/cardSpent";
 import { useChartColors } from "@/lib/chartColors";
+import { toCategorySlices, type SliceInput } from "@/lib/categorySlices";
 import { computeProjectedCash, type DebtForProjection } from "@/lib/projectedCash";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/lib/invoicePayment";
@@ -555,16 +556,15 @@ const DashboardPage = () => {
   }, [cardTransactions, cards]);
 
   const donutData = useMemo(() => {
-    const grouped = new Map<string, { name: string; value: number; color: string }>();
+    const grouped = new Map<string, SliceInput>();
     const addTx = (tx: { amount: number; category_id?: string | null; categories?: TransactionRow["categories"] }) => {
       const rawCategory = Array.isArray(tx.categories) ? tx.categories[0] : tx.categories;
       const key = tx.category_id || rawCategory?.id || "sem_categoria";
       const name = rawCategory?.name || "Sem categoria";
-      const color = rawCategory?.color || "#6b7280";
       const value = Number(tx.amount || 0);
       const current = grouped.get(key);
       if (current) current.value += value;
-      else grouped.set(key, { name, value, color });
+      else grouped.set(key, { key, name, value });
     };
 
     // Todas as despesas do mês visualizado, agrupadas por categoria e contadas
@@ -582,21 +582,12 @@ const DashboardPage = () => {
       .filter((tx) => (categoriesTab === "paid" ? tx.status === "paid" : tx.status !== "paid"))
       .forEach(addTx);
 
-    const total = [...grouped.values()].reduce((sum, item) => sum + item.value, 0);
-    const sorted = [...grouped.values()].sort((a, b) => b.value - a.value);
-    const TOP = 6;
-    const top = sorted.slice(0, TOP);
-    const rest = sorted.slice(TOP);
-    const rows = top.map((item) => ({ ...item, percentage: total > 0 ? (item.value / total) * 100 : 0 }));
-    if (rest.length > 0) {
-      const restValue = rest.reduce((sum, item) => sum + item.value, 0);
-      rows.push({ name: `Outros (${rest.length})`, value: restValue, color: "#6b7280", percentage: total > 0 ? (restValue / total) * 100 : 0 });
-    }
-    return { rows, total };
+    // As 5 maiores em tons de ciano (a maior com o mais forte); o resto vira "Outros".
+    return toCategorySlices([...grouped.values()], 5);
   }, [categoriesTab, transactions]);
 
   const incomeDonutData = useMemo(() => {
-    const grouped = new Map<string, { name: string; value: number; color: string }>();
+    const grouped = new Map<string, SliceInput>();
     transactions
       .filter((tx) => tx.type === "income")
       .filter((tx) => (incomeTab === "paid" ? tx.status === "paid" : tx.status === "pending"))
@@ -604,24 +595,13 @@ const DashboardPage = () => {
         const rawCategory = Array.isArray(tx.categories) ? tx.categories[0] : tx.categories;
         const key = tx.category_id || rawCategory?.id || "sem_categoria";
         const name = rawCategory?.name || "Sem categoria";
-        const color = rawCategory?.color || "#22c55e";
         const value = Number(tx.amount || 0);
         const current = grouped.get(key);
         if (current) current.value += value;
-        else grouped.set(key, { name, value, color });
+        else grouped.set(key, { key, name, value });
       });
 
-    const total = [...grouped.values()].reduce((sum, item) => sum + item.value, 0);
-    const sorted = [...grouped.values()].sort((a, b) => b.value - a.value);
-    const TOP = 6;
-    const top = sorted.slice(0, TOP);
-    const rest = sorted.slice(TOP);
-    const rows = top.map((item) => ({ ...item, percentage: total > 0 ? (item.value / total) * 100 : 0 }));
-    if (rest.length > 0) {
-      const restValue = rest.reduce((sum, item) => sum + item.value, 0);
-      rows.push({ name: `Outros (${rest.length})`, value: restValue, color: "#6b7280", percentage: total > 0 ? (restValue / total) * 100 : 0 });
-    }
-    return { rows, total };
+    return toCategorySlices([...grouped.values()], 5);
   }, [incomeTab, transactions]);
 
   // Saldo REAL no início do mês visualizado — abertura da curva de Fluxo de Caixa.

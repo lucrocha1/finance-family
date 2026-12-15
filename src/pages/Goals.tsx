@@ -41,6 +41,8 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/lib/invoicePayment";
+import { CHART_COLORS } from "@/lib/chartColors";
+import { DEFAULT_ENTITY_COLOR } from "@/lib/entityColors";
 import { activeStickyAmount } from "@/lib/budgetSticky";
 
 type Tab = "budget" | "goals";
@@ -114,16 +116,6 @@ type GoalContributionRow = {
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 const GOAL_EMOJIS = ["🎯", "🏠", "🚗", "✈️", "💰", "📚", "💻", "🎓", "💍", "🏖️", "🎮", "📱"];
-const GOAL_COLORS = [
-  "hsl(var(--accent))",
-  "hsl(var(--success))",
-  "hsl(var(--warning))",
-  "hsl(var(--destructive))",
-  "hsl(256 85% 64%)",
-  "hsl(198 93% 58%)",
-  "hsl(330 81% 60%)",
-  "hsl(35 92% 58%)",
-];
 
 const toIsoDate = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
@@ -175,7 +167,6 @@ const GoalsPage = () => {
   const [editingGoal, setEditingGoal] = useState<GoalRow | null>(null);
   const [goalName, setGoalName] = useState("");
   const [goalEmoji, setGoalEmoji] = useState("🎯");
-  const [goalColor, setGoalColor] = useState(GOAL_COLORS[0]);
   const [goalTargetDigits, setGoalTargetDigits] = useState("");
   const [goalCurrentDigits, setGoalCurrentDigits] = useState("");
   const [goalDeadline, setGoalDeadline] = useState<Date | undefined>(undefined);
@@ -250,10 +241,7 @@ const GoalsPage = () => {
       return;
     }
 
-    const nextCategories = ((categoriesRes.data as CategoryRow[] | null) ?? []).map((c) => ({
-      ...c,
-      color: c.color || "hsl(var(--accent))",
-    }));
+    const nextCategories = (categoriesRes.data as CategoryRow[] | null) ?? [];
 
     const nextBudgets = ((budgetsRes.data as BudgetRow[] | null) ?? []).map((b) => ({
       ...b,
@@ -265,7 +253,6 @@ const GoalsPage = () => {
       target_amount: Number(g.target_amount ?? 0),
       current_amount: Number(g.current_amount ?? 0),
       emoji: g.emoji || "🎯",
-      color: g.color || GOAL_COLORS[0],
       status: ((g.status as GoalStatus | null) ?? "active") as GoalStatus,
     }));
 
@@ -457,7 +444,7 @@ const GoalsPage = () => {
         category: `▣ ${gc.group.name}`,
         budget: gc.limit ?? 0,
         spent: gc.spent,
-        spentFill: gc.spent > (gc.limit ?? 0) ? "hsl(var(--destructive))" : gc.group.color || "hsl(var(--accent))",
+        spentFill: gc.spent > (gc.limit ?? 0) ? "hsl(var(--destructive))" : CHART_COLORS.primary,
       }));
     const catBars = budgetCards
       .filter((row) => row.budget && row.limit && row.limit > 0)
@@ -466,7 +453,7 @@ const GoalsPage = () => {
         category: row.category.name,
         budget: row.limit ?? 0,
         spent: row.spent,
-        spentFill: row.spent > (row.limit ?? 0) ? "hsl(var(--destructive))" : row.category.color || "hsl(var(--accent))",
+        spentFill: row.spent > (row.limit ?? 0) ? "hsl(var(--destructive))" : CHART_COLORS.primary,
       }));
     return [...groupBars, ...catBars];
   }, [budgetCards, groupCards]);
@@ -705,7 +692,6 @@ const GoalsPage = () => {
     setEditingGoal(null);
     setGoalName("");
     setGoalEmoji("🎯");
-    setGoalColor(GOAL_COLORS[0]);
     setGoalTargetDigits("");
     setGoalCurrentDigits("0");
     setGoalDeadline(undefined);
@@ -717,7 +703,6 @@ const GoalsPage = () => {
     setEditingGoal(goal);
     setGoalName(goal.name);
     setGoalEmoji(goal.emoji || "🎯");
-    setGoalColor(goal.color || GOAL_COLORS[0]);
     setGoalTargetDigits(moneyValueToDigits(goal.target_amount));
     setGoalCurrentDigits(moneyValueToDigits(goal.current_amount));
     setGoalDeadline(goal.target_date ? new Date(`${goal.target_date}T00:00:00`) : undefined);
@@ -755,7 +740,6 @@ const GoalsPage = () => {
     const basePayload = {
       name: goalName.trim(),
       emoji: goalEmoji,
-      color: goalColor,
       target_amount: target,
       target_date: goalDeadline ? toIsoDate(goalDeadline) : null,
       description: goalDescription.trim() || null,
@@ -770,7 +754,7 @@ const GoalsPage = () => {
     } else {
       const { data: created, error: insErr } = await supabase
         .from("goals")
-        .insert({ ...basePayload, status: "active", current_amount: 0 })
+        .insert({ ...basePayload, color: DEFAULT_ENTITY_COLOR, status: "active", current_amount: 0 })
         .select("id")
         .single();
       error = insErr;
@@ -980,14 +964,13 @@ const GoalsPage = () => {
               groupCards.map((gc) => {
                 const usage = gc.limit && gc.limit > 0 ? clampPercent(gc.percent) : 0;
                 const usageColor = gc.percent < 70 ? "bg-success" : gc.percent < 90 ? "bg-warning" : "bg-destructive";
-                const accent = gc.group.color || "hsl(var(--accent))";
                 return (
                   <Card key={gc.group.id} className="rounded-xl border-border bg-card">
                     <CardContent className="space-y-3 p-5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ backgroundColor: `${accent}22` }}>
-                            <Layers className="h-4 w-4" style={{ color: accent }} />
+                          <span className="flex h-9 w-9 items-center justify-center rounded-sm bg-white/[0.06]">
+                            <Layers className="h-4 w-4 text-foreground" />
                           </span>
                           <div>
                             <p className="font-semibold text-foreground">{gc.group.name}</p>
@@ -1044,7 +1027,7 @@ const GoalsPage = () => {
                           {gc.memberCats.map((c) => (
                             <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
                               <span className="flex items-center gap-2 text-muted-foreground">
-                                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.color || "hsl(var(--accent))" }} />
+                                <span className="h-2 w-2 rounded-full bg-muted-foreground" />
                                 <span>{c.icon || "🏷️"} {c.name}</span>
                               </span>
                               <span className="font-medium text-foreground">{ptCurrency.format(c.spent)}</span>
@@ -1083,7 +1066,7 @@ const GoalsPage = () => {
                     <CardContent className="space-y-3 p-5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: row.category.color || "hsl(var(--accent))" }} />
+                          <span className="h-3 w-3 rounded-full bg-muted-foreground" />
                           <span className="text-base">{row.category.icon || "🏷️"}</span>
                           <p className="font-semibold text-foreground">{row.category.name}</p>
                         </div>
@@ -1276,7 +1259,7 @@ const GoalsPage = () => {
                         <div className="h-4 w-full rounded-full bg-secondary">
                           <div
                             className="h-4 rounded-full transition-all"
-                            style={{ width: `${Math.min(progress, 100)}%`, backgroundColor: progress >= 100 ? "hsl(var(--success))" : goal.color || "hsl(var(--accent))" }}
+                            style={{ width: `${Math.min(progress, 100)}%`, backgroundColor: progress >= 100 ? "hsl(var(--success))" : "hsl(var(--data))" }}
                           />
                         </div>
                         <div className="flex items-center justify-between text-sm">
@@ -1350,38 +1333,19 @@ const GoalsPage = () => {
               <Input value={goalName} onChange={(event) => setGoalName(event.target.value)} placeholder="Ex: Fundo de emergência" />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Ícone</Label>
-                <div className="flex flex-wrap gap-2">
-                  {GOAL_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      className={cn("rounded-md border border-border px-2 py-1 text-xl", goalEmoji === emoji && "border-accent bg-accent/10")}
-                      onClick={() => setGoalEmoji(emoji)}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Cor</Label>
-                <div className="flex flex-wrap gap-2">
-                  {GOAL_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      aria-label={`Cor ${color}`}
-                      aria-pressed={goalColor === color}
-                      className={cn("h-7 w-7 rounded-full border border-border", goalColor === color && "ring-2 ring-accent ring-offset-2 ring-offset-background")}
-                      style={{ backgroundColor: color }}
-                      onClick={() => setGoalColor(color)}
-                    />
-                  ))}
-                </div>
+            <div className="space-y-1.5">
+              <Label>Ícone</Label>
+              <div className="flex flex-wrap gap-2">
+                {GOAL_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={cn("rounded-md border border-border px-2 py-1 text-xl", goalEmoji === emoji && "border-accent bg-accent/10")}
+                    onClick={() => setGoalEmoji(emoji)}
+                  >
+                    {emoji}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -1618,7 +1582,7 @@ const GoalsPage = () => {
                     )}
                   >
                     <span className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: cat.color || "hsl(var(--accent))" }} />
+                      <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground" />
                       <span>{cat.icon || "🏷️"} {cat.name}</span>
                       {otherGroup ? (
                         <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">em {otherGroup.name}</span>
