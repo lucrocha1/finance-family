@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ArrowRight, Loader2, Lock, Mail } from "lucide-react";
 
 import { AuthInput } from "@/components/auth/AuthInput";
@@ -116,12 +116,6 @@ const LoginPage = () => {
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-white/50">
-        Não tem conta?{" "}
-        <Link to="/register" className="font-semibold text-primary transition-opacity hover:opacity-80">
-          Cadastre-se
-        </Link>
-      </p>
     </AuthShell>
   );
 };

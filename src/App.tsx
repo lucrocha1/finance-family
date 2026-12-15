@@ -4,12 +4,9 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
-import { FamilyProvider } from "@/contexts/FamilyContext";
-import { ProtectedRoute, PublicAuthRoute, SetupFamilyRoute } from "@/components/auth/ProtectedRoute";
+import { ProtectedRoute, PublicAuthRoute } from "@/components/auth/ProtectedRoute";
 import { AppLayout } from "@/components/layout/AppLayout";
 import LoginPage from "./pages/Login.tsx";
-import RegisterPage from "./pages/Register.tsx";
-import SetupFamilyPage from "./pages/SetupFamily.tsx";
 import DashboardPage from "./pages/Dashboard.tsx";
 import TransactionsPage from "./pages/Transactions.tsx";
 import CardsPage from "./pages/Cards.tsx";
@@ -22,7 +19,6 @@ import ReportsPage from "./pages/Reports.tsx";
 import GoalsPage from "./pages/Goals.tsx";
 import ImportCsvPage from "./pages/ImportCsv.tsx";
 import ToolsPage from "./pages/Tools.tsx";
-import FamilyPage from "./pages/Family.tsx";
 import SettingsPage from "./pages/Settings.tsx";
 import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -56,29 +52,9 @@ const App = () => (
               }
             />
             <Route
-              path="/register"
-              element={
-                <PublicAuthRoute>
-                  <RegisterPage />
-                </PublicAuthRoute>
-              }
-            />
-            <Route
-              path="/setup-family"
-              element={
-                <SetupFamilyRoute>
-                  <FamilyProvider>
-                    <SetupFamilyPage />
-                  </FamilyProvider>
-                </SetupFamilyRoute>
-              }
-            />
-            <Route
               element={
                 <ProtectedRoute>
-                  <FamilyProvider>
-                    <AppLayout />
-                  </FamilyProvider>
+                  <AppLayout />
                 </ProtectedRoute>
               }
             >
@@ -94,7 +70,6 @@ const App = () => (
               <Route path="/goals" element={<GoalsPage />} />
               <Route path="/import" element={<ImportCsvPage />} />
               <Route path="/tools" element={<ToolsPage />} />
-              <Route path="/family" element={<FamilyPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<NotFound />} />

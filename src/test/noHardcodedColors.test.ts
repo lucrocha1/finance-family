@@ -6,7 +6,7 @@ import { walk } from "./fsWalk";
 // Todo o app: páginas e componentes. Ficam de fora a tela de família (sai na parte 2)
 // e o logo (que tem o próprio teste).
 const FILES = [...walk("src/pages"), ...walk("src/components")].filter(
-  (f) => !f.endsWith("SetupFamily.tsx") && !f.includes(join("src", "components", "brand")),
+  (f) => !f.includes(join("src", "components", "brand")),
 );
 const HEX = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/;
 // Seletores do chart.tsx que limpam as cores padrão do Recharts ([stroke='#ccc']) não pintam nada.

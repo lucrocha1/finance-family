@@ -16,7 +16,6 @@ import {
   Settings,
   Target,
   TrendingUp,
-  Users,
 } from "lucide-react";
 
 import { FlowMark, FlowWordmark } from "@/components/brand/FlowLogo";
@@ -31,7 +30,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { useEnsureNotificationsGenerated } from "@/hooks/useEnsureNotificationsGenerated";
 import { useEnsureRecurrencesGenerated } from "@/hooks/useEnsureRecurrencesGenerated";
 import { useNotifications, type NotificationSeverity } from "@/hooks/useNotifications";
@@ -56,7 +54,6 @@ const EXTRA_ITEMS = [
 ] as const;
 
 const BOTTOM_ITEMS = [
-  { label: "Família", path: "/family", icon: Users },
   { label: "Configurações", path: "/settings", icon: Settings },
 ] as const;
 
@@ -64,7 +61,6 @@ const ALL_ITEMS = [...MAIN_ITEMS, ...EXTRA_ITEMS, ...BOTTOM_ITEMS];
 
 export const AppLayout = () => {
   const { profile, user } = useAuth();
-  const { family } = useFamily();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isMobile = useIsMobile();

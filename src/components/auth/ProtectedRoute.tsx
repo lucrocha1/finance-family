@@ -4,80 +4,32 @@ import type { ReactNode } from "react";
 
 import { useAuth } from "@/contexts/AuthContext";
 
-type ProtectedRouteProps = {
+type RouteGuardProps = {
   children: ReactNode;
 };
 
-export const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
-  const { loading, user, hasFamilyAccess } = useAuth();
+const SessionLoading = () => (
+  <div className="flex min-h-screen items-center justify-center bg-background">
+    <Loader2 className="h-8 w-8 animate-spin text-primary" aria-label="Carregando sessão" />
+  </div>
+);
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-label="Carregando sessão" />
-      </div>
-    );
-  }
+// Telas do app: só com usuário logado.
+export const ProtectedRoute = ({ children }: RouteGuardProps) => {
+  const { loading, user } = useAuth();
 
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (!hasFamilyAccess) {
-    return <Navigate to="/setup-family" replace />;
-  }
+  if (loading) return <SessionLoading />;
+  if (!user) return <Navigate to="/login" replace />;
 
   return <>{children}</>;
 };
 
-type PublicAuthRouteProps = {
-  children: ReactNode;
-};
+// Telas de entrada (login, esqueci a senha): quem já está logado vai ao Dashboard.
+export const PublicAuthRoute = ({ children }: RouteGuardProps) => {
+  const { loading, user } = useAuth();
 
-export const PublicAuthRoute = ({ children }: PublicAuthRouteProps) => {
-  const { loading, user, hasFamilyAccess } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-label="Carregando sessão" />
-      </div>
-    );
-  }
-
-  if (user) {
-    if (!hasFamilyAccess) {
-      return <Navigate to="/setup-family" replace />;
-    }
-
-    return <Navigate to="/dashboard" replace />;
-  }
-
-  return <>{children}</>;
-};
-
-type SetupFamilyRouteProps = {
-  children: ReactNode;
-};
-
-export const SetupFamilyRoute = ({ children }: SetupFamilyRouteProps) => {
-  const { loading, user, hasFamilyAccess } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-label="Carregando sessão" />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (hasFamilyAccess) {
-    return <Navigate to="/dashboard" replace />;
-  }
+  if (loading) return <SessionLoading />;
+  if (user) return <Navigate to="/dashboard" replace />;
 
   return <>{children}</>;
 };

@@ -3,7 +3,7 @@
 ## O que é
 Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app de finanças "Finance Family". O roteiro das fases está em `docs/roteiro.md`. Hoje só o módulo de finanças existe.
 
-Até a parte 2 da Fase 0, o código ainda tem o sistema de família (agrupamento organizacional). IMPORTANTE: os dados financeiros são isolados **por usuário** (RLS `user_id = auth.uid()`), NÃO compartilhados entre membros da família. A família serve pra vincular perfis (nome/e-mail visíveis entre membros), não pra compartilhar transações/contas/dívidas/etc.
+É um sistema de uma pessoa só: não há família, membros nem cadastro aberto (novas contas ficam desligadas no Supabase). Os dados são isolados **por usuário** (RLS `user_id = auth.uid()`).
 
 ## Stack
 - Frontend: React + TypeScript + Vite + Tailwind CSS
@@ -20,16 +20,17 @@ Até a parte 2 da Fase 0, o código ainda tem o sistema de família (agrupamento
 
 ## Supabase
 - Auth: email/senha via supabase.auth
-- RLS: tabelas financeiras isolam **por usuário** (`user_id = auth.uid()`). As tabelas de família (families, family_members, profiles) usam helpers SECURITY DEFINER (`is_family_member`/`is_family_admin`).
-- Entrada em família só via RPCs SECURITY DEFINER `create_family` (dono → admin) e `join_family` (valida invite_code → member). Não há INSERT direto em family_members.
+- RLS: as tabelas isolam **por usuário** (`user_id = auth.uid()`).
+- Migrations: o Lucas aplica no SQL Editor do Supabase (o conector desta máquina não enxerga o projeto).
 - Variáveis: VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no .env
 
 ## Arquitetura
-- `src/contexts/AuthProvider.tsx` — contexto de autenticação (user, session)
-- `src/contexts/FamilyProvider.tsx` — contexto de família (family, members, isAdmin)
-- `src/components/layout/` — Sidebar, Header, ProtectedRoute
+- `src/contexts/AuthContext.tsx` — autenticação (user, session, profile)
+- `src/components/auth/ProtectedRoute.tsx` — `ProtectedRoute` (exige login) e `PublicAuthRoute` (logado vai ao Dashboard)
+- `src/components/layout/` — AppLayout (menu, cabeçalho)
 - `src/pages/` — uma página por rota
-- `src/lib/supabase.ts` — cliente Supabase
+- `src/integrations/supabase/client.ts` — cliente Supabase
+- `src/lib/authGuard.ts` — `requireUser` antes de salvar
 
 ## Design System
 Referência visual: `docs/design/flow-referencia.html`. Tokens em `src/index.css` (um só `:root`) e `tailwind.config.ts`.
@@ -60,10 +61,13 @@ Referência visual: `docs/design/flow-referencia.html`. Tokens em `src/index.css
 **Marca:** `FlowWordmark` e `FlowMark` em `src/components/brand/FlowLogo.tsx` (SVG em `currentColor`).
 
 ## Tabelas no Supabase
-profiles, families, family_members, categories, accounts, cards, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, csv_imports
+profiles, categories, accounts, cards, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, csv_imports
+
+Restos da família, sem uso pelo app: `families`, `family_members`, as colunas `family_id` (opcionais) e `profiles.family_id`. Saem na etapa 2 (`docs/superpowers/specs/2026-12-15-flow-sem-familia-design.md`).
 
 ## Regras importantes
-- Isolamento é por usuário: a RLS restringe cada query ao próprio `user_id`. Inserts gravam `user_id = auth.uid()` (e `family_id` por consistência), mas NÃO dependa de filtrar `family_id` no client pra segurança.
-- RLS no banco cuida da segurança — o frontend passa user_id e family_id nos inserts
+- Isolamento é por usuário: a RLS restringe cada query ao próprio `user_id`. Inserts gravam só `user_id = auth.uid()`.
+- Tabela nova não tem `family_id`. O código não usa `family_id` (o teste `src/test/noFamily.test.ts` barra).
+- RLS no banco cuida da segurança
 - Formato monetário: R$ brasileiro (1.000,00)
 - Formato data: DD/MM/AAAA

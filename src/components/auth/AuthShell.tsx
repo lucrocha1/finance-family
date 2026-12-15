@@ -8,7 +8,7 @@ type AuthShellProps = {
 };
 
 // Splash de autenticação do Flow: fundo escuro com o mesmo brilho branco difuso do
-// app + card de vidro com borda animada. Usado por Login e Register.
+// app + card de vidro com borda animada. Usado pelo Login.
 export const AuthShell = ({ title, subtitle, children }: AuthShellProps) => {
   return (
     <div className="relative flex min-h-[100dvh] w-full items-center justify-center overflow-hidden bg-background px-4 py-8">
