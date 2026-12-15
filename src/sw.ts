@@ -58,10 +58,10 @@ self.addEventListener("push", (event) => {
   try {
     payload = event.data?.json() ?? {};
   } catch {
-    payload = { title: event.data?.text() || "Finance Family" };
+    payload = { title: event.data?.text() || "Flow" };
   }
 
-  const title = payload.title || "Finance Family";
+  const title = payload.title || "Flow";
   const options: NotificationOptions = {
     body: payload.body || "",
     icon: "/apple-touch-icon.png",

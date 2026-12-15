@@ -901,7 +901,7 @@ const ImportCsvPage = () => {
               <table className="w-full text-sm">
                 <thead className="bg-muted/30 text-muted-foreground">
                   <tr>
-                    <th className="p-3 text-left">Campo Finance Family</th>
+                    <th className="p-3 text-left">Campo no Flow</th>
                     <th className="p-3 text-left">Coluna do CSV</th>
                   </tr>
                 </thead>

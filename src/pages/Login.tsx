@@ -49,7 +49,7 @@ const LoginPage = () => {
   };
 
   return (
-    <AuthShell title="Bem-vindo de volta" subtitle="Entre para continuar no Finance Family">
+    <AuthShell title="Bem-vindo de volta" subtitle="Entre para continuar no Flow">
       <form onSubmit={handleSubmit} className="space-y-4">
         <AuthInput
           icon={Mail}
