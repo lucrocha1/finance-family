@@ -41,6 +41,7 @@ import { isIosDevice, isStandalonePwa } from "@/lib/pwa";
 import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { DEFAULT_ENTITY_COLOR } from "@/lib/entityColors";
 
 // Categorias de notificação (mapeiam kinds na Edge Function generate-notifications).
 const NOTIF_CATEGORIES: { key: keyof NotificationPrefs; label: string; hint: string }[] = [
@@ -97,32 +98,30 @@ const ACCOUNT_TYPE_META: Record<
   AccountType,
   { label: string; Icon: typeof Building2; badgeClass: string }
 > = {
-  checking: { label: "Corrente", Icon: Building2, badgeClass: "bg-info/20 text-info" },
-  savings: { label: "Poupança", Icon: PiggyBank, badgeClass: "bg-success/20 text-success" },
-  wallet: { label: "Carteira", Icon: Wallet, badgeClass: "bg-warning/20 text-warning" },
-  investment: { label: "Investimento", Icon: TrendingUp, badgeClass: "bg-accent/20 text-accent" },
+  checking: { label: "Corrente", Icon: Building2, badgeClass: "bg-white/[0.06] text-foreground" },
+  savings: { label: "Poupança", Icon: PiggyBank, badgeClass: "bg-white/[0.06] text-foreground" },
+  wallet: { label: "Carteira", Icon: Wallet, badgeClass: "bg-white/[0.06] text-foreground" },
+  investment: { label: "Investimento", Icon: TrendingUp, badgeClass: "bg-white/[0.06] text-foreground" },
 };
 
-const ACCOUNT_COLORS = ["#06b6d4", "#22c55e", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316"];
-const CATEGORY_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6", "#d946ef", "#ec4899", "#6b7280"];
 const CATEGORY_EMOJIS = ["🍔", "🚗", "🏠", "💊", "📚", "🎮", "💡", "👕", "📱", "🎬", "✈️", "🐾", "💇", "🎁", "💰", "💻", "📈", "🏦", "💼", "📦"];
 
-const DEFAULT_CATEGORIES: Array<{ name: string; type: CategoryType; icon: string; color: string }> = [
-  { name: "Alimentação", type: "expense", icon: "🍔", color: "#ef4444" },
-  { name: "Transporte", type: "expense", icon: "🚗", color: "#f97316" },
-  { name: "Moradia", type: "expense", icon: "🏠", color: "#eab308" },
-  { name: "Saúde", type: "expense", icon: "💊", color: "#22c55e" },
-  { name: "Educação", type: "expense", icon: "📚", color: "#06b6d4" },
-  { name: "Lazer", type: "expense", icon: "🎮", color: "#3b82f6" },
-  { name: "Utilidades", type: "expense", icon: "💡", color: "#8b5cf6" },
-  { name: "Vestuário", type: "expense", icon: "👕", color: "#d946ef" },
-  { name: "Assinaturas", type: "expense", icon: "📱", color: "#ec4899" },
-  { name: "Outros", type: "expense", icon: "📦", color: "#6b7280" },
-  { name: "Salário", type: "income", icon: "💼", color: "#22c55e" },
-  { name: "Freelance", type: "income", icon: "💻", color: "#06b6d4" },
-  { name: "Investimentos", type: "income", icon: "📈", color: "#3b82f6" },
-  { name: "Presente", type: "income", icon: "🎁", color: "#8b5cf6" },
-  { name: "Outros", type: "income", icon: "💰", color: "#6b7280" },
+const DEFAULT_CATEGORIES: Array<{ name: string; type: CategoryType; icon: string }> = [
+  { name: "Alimentação", type: "expense", icon: "🍔" },
+  { name: "Transporte", type: "expense", icon: "🚗" },
+  { name: "Moradia", type: "expense", icon: "🏠" },
+  { name: "Saúde", type: "expense", icon: "💊" },
+  { name: "Educação", type: "expense", icon: "📚" },
+  { name: "Lazer", type: "expense", icon: "🎮" },
+  { name: "Utilidades", type: "expense", icon: "💡" },
+  { name: "Vestuário", type: "expense", icon: "👕" },
+  { name: "Assinaturas", type: "expense", icon: "📱" },
+  { name: "Outros", type: "expense", icon: "📦" },
+  { name: "Salário", type: "income", icon: "💼" },
+  { name: "Freelance", type: "income", icon: "💻" },
+  { name: "Investimentos", type: "income", icon: "📈" },
+  { name: "Presente", type: "income", icon: "🎁" },
+  { name: "Outros", type: "income", icon: "💰" },
 ];
 
 const initialsFromName = (name: string) =>
@@ -166,7 +165,6 @@ const SettingsPage = () => {
   const [accountType, setAccountType] = useState<AccountType>("checking");
   const [accountInstitution, setAccountInstitution] = useState("");
   const [accountBalanceDigits, setAccountBalanceDigits] = useState("0");
-  const [accountColor, setAccountColor] = useState(ACCOUNT_COLORS[0]);
   const [savingAccount, setSavingAccount] = useState(false);
 
   const [deleteAccountId, setDeleteAccountId] = useState<string | null>(null);
@@ -177,7 +175,6 @@ const SettingsPage = () => {
   const [categoryName, setCategoryName] = useState("");
   const [categoryType, setCategoryType] = useState<CategoryType>("expense");
   const [categoryIcon, setCategoryIcon] = useState("🍔");
-  const [categoryColor, setCategoryColor] = useState(CATEGORY_COLORS[0]);
   const [savingCategory, setSavingCategory] = useState(false);
   const [deleteCategoryId, setDeleteCategoryId] = useState<string | null>(null);
 
@@ -225,7 +222,7 @@ const SettingsPage = () => {
           initial_balance: Number(row.balance ?? 0),
           balance: Number(row.balance ?? 0),
           type: "checking",
-          color: ACCOUNT_COLORS[0],
+          color: null,
         })),
       );
     } else {
@@ -239,7 +236,7 @@ const SettingsPage = () => {
           initial_balance: Number(row.initial_balance ?? 0),
           balance: Number(row.balance ?? 0),
           type: ((row.type as AccountType | null) ?? "checking") as AccountType,
-          color: (row.color as string | null) ?? ACCOUNT_COLORS[0],
+          color: (row.color as string | null) ?? null,
         })),
       );
     }
@@ -255,7 +252,7 @@ const SettingsPage = () => {
           name: String(row.name ?? "Categoria"),
           type: ((row.type as CategoryType | null) ?? "expense") as CategoryType,
           icon: (row.icon as string | null) ?? "📦",
-          color: (row.color as string | null) ?? CATEGORY_COLORS[0],
+          color: (row.color as string | null) ?? null,
         })),
       );
     }
@@ -358,7 +355,6 @@ const SettingsPage = () => {
     setAccountType("checking");
     setAccountInstitution("");
     setAccountBalanceDigits("0");
-    setAccountColor(ACCOUNT_COLORS[0]);
     setAccountModalOpen(true);
   };
 
@@ -368,7 +364,6 @@ const SettingsPage = () => {
     setAccountType(account.type);
     setAccountInstitution(account.institution ?? "");
     setAccountBalanceDigits(moneyValueToDigits(account.initial_balance));
-    setAccountColor(account.color ?? ACCOUNT_COLORS[0]);
     setAccountModalOpen(true);
   };
 
@@ -389,7 +384,6 @@ const SettingsPage = () => {
       type: accountType,
       institution: accountInstitution.trim() || null,
       initial_balance: initialBalance,
-      color: accountColor,
       user_id: user.id,
       family_id: family.id,
     };
@@ -397,7 +391,7 @@ const SettingsPage = () => {
     setSavingAccount(true);
     const { error } = editingAccount
       ? await supabase.from("accounts").update(payload).eq("id", editingAccount.id)
-      : await supabase.from("accounts").insert(payload);
+      : await supabase.from("accounts").insert({ ...payload, color: DEFAULT_ENTITY_COLOR });
     setSavingAccount(false);
 
     if (error) {
@@ -428,7 +422,6 @@ const SettingsPage = () => {
     setCategoryName("");
     setCategoryType(categoryTypeTab);
     setCategoryIcon(categoryTypeTab === "expense" ? "🍔" : "💰");
-    setCategoryColor(CATEGORY_COLORS[0]);
     setCategoryModalOpen(true);
   };
 
@@ -437,7 +430,6 @@ const SettingsPage = () => {
     setCategoryName(category.name);
     setCategoryType(category.type);
     setCategoryIcon(category.icon ?? "📦");
-    setCategoryColor(category.color ?? CATEGORY_COLORS[0]);
     setCategoryModalOpen(true);
   };
 
@@ -452,7 +444,6 @@ const SettingsPage = () => {
       name: categoryName.trim(),
       type: categoryType,
       icon: categoryIcon,
-      color: categoryColor,
       user_id: user.id,
       family_id: family.id,
     };
@@ -460,7 +451,7 @@ const SettingsPage = () => {
     setSavingCategory(true);
     const { error } = editingCategory
       ? await supabase.from("categories").update(payload).eq("id", editingCategory.id)
-      : await supabase.from("categories").insert(payload);
+      : await supabase.from("categories").insert({ ...payload, color: DEFAULT_ENTITY_COLOR });
     setSavingCategory(false);
 
     if (error) {
@@ -491,6 +482,7 @@ const SettingsPage = () => {
     setCreatingDefaults(true);
     const payload = DEFAULT_CATEGORIES.map((category) => ({
       ...category,
+      color: DEFAULT_ENTITY_COLOR,
       family_id: family.id,
       user_id: user.id,
     }));
@@ -522,7 +514,7 @@ const SettingsPage = () => {
                 className={cn(
                   "whitespace-nowrap rounded-lg px-4 py-2 text-left text-sm font-medium lg:rounded-none lg:border-l-2 lg:py-3",
                   tab === item.id
-                    ? "bg-accent/10 text-accent lg:border-accent"
+                    ? "bg-white/[0.06] text-foreground lg:border-foreground"
                     : "text-muted-foreground hover:bg-secondary hover:text-foreground lg:border-transparent",
                 )}
               >
@@ -617,8 +609,8 @@ const SettingsPage = () => {
                       <div key={account.id} className="rounded-lg border border-border bg-secondary/20 p-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex items-start gap-3">
-                            <div className="mt-0.5 rounded-full p-2" style={{ backgroundColor: `${account.color ?? ACCOUNT_COLORS[0]}22` }}>
-                              <Icon className="h-4 w-4" style={{ color: account.color ?? ACCOUNT_COLORS[0] }} />
+                            <div className="mt-0.5 rounded-full bg-white/[0.06] p-2">
+                              <Icon strokeWidth={1.6} className="h-4 w-4 text-foreground" />
                             </div>
                             <div>
                               <p className="font-semibold text-foreground">{account.name}</p>
@@ -685,7 +677,7 @@ const SettingsPage = () => {
                     {filteredCategories.map((category) => (
                       <div key={category.id} className="flex items-center justify-between rounded-lg border border-border bg-secondary/20 px-3 py-2">
                         <div className="flex items-center gap-3">
-                          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: category.color ?? CATEGORY_COLORS[0] }} />
+                          <span className="h-3 w-3 rounded-full bg-muted-foreground" />
                           <span className="text-base">{category.icon || "📦"}</span>
                           <p className="font-medium text-foreground">{category.name}</p>
                           <Badge className={category.type === "expense" ? "bg-destructive/20 text-destructive" : "bg-success/20 text-success"}>
@@ -734,7 +726,7 @@ const SettingsPage = () => {
                 <div className="space-y-2">
                   <Label>Tema</Label>
                   <div className="flex gap-2 rounded-lg border border-border bg-secondary/20 p-1">
-                    <button type="button" className="flex-1 rounded-md bg-accent/20 py-2 text-sm font-medium text-accent">
+                    <button type="button" className="flex-1 rounded-md bg-white/[0.06] py-2 text-sm font-medium text-foreground">
                       Dark
                     </button>
                     <button type="button" className="flex-1 rounded-md py-2 text-sm font-medium text-muted-foreground" disabled>
@@ -884,22 +876,6 @@ const SettingsPage = () => {
               <Input value={ptCurrency.format(moneyDigitsToValue(accountBalanceDigits))} onChange={(event) => setAccountBalanceDigits(event.target.value.replace(/\D/g, ""))} placeholder="R$ 0,00" />
               <p className="text-xs text-muted-foreground">O saldo exibido é este valor somado às transações pagas da conta.</p>
             </div>
-            <div className="space-y-1.5">
-              <Label>Cor</Label>
-              <div className="flex flex-wrap gap-2">
-                {ACCOUNT_COLORS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    aria-label={`Cor ${color}`}
-                    aria-pressed={accountColor === color}
-                    className={cn("h-7 w-7 rounded-full border border-border", accountColor === color && "ring-2 ring-accent ring-offset-2 ring-offset-background")}
-                    style={{ backgroundColor: color }}
-                    onClick={() => setAccountColor(color)}
-                  />
-                ))}
-              </div>
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAccountModalOpen(false)}>
@@ -950,7 +926,7 @@ const SettingsPage = () => {
                   <button
                     key={emoji}
                     type="button"
-                    className={cn("rounded-md border border-border py-1.5 text-base", categoryIcon === emoji && "border-accent bg-accent/10")}
+                    className={cn("rounded-md border border-border py-1.5 text-base", categoryIcon === emoji && "border-white/30 bg-white/[0.06]")}
                     onClick={() => setCategoryIcon(emoji)}
                   >
                     {emoji}
@@ -959,22 +935,6 @@ const SettingsPage = () => {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label>Cor</Label>
-              <div className="flex flex-wrap gap-2">
-                {CATEGORY_COLORS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    aria-label={`Cor ${color}`}
-                    aria-pressed={categoryColor === color}
-                    className={cn("h-7 w-7 rounded-full border border-border", categoryColor === color && "ring-2 ring-accent ring-offset-2 ring-offset-background")}
-                    style={{ backgroundColor: color }}
-                    onClick={() => setCategoryColor(color)}
-                  />
-                ))}
-              </div>
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCategoryModalOpen(false)}>

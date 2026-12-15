@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { walk } from "./fsWalk";
 
-const FILES = [
-  "src/pages/Dashboard.tsx", "src/pages/Reports.tsx", "src/pages/Goals.tsx",
-  "src/pages/Cards.tsx", "src/pages/CardInvoiceDetail.tsx", "src/pages/Investments.tsx",
-  "src/components/InvestmentMovementDialog.tsx", "src/pages/Schedule.tsx", "src/pages/Debts.tsx", "src/pages/DebtDetail.tsx",
-];
+// Todo o app: páginas e componentes. Ficam de fora a tela de família (sai na parte 2)
+// e o logo (que tem o próprio teste).
+const FILES = [...walk("src/pages"), ...walk("src/components")].filter(
+  (f) => !f.endsWith("SetupFamily.tsx") && !f.includes(join("src", "components", "brand")),
+);
 const HEX = /#[0-9a-fA-F]{6}\b/;
 const PALETTE = /\b(?:bg|text|border|fill|stroke|ring|from|via|to)-(?:emerald|green|red|cyan|teal|yellow|amber|blue|purple|violet|orange|pink|rose|sky|indigo|lime|fuchsia)-\d/;
 const ENTITY_COLOR = /\b(?:category|rawCategory|cat|group|goal|account|card|c|g)\??\.color\b/;
