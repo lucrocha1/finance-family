@@ -17,12 +17,12 @@ export type DueItem = {
 
 const toIso = (d: Date) => d.toISOString().slice(0, 10);
 
-export const useUpcomingDueDates = (familyId: string | null | undefined) => {
+export const useUpcomingDueDates = (userId: string | null | undefined) => {
   const [items, setItems] = useState<DueItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!familyId) {
+    if (!userId) {
       setItems([]);
       return;
     }
@@ -38,9 +38,7 @@ export const useUpcomingDueDates = (familyId: string | null | undefined) => {
     const end = toIso(horizon);
 
     const fetch = async () => {
-      // RLS already scopes results to user_id = auth.uid(); the
-      // .eq("family_id", ...) filter is redundant and was hiding rows
-      // with drifted family_id.
+      // RLS already scopes results to user_id = auth.uid().
       const [txRes, schedRes, debtsRes, cardsRes, cardTxRes] = await Promise.all([
         supabase
           .from("transactions")
@@ -160,7 +158,7 @@ export const useUpcomingDueDates = (familyId: string | null | undefined) => {
     return () => {
       cancelled = true;
     };
-  }, [familyId]);
+  }, [userId]);
 
   return { items, loading, count: items.length };
 };

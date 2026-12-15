@@ -30,6 +30,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/contexts/AuthContext";
 import { useFamily } from "@/contexts/FamilyContext";
 import { useUpcomingDueDates } from "@/hooks/useUpcomingDueDates";
 import { useEnsureRecurrencesUpTo } from "@/hooks/useEnsureRecurrencesUpTo";
@@ -137,9 +138,10 @@ const DonutTooltip = ({ active, payload }: { active?: boolean; payload?: DonutTo
 
 const DashboardPage = () => {
   const { family } = useFamily();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const chartColors = useChartColors();
-  const { items: weekItems } = useUpcomingDueDates(family?.id);
+  const { items: weekItems } = useUpcomingDueDates(user?.id);
   const tooltipStyle = useMemo(
     () => ({
       background: chartColors.tooltipBg,

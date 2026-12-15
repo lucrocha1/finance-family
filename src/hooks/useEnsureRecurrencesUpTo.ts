@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
-import { generateRecurrencesForFamily } from "@/lib/generateRecurrences";
+import { generateRecurrencesForUser } from "@/lib/generateRecurrences";
 
-// Cache em memória: pra cada (family, user), guarda o horizonte máximo
+// Cache em memória: pra cada usuário, guarda o horizonte máximo
 // já gerado nesta sessão. Evita re-disparar a geração ao re-renderizar
 // na mesma navegação de mês. Se o user navegar pra um mês mais futuro,
 // o horizonte é estendido e o gerador roda de novo.
@@ -23,22 +22,21 @@ const toIso = (d: Date) => {
   return local.toISOString().slice(0, 10);
 };
 
-// Garante que recorrências da família estão materializadas até pelo
+// Garante que as recorrências do usuário estão materializadas até pelo
 // menos `targetDate` (com buffer interno na função). Chamado pelo
 // Dashboard e Transactions ao navegar entre meses. Retorna `version`
 // que muda quando uma geração nova completa — páginas usam isso pra
 // triggerar reload das queries.
 export const useEnsureRecurrencesUpTo = (targetDate: Date | null | undefined) => {
-  const { family } = useFamily();
   const { user } = useAuth();
   const [version, setVersion] = useState(0);
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    if (!family?.id || !user?.id || !targetDate) return;
+    if (!user?.id || !targetDate) return;
 
     const targetIso = toIso(targetDate);
-    const cacheKey = `${family.id}:${user.id}`;
+    const cacheKey = user.id;
     const lastHorizon = horizonCache.get(cacheKey);
 
     // Se já geramos pelo menos até esse target, não refaz
@@ -47,12 +45,12 @@ export const useEnsureRecurrencesUpTo = (targetDate: Date | null | undefined) =>
     let cancelled = false;
     setGenerating(true);
 
-    // Dedup: se já existe uma chamada em voo pro mesmo (family, user) E
+    // Dedup: se já existe uma chamada em voo pro mesmo usuário E
     // pra um horizonte >= targetIso, reutilizamos. Senão, dispara nova.
     const inFlightKey = `${cacheKey}:${targetIso}`;
     let promise = inFlightCache.get(inFlightKey);
     if (!promise) {
-      promise = generateRecurrencesForFamily(family.id, user.id, targetIso);
+      promise = generateRecurrencesForUser(user.id, targetIso);
       inFlightCache.set(inFlightKey, promise);
     }
 
@@ -74,13 +72,13 @@ export const useEnsureRecurrencesUpTo = (targetDate: Date | null | undefined) =>
     return () => {
       cancelled = true;
     };
-  }, [family?.id, user?.id, targetDate]);
+  }, [user?.id, targetDate]);
 
   return { version, generating };
 };
 
 // Permite invalidar o cache externamente (ex: depois de criar uma nova
 // recorrente, força próxima geração a rodar de novo).
-export const invalidateRecurrenceHorizon = (familyId: string, userId: string) => {
-  horizonCache.delete(`${familyId}:${userId}`);
+export const invalidateRecurrenceHorizon = (userId: string) => {
+  horizonCache.delete(userId);
 };

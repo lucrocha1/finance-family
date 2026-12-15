@@ -69,7 +69,7 @@ export const AppLayout = () => {
   const { pathname } = useLocation();
   const isMobile = useIsMobile();
 
-  useEnsureRecurrencesGenerated(family?.id);
+  useEnsureRecurrencesGenerated();
   const { items: notifications, unreadCount, markAsRead, markAllAsRead, reload: reloadNotifications } = useNotifications(user?.id);
   useEnsureNotificationsGenerated(user?.id, reloadNotifications);
 

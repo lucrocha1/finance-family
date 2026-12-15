@@ -36,7 +36,7 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { buildCSV, downloadCSV } from "@/lib/csvExport";
 import { ensureFamily } from "@/lib/familyGuard";
-import { generateRecurrencesForFamily } from "@/lib/generateRecurrences";
+import { generateRecurrencesForUser } from "@/lib/generateRecurrences";
 import { useEnsureRecurrencesUpTo, invalidateRecurrenceHorizon } from "@/hooks/useEnsureRecurrencesUpTo";
 import { computeProjectedCash, type DebtForProjection } from "@/lib/projectedCash";
 import { priorityLabel, type PlannedItemRow } from "@/lib/plannedItems";
@@ -789,10 +789,10 @@ const TransactionsPage = () => {
     // Recorrência recém-criada: gera instâncias futuras imediatamente até
     // o fim do mês visualizado e invalida o cache do hook on-demand pra
     // que próximas navegações regenerem se preciso.
-    if (!editing && parsed.data.type !== "transfer" && parsed.data.isRecurring && family?.id && user?.id) {
+    if (!editing && parsed.data.type !== "transfer" && parsed.data.isRecurring && user?.id) {
       try {
-        await generateRecurrencesForFamily(family.id, user.id, toISODate(monthEnd));
-        invalidateRecurrenceHorizon(family.id, user.id);
+        await generateRecurrencesForUser(user.id, toISODate(monthEnd));
+        invalidateRecurrenceHorizon(user.id);
       } catch {
         /* swallow */
       }
@@ -858,7 +858,7 @@ const TransactionsPage = () => {
         toast.error("Não foi possível excluir a recorrência vinculada");
         return;
       }
-      if (family?.id && user?.id) invalidateRecurrenceHorizon(family.id, user.id);
+      if (user?.id) invalidateRecurrenceHorizon(user.id);
       setDeleteOpen(false);
       setDeleteTarget(null);
       if (editing?.id === deleteTarget.id) {
@@ -900,12 +900,12 @@ const TransactionsPage = () => {
 
     // "Excluir esta e as futuras": encerra a recorrência no pai gravando
     // recurrence_end_date logo antes da data removida. Sem isso o gerador
-    // (generateRecurrencesForFamily) reinsere as ocorrências apagadas na próxima
+    // (generateRecurrencesForUser) reinsere as ocorrências apagadas na próxima
     // navegação, pois o pai continua is_recurring sem data de término.
     if (isRecurringTarget && recurrenceRootId && mode === "remaining") {
       const prevDay = toISODate(new Date(new Date(`${deleteTarget.date}T00:00:00`).getTime() - 86400000));
       await supabase.from("transactions").update({ recurrence_end_date: prevDay }).eq("id", recurrenceRootId);
-      if (family?.id && user?.id) invalidateRecurrenceHorizon(family.id, user.id);
+      if (user?.id) invalidateRecurrenceHorizon(user.id);
     }
 
     setDeleteOpen(false);
@@ -938,7 +938,7 @@ const TransactionsPage = () => {
       .or(`id.eq.${recurrenceRoot},recurrence_parent_id.eq.${recurrenceRoot}`)
       .gt("date", todayIso)
       .neq("status", "paid");
-    if (family?.id && user?.id) invalidateRecurrenceHorizon(family.id, user.id);
+    if (user?.id) invalidateRecurrenceHorizon(user.id);
     setOpen(false);
     resetForm();
     await loadData();

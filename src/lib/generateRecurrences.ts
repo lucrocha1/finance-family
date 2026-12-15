@@ -7,7 +7,6 @@ type RecurrenceType = "weekly" | "monthly" | "yearly";
 
 type Parent = {
   id: string;
-  family_id: string;
   user_id: string | null;
   type: string;
   description: string;
@@ -20,8 +19,6 @@ type Parent = {
   recurrence_type: RecurrenceType;
   recurrence_end_date: string | null;
   recurrence_day: number | null;
-  linked_user_id: string | null;
-  linked_pair_id: string | null;
 };
 
 const toIso = (d: Date) => {
@@ -68,41 +65,27 @@ const computeHorizonIso = (targetEndIso?: string | null): string => {
   return toIso(horizonDefault > targetWithBuffer ? horizonDefault : targetWithBuffer);
 };
 
-// Diferença em dias entre hoje e horizonIso. Usado pra calcular o
-// p_horizon_days passado pra RPC linked.
-const daysFromTodayToIso = (horizonIso: string): number => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(`${horizonIso}T00:00:00`);
-  const diff = Math.ceil((target.getTime() - today.getTime()) / 86400000);
-  return Math.max(diff, 1);
-};
-
-// Gera instâncias futuras de transações recorrentes pra família. Por
+// Gera instâncias futuras das transações recorrentes do usuário. Por
 // padrão estende até hoje+90 dias; quando o usuário navega pra um mês
 // distante, passe `targetEndIso` (ex: fim do mês visualizado) e o
 // gerador estende até max(default, targetEndIso + 30 dias).
 //
 // Idempotente: usa max(date) por parent, então rodar várias vezes só
-// insere o que falta. Pra parents linked (linked_user_id presente),
-// delega na RPC security definer porque RLS impede insert com
-// user_id alheio.
-export const generateRecurrencesForFamily = async (
-  _familyId: string,
+// insere o que falta. Pais que eram "vinculados" a outro membro seguem o
+// mesmo caminho dos outros (como na edge function generate-recurrences).
+export const generateRecurrencesForUser = async (
   authUserId: string,
   targetEndIso?: string | null,
 ): Promise<{ created: number }> => {
   const today = toIso(new Date());
   const horizonIso = computeHorizonIso(targetEndIso);
-  const horizonDays = daysFromTodayToIso(horizonIso);
 
   const { data: parents, error: parentsErr } = await supabase
     .from("transactions")
     .select(
-      "id, family_id, user_id, type, description, amount, date, notes, category_id, account_id, card_id, recurrence_type, recurrence_end_date, recurrence_day, linked_user_id, linked_pair_id",
+      "id, user_id, type, description, amount, date, notes, category_id, account_id, card_id, recurrence_type, recurrence_end_date, recurrence_day",
     )
-    // RLS (user_id=auth.uid()) já isola; filtrar por family_id escondia parents
-    // recorrentes com family_id defasado, e a geração parava para eles.
+    // RLS (user_id = auth.uid()) já restringe aos pais do próprio usuário.
     .eq("is_recurring", true)
     .is("recurrence_parent_id", null)
     .or(`recurrence_end_date.is.null,recurrence_end_date.gte.${today}`);
@@ -113,17 +96,6 @@ export const generateRecurrencesForFamily = async (
 
   for (const parent of parents as Parent[]) {
     if (!parent.recurrence_type) continue;
-
-    // Linked parents — RPC security definer cobre os dois lados
-    if (parent.linked_user_id && parent.user_id === authUserId) {
-      const { data: nCreated, error: rpcErr } = await supabase.rpc("generate_linked_pair_recurrences", {
-        p_my_parent_id: parent.id,
-        p_horizon_days: horizonDays,
-      });
-      if (!rpcErr) created += Number(nCreated ?? 0);
-      continue;
-    }
-    if (parent.linked_user_id && parent.user_id !== authUserId) continue;
 
     const { data: latestRows } = await supabase
       .from("transactions")
@@ -145,7 +117,6 @@ export const generateRecurrencesForFamily = async (
       // puladas (o parent original, criado pelo usuário, permanece intacto).
       if (nextDate >= today) {
         toInsert.push({
-          family_id: parent.family_id,
           user_id: authUserId,
           type: parent.type,
           description: parent.description,
