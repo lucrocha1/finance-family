@@ -475,18 +475,18 @@ const InvestmentsPage = () => {
 
   return (
     <div className="space-y-5">
-      <div className="inline-flex rounded-lg bg-secondary/40 p-1">
+      <div className="inline-flex rounded-full bg-white/[0.04] p-1">
         <button
           type="button"
           onClick={() => setView("current")}
-          className={cn("rounded-md px-4 py-1.5 text-sm font-semibold", view === "current" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+          className={cn("rounded-full transition-colors px-4 py-1.5 text-sm font-medium", view === "current" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
         >
           Atuais
         </button>
         <button
           type="button"
           onClick={() => setView("planned")}
-          className={cn("rounded-md px-4 py-1.5 text-sm font-semibold", view === "planned" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+          className={cn("rounded-full transition-colors px-4 py-1.5 text-sm font-medium", view === "planned" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
         >
           Planejados {plannedItems.length > 0 && <span className="ml-1 opacity-70">({plannedItems.length})</span>}
         </button>
@@ -602,7 +602,7 @@ const InvestmentsPage = () => {
           </p>
         </div>
 
-        <div className="glass-card rounded-lg p-5">
+        <div className="glass-card rounded-xl p-5">
           <p className="text-xs font-semibold uppercase tracking-normal text-muted-foreground">Distribuição</p>
           <div className="mt-2 flex items-center gap-4">
             <div className="h-[120px] w-[120px] shrink-0">
@@ -669,7 +669,7 @@ const InvestmentsPage = () => {
             return (
               <div
                 key={item.id}
-                className="glass-card group rounded-lg p-5 transition-all duration-200 hover:-translate-y-0.5"
+                className="glass-card group rounded-xl p-5 transition-all duration-200 hover:-translate-y-0.5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
@@ -914,7 +914,7 @@ const InvestmentsPage = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void deleteInvestment()} disabled={deleting} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <AlertDialogAction onClick={() => void deleteInvestment()} disabled={deleting} className="bg-destructive-strong text-white hover:bg-destructive-strong/90">
               {deleting ? "Excluindo..." : "Excluir"}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -936,7 +936,7 @@ const InvestmentsPage = () => {
                 setPlannedToDelete(null);
                 if (target) void deletePlanned(target);
               }}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive-strong text-white hover:bg-destructive-strong/90"
             >
               Excluir
             </AlertDialogAction>

@@ -159,7 +159,7 @@ export const AppLayout = () => {
 
       <aside
         className={cn(
-          "glass fixed bottom-3 left-3 top-3 z-40 flex flex-col overflow-hidden rounded-lg text-sidebar-foreground transition-all duration-300",
+          "glass fixed bottom-3 left-3 top-3 z-40 flex flex-col overflow-hidden rounded-xl text-sidebar-foreground transition-all duration-300",
           isMobile ? (mobileOpen ? "translate-x-0" : "-translate-x-[calc(100%+12px)]") : "translate-x-0",
         )}
         style={{ width: isMobile ? "260px" : `${sidebarWidth}px` }}
@@ -186,7 +186,7 @@ export const AppLayout = () => {
           )}
         </div>
 
-        <nav className="flex min-h-0 flex-1 flex-col pb-3">
+        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-3">
           <div className="space-y-1">{MAIN_ITEMS.map(renderMenuItem)}</div>
 
           <div className="mx-3 my-3 h-px bg-white/[0.06]" />

@@ -1038,11 +1038,11 @@ const SchedulePage = () => {
 
                         <div className="text-right">
                           {paid ? (
-                            <span className="rounded-md bg-[hsl(var(--success))/0.15] px-2 py-1 text-xs font-semibold text-[hsl(var(--success))]">{normalizeType(row.type) === "receivable" ? "Recebido ✓" : "Pago ✓"}</span>
+                            <span className="rounded-md bg-success/15 px-2 py-1 text-xs font-semibold text-[hsl(var(--success))]">{normalizeType(row.type) === "receivable" ? "Recebido ✓" : "Pago ✓"}</span>
                           ) : overdue ? (
                             <span className="rounded-md bg-destructive/20 px-2 py-1 text-xs font-semibold text-destructive">Atrasado!</span>
                           ) : (
-                            <span className="rounded-full border border-white/20 px-2 py-1 text-xs font-semibold text-foreground">Pendente</span>
+                            <span className="rounded-full border border-warning/40 bg-warning/15 px-2 py-1 text-xs font-semibold text-warning">Pendente</span>
                           )}
 
                           <div className="mt-2 flex justify-end gap-1">

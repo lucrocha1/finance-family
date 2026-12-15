@@ -723,18 +723,6 @@ const SettingsPage = () => {
                 <CardTitle className="text-lg">Preferências</CardTitle>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="space-y-2">
-                  <Label>Tema</Label>
-                  <div className="flex gap-2 rounded-lg border border-border bg-secondary/20 p-1">
-                    <button type="button" className="flex-1 rounded-md bg-white/[0.06] py-2 text-sm font-medium text-foreground">
-                      Dark
-                    </button>
-                    <button type="button" className="flex-1 rounded-md py-2 text-sm font-medium text-muted-foreground" disabled>
-                      Light (Em breve)
-                    </button>
-                  </div>
-                </div>
-
                 <div className="space-y-3">
                   <Label>Notificações</Label>
                   <InstallPushGuide />

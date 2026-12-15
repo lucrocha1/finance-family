@@ -1000,18 +1000,18 @@ const TransactionsPage = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg bg-secondary/40 p-1">
+        <div className="inline-flex rounded-full bg-white/[0.04] p-1">
           <button
             type="button"
             onClick={() => setListView("transactions")}
-            className={cn("rounded-md px-4 py-1.5 text-sm font-semibold", listView === "transactions" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+            className={cn("rounded-full transition-colors px-4 py-1.5 text-sm font-medium", listView === "transactions" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
           >
             Transações
           </button>
           <button
             type="button"
             onClick={() => setListView("planned")}
-            className={cn("rounded-md px-4 py-1.5 text-sm font-semibold", listView === "planned" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+            className={cn("rounded-full transition-colors px-4 py-1.5 text-sm font-medium", listView === "planned" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
           >
             Planejadas {plannedItems.length > 0 && <span className="ml-1 opacity-70">({plannedItems.length})</span>}
           </button>
@@ -1108,13 +1108,13 @@ const TransactionsPage = () => {
               </Card>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex rounded-lg bg-secondary p-1">
+                <div className="flex rounded-full bg-white/[0.04] p-1">
                   {(["all", "expense", "income"] as const).map((k) => (
                     <button
                       key={k}
                       type="button"
                       onClick={() => setPlannedKindFilter(k)}
-                      className={cn("rounded-md px-3 py-1 text-xs font-semibold", plannedKindFilter === k ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+                      className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", plannedKindFilter === k ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
                     >
                       {k === "all" ? "Todos" : k === "expense" ? "Despesas" : "Receitas"}
                     </button>
@@ -1213,10 +1213,10 @@ const TransactionsPage = () => {
       </div>
 
       <div className="flex flex-col gap-4 md:flex-row">
-        <Card className="glass-card flex-1 rounded-lg border-border bg-card"><CardContent className="flex items-center gap-3 p-4"><span className="rounded-full bg-success/20 p-2 text-success"><ArrowUp className="h-4 w-4" /></span><div><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Receitas</p><p className="text-lg font-semibold tabular-nums text-success">{ptCurrency.format(totals.income)}</p></div></CardContent></Card>
-        <Card className="glass-card flex-1 rounded-lg border-border bg-card"><CardContent className="flex items-center gap-3 p-4"><span className="rounded-full bg-destructive/20 p-2 text-destructive"><ArrowDown className="h-4 w-4" /></span><div><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Despesas</p><p className="text-lg font-semibold tabular-nums text-destructive">{ptCurrency.format(totals.expense)}</p></div></CardContent></Card>
-        <Card className="glass-card flex-1 rounded-lg border-border bg-card"><CardContent className="p-4"><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Saldo do mês</p><p className={cn("text-lg font-semibold tabular-nums", totals.balance >= 0 ? "text-success" : "text-destructive")}>{ptCurrency.format(totals.balance)}</p></CardContent></Card>
-        <Card className="glass-card flex-1 rounded-lg border-border bg-card">
+        <Card className="glass-card flex-1 rounded-xl border-border bg-card"><CardContent className="flex items-center gap-3 p-4"><span className="rounded-full bg-success/20 p-2 text-success"><ArrowUp className="h-4 w-4" /></span><div><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Receitas</p><p className="text-lg font-semibold tabular-nums text-success">{ptCurrency.format(totals.income)}</p></div></CardContent></Card>
+        <Card className="glass-card flex-1 rounded-xl border-border bg-card"><CardContent className="flex items-center gap-3 p-4"><span className="rounded-full bg-destructive/20 p-2 text-destructive"><ArrowDown className="h-4 w-4" /></span><div><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Despesas</p><p className="text-lg font-semibold tabular-nums text-destructive">{ptCurrency.format(totals.expense)}</p></div></CardContent></Card>
+        <Card className="glass-card flex-1 rounded-xl border-border bg-card"><CardContent className="p-4"><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Saldo do mês</p><p className={cn("text-lg font-semibold tabular-nums", totals.balance >= 0 ? "text-success" : "text-destructive")}>{ptCurrency.format(totals.balance)}</p></CardContent></Card>
+        <Card className="glass-card flex-1 rounded-xl border-border bg-card">
           <CardContent className="p-4">
             <p className="text-xs uppercase tracking-[0.5px] text-primary">Saldo Projetado</p>
             <p className={cn("text-lg font-semibold tabular-nums", projected.projected >= 0 ? "text-foreground" : "text-destructive")}>

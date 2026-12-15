@@ -87,8 +87,11 @@ export default {
           ring: "hsl(var(--sidebar-ring))",
         },
       },
+      // Painel 18px (xl/2xl), item 12px (lg/md), pequeno 9px (sm). O código já usa xl/2xl nos painéis e lg nos itens.
       borderRadius: {
-        lg: "var(--radius)",
+        "2xl": "var(--radius)",
+        xl: "var(--radius)",
+        lg: "0.75rem",
         md: "0.75rem",
         sm: "0.5625rem",
       },

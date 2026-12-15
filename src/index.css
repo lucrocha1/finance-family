@@ -11,6 +11,7 @@
 
 @layer base {
   :root {
+    color-scheme: dark;
     --background: 240 17% 2%;
     --foreground: 240 5% 96%;
 
@@ -45,8 +46,8 @@
     --destructive-light: 0 60% 12%;
 
     --success: 142 69% 58%;
-    --warning: 240 5% 96%;
-    --warning-light: 240 4% 14%;
+    --warning: 38 92% 52%;          /* amarelo: pendente/atenção (decisão do Lucas, 15/12) */
+    --warning-light: 38 50% 18%;
     --info: 188 86% 53%;
     --info-hover: 188 86% 45%;
     --data: 188 86% 53%;
@@ -171,7 +172,7 @@
     backdrop-filter: blur(var(--glass-blur)) saturate(140%);
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
     box-shadow: var(--glass-shadow);
-    transition: border-color 0.3s;
+    transition: border-color 0.3s, transform 0.2s ease;
   }
   :where(.glass-card > *) {
     position: relative;

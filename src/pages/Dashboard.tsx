@@ -41,6 +41,7 @@ import { toCategorySlices, type SliceInput } from "@/lib/categorySlices";
 import { computeProjectedCash, type DebtForProjection } from "@/lib/projectedCash";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/lib/invoicePayment";
+import { usageBarClass } from "@/lib/usageBar";
 
 type TransactionRow = {
   id: string;
@@ -731,7 +732,7 @@ const DashboardPage = () => {
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-[1px] text-brandDark-muted">Saldo bancário</p>
             <div className="flex items-baseline gap-3">
-              <p className="text-4xl font-bold tabular-nums sm:text-5xl">{ptCurrency.format(totalBankBalance)}</p>
+              <p className="text-4xl font-light tracking-[-0.03em] sm:text-5xl">{ptCurrency.format(totalBankBalance)}</p>
               <span className="text-sm font-medium text-brandDark-muted">
                 {accounts.length} conta{accounts.length === 1 ? "" : "s"}
               </span>
@@ -787,9 +788,9 @@ const DashboardPage = () => {
           <CardHeader className="space-y-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg font-semibold">Categorias</CardTitle>
-              <div className="flex rounded-lg bg-secondary p-1">
-                <button type="button" onClick={() => setCategoriesTab("paid")} className={cn("rounded-md px-3 py-1 text-xs font-semibold", categoriesTab === "paid" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>Pago</button>
-                <button type="button" onClick={() => setCategoriesTab("pending")} className={cn("rounded-md px-3 py-1 text-xs font-semibold", categoriesTab === "pending" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>A Pagar</button>
+              <div className="flex rounded-full bg-white/[0.04] p-1">
+                <button type="button" onClick={() => setCategoriesTab("paid")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", categoriesTab === "paid" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>Pago</button>
+                <button type="button" onClick={() => setCategoriesTab("pending")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", categoriesTab === "pending" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>A Pagar</button>
               </div>
             </div>
           </CardHeader>
@@ -841,9 +842,9 @@ const DashboardPage = () => {
           <CardHeader className="space-y-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg font-semibold">Receitas por Categoria</CardTitle>
-              <div className="flex rounded-lg bg-secondary p-1">
-                <button type="button" onClick={() => setIncomeTab("paid")} className={cn("rounded-md px-3 py-1 text-xs font-semibold", incomeTab === "paid" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>Recebido</button>
-                <button type="button" onClick={() => setIncomeTab("pending")} className={cn("rounded-md px-3 py-1 text-xs font-semibold", incomeTab === "pending" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>A Receber</button>
+              <div className="flex rounded-full bg-white/[0.04] p-1">
+                <button type="button" onClick={() => setIncomeTab("paid")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", incomeTab === "paid" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>Recebido</button>
+                <button type="button" onClick={() => setIncomeTab("pending")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", incomeTab === "pending" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>A Receber</button>
               </div>
             </div>
           </CardHeader>
@@ -905,9 +906,9 @@ const DashboardPage = () => {
                   no mês
                 </p>
               </div>
-              <div className="flex rounded-lg bg-secondary p-1">
-                <button type="button" onClick={() => setFlowTab("realized")} className={cn("rounded-md px-3 py-1 text-xs font-semibold", flowTab === "realized" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>Realizado</button>
-                <button type="button" onClick={() => setFlowTab("projected")} className={cn("rounded-md px-3 py-1 text-xs font-semibold", flowTab === "projected" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>Projetado</button>
+              <div className="flex rounded-full bg-white/[0.04] p-1">
+                <button type="button" onClick={() => setFlowTab("realized")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", flowTab === "realized" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>Realizado</button>
+                <button type="button" onClick={() => setFlowTab("projected")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", flowTab === "projected" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>Projetado</button>
               </div>
             </div>
           </CardHeader>
@@ -1052,7 +1053,7 @@ const DashboardPage = () => {
             ) : (
               <>
                 {expensesByCard.map((card) => {
-                  const usageColor = card.ratio >= 80 ? "bg-destructive" : card.ratio >= 50 ? "bg-warning" : "bg-success";
+                  const usageColor = usageBarClass(card.ratio);
                   return (
                     <div key={card.id} className="space-y-2 rounded-lg border border-border bg-secondary/20 p-3">
                       <div className="flex items-center justify-between gap-3"><p className="flex items-center gap-2 text-sm font-semibold"><CreditCard className="h-4 w-4 text-muted-foreground" />{card.name} {card.brand ? `- ${card.brand}` : ""}</p><p className="text-sm font-semibold tabular-nums">{ptCurrency.format(card.spent)}</p></div>

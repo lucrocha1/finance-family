@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 
@@ -25,7 +25,8 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { computeSpentByCard, type CardSpentResult } from "@/lib/cardSpent";
 import { ensureFamily } from "@/lib/familyGuard";
-import { DEFAULT_ENTITY_COLOR } from "@/lib/entityColors";
+import { CARD_COLORS, cardDefaultColor, cardGradient, cardOwnColor } from "@/lib/cardColors";
+import { usageBarClass } from "@/lib/usageBar";
 
 type CardBrand = "visa" | "mastercard" | "elo" | "amex" | "hipercard" | "outro";
 
@@ -70,6 +71,7 @@ const formSchema = z.object({
   creditLimitCents: z.number().int().min(1, "Limite obrigatório"),
   closingDay: z.number().int().min(1, "Dia inválido").max(31, "Dia inválido"),
   dueDay: z.number().int().min(1, "Dia inválido").max(31, "Dia inválido"),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });
 
 const CardsPage = () => {
@@ -93,6 +95,7 @@ const CardsPage = () => {
   const [creditLimitDigits, setCreditLimitDigits] = useState("");
   const [closingDay, setClosingDay] = useState("15");
   const [dueDay, setDueDay] = useState("22");
+  const [color, setColor] = useState(cardDefaultColor("visa"));
   const [formError, setFormError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -187,6 +190,7 @@ const CardsPage = () => {
     setCreditLimitDigits("");
     setClosingDay("15");
     setDueDay("22");
+    setColor(cardDefaultColor("visa"));
     setFormError(null);
   };
 
@@ -203,6 +207,7 @@ const CardsPage = () => {
     setCreditLimitDigits(String(Math.round(Number(card.credit_limit || 0) * 100)));
     setClosingDay(String(card.closing_day ?? 1));
     setDueDay(String(card.due_day ?? 1));
+    setColor(cardOwnColor(card.color) ?? cardDefaultColor(card.brand));
     setFormError(null);
     setOpen(true);
   };
@@ -223,6 +228,7 @@ const CardsPage = () => {
       creditLimitCents,
       closingDay: Number(closingDay),
       dueDay: Number(dueDay),
+      color,
     });
 
     if (!parsed.success) {
@@ -239,6 +245,7 @@ const CardsPage = () => {
       credit_limit: parsed.data.creditLimitCents / 100,
       closing_day: parsed.data.closingDay,
       due_day: parsed.data.dueDay,
+      color: parsed.data.color,
     };
 
     const payloadWithLast4 = { ...payloadBase, last4: parsed.data.last4 || null };
@@ -251,9 +258,9 @@ const CardsPage = () => {
         result = await supabase.from("cards").update(payloadWithLastDigits).eq("id", editing.id);
       }
     } else {
-      result = await supabase.from("cards").insert({ ...payloadWithLast4, color: DEFAULT_ENTITY_COLOR, user_id: ctx.userId, family_id: ctx.familyId });
+      result = await supabase.from("cards").insert({ ...payloadWithLast4, user_id: ctx.userId, family_id: ctx.familyId });
       if (result.error && result.error.message.toLowerCase().includes("last4")) {
-        result = await supabase.from("cards").insert({ ...payloadWithLastDigits, color: DEFAULT_ENTITY_COLOR, user_id: ctx.userId, family_id: ctx.familyId });
+        result = await supabase.from("cards").insert({ ...payloadWithLastDigits, user_id: ctx.userId, family_id: ctx.familyId });
       }
     }
 
@@ -356,31 +363,31 @@ const CardsPage = () => {
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {cardsWithUsage.map((card) => {
             const brandMeta = BRAND_OPTIONS.find((option) => option.value === card.brand) ?? BRAND_OPTIONS[5];
-            const progressClass = card.usedPct >= 80 ? "bg-destructive" : "bg-data";
+            const progressClass = usageBarClass(card.usedPct, { normal: "bg-white/80" });
 
             return (
               <div
                 key={card.id}
-                className="glass-card group relative min-h-[200px] overflow-hidden rounded-lg p-6 text-foreground transition-transform duration-200 hover:scale-[1.02]"
-                style={{ aspectRatio: "1.6 / 1" }}
+                className="group relative min-h-[200px] overflow-hidden rounded-xl border border-white/10 p-6 text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)] transition-transform duration-200 hover:scale-[1.02]"
+                style={{ backgroundImage: cardGradient(card.color, card.brand), aspectRatio: "1.6 / 1" }}
               >
                 <div className="flex items-start justify-between">
                   <h3 className="text-base font-semibold">{card.name}</h3>
-                  <span className="rounded-full border border-white/15 px-2.5 py-1 text-xs font-medium text-muted-foreground">{brandMeta.label}</span>
+                  <span className="rounded-full border border-white/30 px-2.5 py-1 text-xs font-medium text-white/80">{brandMeta.label}</span>
                 </div>
 
                 <p className="mt-8 font-mono text-lg tracking-[2px]">•••• •••• •••• {card.last4 || "0000"}</p>
 
-                <div className="mt-4 space-y-1 text-sm text-muted-foreground">
+                <div className="mt-4 space-y-1 text-sm text-white/70">
                   <p>Fechamento: dia {card.closing_day || 1}</p>
                   <p>Vencimento: dia {card.due_day || 1}</p>
                 </div>
 
                 <div className="mt-4">
-                  <div className="h-2 overflow-hidden rounded-full bg-white/[0.08]">
+                  <div className="h-2 overflow-hidden rounded-full bg-white/20">
                     <div className={`h-full rounded-full ${progressClass}`} style={{ width: `${card.usedPct}%` }} />
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="mt-2 flex items-center justify-between text-xs text-white/70">
                     <span>
                       {ptCurrency.format(card.spent)} / {ptCurrency.format(card.limit)}
                     </span>
@@ -392,7 +399,7 @@ const CardsPage = () => {
                     <p className="mt-1 text-xs font-semibold text-destructive">⚠ Limite estourado em {ptCurrency.format(card.overAmount)}</p>
                   )}
                   {card.overdue > 0 && (
-                    <p className="mt-2 text-[11px] text-muted-foreground">
+                    <p className="mt-2 text-[11px] text-warning">
                       ⚠ {card.overdueCount} {card.overdueCount === 1 ? "compra" : "compras"} de ciclos passados não pagas ({ptCurrency.format(card.overdue)})
                     </p>
                   )}
@@ -444,6 +451,7 @@ const CardsPage = () => {
                 onValueChange={(value) => {
                   const nextBrand = value as CardBrand;
                   setBrand(nextBrand);
+                  if (!editing) setColor(cardDefaultColor(nextBrand));
                 }}
               >
                 <SelectTrigger className="h-10">
@@ -484,6 +492,28 @@ const CardsPage = () => {
               </div>
             </div>
 
+            <div className="space-y-2">
+              <Label>Cor do cartão</Label>
+              <div className="flex flex-wrap gap-2">
+                {CARD_COLORS.map((option) => {
+                  const active = option.toLowerCase() === color.toLowerCase();
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => setColor(option)}
+                      className="relative h-7 w-7 rounded-full border border-white/30 transition-transform hover:scale-105"
+                      style={{ backgroundColor: option }}
+                      aria-label={`Selecionar cor ${option}`}
+                      aria-pressed={active}
+                    >
+                      {active ? <Check className="absolute left-1/2 top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 text-white" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
           </div>
 
@@ -517,7 +547,7 @@ const CardsPage = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive-strong text-white hover:bg-destructive-strong/90"
               onClick={(event) => {
                 event.preventDefault();
                 if (!deleting) void deleteCard();

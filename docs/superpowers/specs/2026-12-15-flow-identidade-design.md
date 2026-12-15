@@ -129,3 +129,18 @@ escuro passa a ser o `:root`.
 `npm run build` e `npm run lint` passam; cada tela aberta no navegador ao lado da referência, sem verde,
 roxo, azul, laranja, rosa ou amarelo fora das regras; o app instalado no celular mostra o nome Flow e o
 ícone F.
+
+## Revisão depois da entrega (15/12/2026)
+
+O Lucas conferiu as telas e mudou duas regras:
+
+- **Cartões mantêm a cor própria.** O seletor de cor volta ao formulário do cartão e o cartão aparece com o
+  degradê da cor escolhida (em Cartões e na fatura). Categorias, contas e metas continuam sem cor.
+- **Pendente é amarelo.** O token `--warning` volta ao âmbar que o app já usava (`38 92% 52%`): selos de
+  pendente e aviso, e o meio das barras de uso. A regra passa a ser ciano = dado, verde = positivo,
+  vermelho = negativo, amarelo = pendente/atenção.
+
+Na mesma rodada: escala de raio corrigida (painel 18px em `rounded-xl`, item 12px em `rounded-lg`), abas no
+padrão da referência (branco 10% em pílula), número principal do Dashboard em Inter leve e os ajustes
+pequenos apontados na revisão final.
+

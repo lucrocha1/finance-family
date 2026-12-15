@@ -293,7 +293,7 @@ const FamilyPage = () => {
                           </AlertDialogHeader>
                           <AlertDialogFooter>
                             <AlertDialogCancel className="border-border bg-secondary">Cancelar</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => handleRemoveMember(member)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            <AlertDialogAction onClick={() => handleRemoveMember(member)} className="bg-destructive-strong text-white hover:bg-destructive-strong/90">
                               Remover
                             </AlertDialogAction>
                           </AlertDialogFooter>
@@ -332,7 +332,7 @@ const FamilyPage = () => {
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel className="border-border bg-secondary">Cancelar</AlertDialogCancel>
-                <AlertDialogAction onClick={handleLeaveFamily} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                <AlertDialogAction onClick={handleLeaveFamily} className="bg-destructive-strong text-white hover:bg-destructive-strong/90">
                   Sair
                 </AlertDialogAction>
               </AlertDialogFooter>

@@ -13,8 +13,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/components/ui/sonner";
 import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
+import { cardGradient } from "@/lib/cardColors";
 import { computeSpentByCard, type CardSpentResult } from "@/lib/cardSpent";
 import { toCategorySlices, type SliceInput } from "@/lib/categorySlices";
+import { usageBarClass } from "@/lib/usageBar";
 import { cn } from "@/lib/utils";
 
 type CardBrand = "visa" | "mastercard" | "elo" | "amex" | "hipercard" | "outro";
@@ -452,13 +454,16 @@ const CardInvoiceDetailPage = () => {
         </Button>
       </div>
 
-      <div className="glass-card mx-auto min-h-[250px] w-full max-w-[400px] overflow-hidden rounded-lg p-6 text-foreground" style={{ aspectRatio: "1.6 / 1" }}>
+      <div
+        className="mx-auto min-h-[250px] w-full max-w-[400px] overflow-hidden rounded-xl border border-white/10 p-6 text-white shadow-[0_10px_28px_rgba(0,0,0,0.38)]"
+        style={{ backgroundImage: cardGradient(card.color, card.brand), aspectRatio: "1.6 / 1" }}
+      >
         <div className="flex items-start justify-between">
           <h2 className="text-lg font-semibold">{card.name}</h2>
-          <span className="rounded-full border border-white/15 px-2.5 py-1 text-xs font-medium uppercase text-muted-foreground">{card.brand || "outro"}</span>
+          <span className="rounded-full border border-white/30 px-2.5 py-1 text-xs font-medium uppercase text-white/80">{card.brand || "outro"}</span>
         </div>
         <p className="mt-10 font-mono text-xl tracking-[2px]">•••• •••• •••• {card.last4 || "0000"}</p>
-        <div className="mt-5 space-y-1 text-sm text-muted-foreground">
+        <div className="mt-5 space-y-1 text-sm text-white/70">
           <p>Fechamento: dia {card.closing_day || 1}</p>
           <p>Vencimento: dia {card.due_day || 1}</p>
         </div>
@@ -509,7 +514,7 @@ const CardInvoiceDetailPage = () => {
               </p>
               <div className="mt-2 h-1.5 w-full rounded-full bg-secondary">
                 <div
-                  className={cn("h-1.5 rounded-full", cardSpent.ratio >= 80 ? "bg-destructive" : cardSpent.ratio >= 50 ? "bg-warning" : "bg-success")}
+                  className={cn("h-1.5 rounded-full", usageBarClass(cardSpent.ratio))}
                   style={{ width: `${cardSpent.ratio}%` }}
                 />
               </div>
@@ -641,7 +646,7 @@ const CardInvoiceDetailPage = () => {
               <div className="space-y-2">
                 <Label>Status</Label>
                 <div className="flex h-[42px] items-center rounded-lg border border-border bg-secondary px-3">
-                  <span className={cn("text-sm font-semibold", status === "paid" ? "text-success" : "text-foreground")}>{status === "paid" ? "Paga" : "Pendente"}</span>
+                  <span className={cn("text-sm font-semibold", status === "paid" ? "text-success" : "text-warning")}>{status === "paid" ? "Paga" : "Pendente"}</span>
                 </div>
                 <p className="text-[11px] leading-tight text-muted-foreground">Quitada ao pagar a fatura.</p>
               </div>

@@ -14,6 +14,10 @@ describe("componentes no padrão Flow", () => {
     render(<Badge variant={v}>{v}</Badge>);
     expect(screen.getByText(v).className).not.toMatch(/amber|blue|emerald|dark:/);
   });
+  it.each(["warning", "pending"] as const)("selo %s é amarelo (token warning)", (v) => {
+    render(<Badge variant={v}>{v}</Badge>);
+    expect(screen.getByText(v).className).toMatch(/text-warning/);
+  });
   it("selo info é ciano (dado)", () => {
     render(<Badge variant="info">i</Badge>);
     expect(screen.getByText("i").className).toMatch(/text-data/);

@@ -41,6 +41,7 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/lib/invoicePayment";
+import { usageBarClass } from "@/lib/usageBar";
 import { CHART_COLORS } from "@/lib/chartColors";
 import { DEFAULT_ENTITY_COLOR } from "@/lib/entityColors";
 import { activeStickyAmount } from "@/lib/budgetSticky";
@@ -963,7 +964,7 @@ const GoalsPage = () => {
             ) : (
               groupCards.map((gc) => {
                 const usage = gc.limit && gc.limit > 0 ? clampPercent(gc.percent) : 0;
-                const usageColor = gc.percent < 70 ? "bg-success" : gc.percent < 90 ? "bg-warning" : "bg-destructive";
+                const usageColor = usageBarClass(gc.percent, { warnAt: 70, overAt: 90 });
                 return (
                   <Card key={gc.group.id} className="rounded-xl border-border bg-card">
                     <CardContent className="space-y-3 p-5">
@@ -1059,7 +1060,7 @@ const GoalsPage = () => {
               budgetCards.map((row) => {
                 const isEditing = editingBudgetCategoryId === row.category.id;
                 const usage = row.limit && row.limit > 0 ? clampPercent(row.percent) : 0;
-                const usageColor = row.percent < 70 ? "bg-success" : row.percent < 90 ? "bg-warning" : "bg-destructive";
+                const usageColor = usageBarClass(row.percent, { warnAt: 70, overAt: 90 });
 
                 return (
                   <Card key={row.category.id} className="rounded-xl border-border bg-card">
@@ -1614,7 +1615,7 @@ const GoalsPage = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive-strong text-white hover:bg-destructive-strong/90"
               onClick={() => groupToDelete && void deleteGroup(groupToDelete)}
             >
               Excluir

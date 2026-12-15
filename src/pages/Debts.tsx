@@ -829,7 +829,7 @@ const DebtsPage = () => {
             return (
               <div
                 key={debt.id}
-                className="glass-card rounded-lg p-5"
+                className="glass-card rounded-xl p-5"
                 style={{ borderLeftWidth: 4, borderLeftColor: priorityColor[debt.priority] }}
               >
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr_1fr]">
@@ -858,7 +858,7 @@ const DebtsPage = () => {
                     <span
                       className={cn(
                         "inline-flex rounded-md px-2 py-1 text-xs font-semibold",
-                        debt.direction === "i_owe" ? "bg-destructive/15 text-destructive" : "bg-[hsl(var(--success))/0.15] text-[hsl(var(--success))]",
+                        debt.direction === "i_owe" ? "bg-destructive/15 text-destructive" : "bg-success/15 text-[hsl(var(--success))]",
                       )}
                     >
                       {debt.direction === "i_owe" ? "Eu devo" : "Me devem"}
@@ -884,7 +884,7 @@ const DebtsPage = () => {
                       className={cn(
                         "inline-flex rounded-md px-2 py-1 text-xs font-semibold",
                         uiStatus === "active" && "bg-white/[0.06] text-foreground",
-                        uiStatus === "paid_off" && "bg-[hsl(var(--success))/0.15] text-[hsl(var(--success))]",
+                        uiStatus === "paid_off" && "bg-success/15 text-[hsl(var(--success))]",
                         uiStatus === "overdue" && "animate-pulse bg-destructive/20 text-destructive",
                         uiStatus === "renegotiated" && "border border-white/20 text-foreground",
                       )}
