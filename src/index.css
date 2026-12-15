@@ -181,11 +181,6 @@
     border-color: rgba(255, 255, 255, 0.16);
   }
 
-  /* Item ativo do menu (sai na Tarefa 5, quando o menu vira pílula branca). */
-  .bg-gradient-brand-soft {
-    background: rgba(255, 255, 255, 0.08);
-  }
-
   /* Promoção global: todo bg-card vira vidro com luz interna. */
   .bg-card {
     background-color: hsl(var(--glass-bg)) !important;

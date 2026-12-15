@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 
-const FILES = ["index.html", "vite.config.ts", "src/sw.ts", "src/pages/Login.tsx", "src/pages/ImportCsv.tsx", "src/index.css"];
+const FILES = [
+  "index.html", "vite.config.ts", "src/sw.ts", "src/pages/Login.tsx", "src/pages/ImportCsv.tsx", "src/index.css",
+  "src/components/layout/AppLayout.tsx",
+];
 
 describe("nome Flow", () => {
   it.each(FILES)("%s não fala mais em Finance Family", (f) => {

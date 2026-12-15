@@ -13,14 +13,13 @@ import {
   Handshake,
   LayoutDashboard,
   Menu,
-  Moon,
   Settings,
-  Sun,
   Target,
   TrendingUp,
   Users,
 } from "lucide-react";
 
+import { FlowMark, FlowWordmark } from "@/components/brand/FlowLogo";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,14 +32,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { useAuth } from "@/contexts/AuthContext";
 import { useFamily } from "@/contexts/FamilyContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { useEnsureNotificationsGenerated } from "@/hooks/useEnsureNotificationsGenerated";
 import { useEnsureRecurrencesGenerated } from "@/hooks/useEnsureRecurrencesGenerated";
 import { useNotifications, type NotificationSeverity } from "@/hooks/useNotifications";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import sidebarLogo from "@/assets/sidebar-logo.png";
 
 const MAIN_ITEMS = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
@@ -68,7 +65,6 @@ const ALL_ITEMS = [...MAIN_ITEMS, ...EXTRA_ITEMS, ...BOTTOM_ITEMS];
 export const AppLayout = () => {
   const { profile, user } = useAuth();
   const { family } = useFamily();
-  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isMobile = useIsMobile();
@@ -81,7 +77,8 @@ export const AppLayout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const isCollapsed = !isMobile && collapsed;
 
-  const desktopSidebarWidth = isCollapsed ? "72px" : "260px";
+  // Barra flutuante: 12px da borda da tela; o conteúdo começa 12px depois dela.
+  const sidebarWidth = isCollapsed ? 72 : 240;
 
   const pageTitle = useMemo(() => {
     return ALL_ITEMS.find((item) => item.path === pathname)?.label ?? "Dashboard";
@@ -117,16 +114,17 @@ export const AppLayout = () => {
         onClick={() => setMobileOpen(false)}
         className={({ isActive }) =>
           cn(
-            "group relative mx-3 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
+            "group relative mx-2 flex items-center gap-3 rounded-full px-3 py-2 text-[13px] transition-all duration-200",
+            isCollapsed && "justify-center",
             isActive
-              ? "bg-gradient-brand-soft text-sidebar-foreground shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/0.25)]"
-              : "text-sidebar-foreground/75 hover:bg-[hsl(var(--sidebar-hover-bg))] hover:text-sidebar-foreground",
+              ? "bg-primary font-medium text-primary-foreground"
+              : "text-sidebar-foreground/80 hover:bg-white/[0.06] hover:text-foreground",
           )
         }
       >
         {({ isActive }) => (
           <>
-            <item.icon className={cn("h-5 w-5 shrink-0 transition-colors duration-200", isActive ? "text-sidebar-primary" : "text-sidebar-foreground/85 group-hover:text-sidebar-foreground")} />
+            <item.icon strokeWidth={1.6} className={cn("h-4 w-4 shrink-0 transition-colors duration-200", isActive ? "text-primary-foreground" : "text-sidebar-foreground/80 group-hover:text-foreground")} />
             {!isCollapsed && <span className="truncate">{item.label}</span>}
           </>
         )}
@@ -161,27 +159,26 @@ export const AppLayout = () => {
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-300",
-          isMobile ? "w-[260px]" : "",
-          isMobile ? (mobileOpen ? "translate-x-0" : "-translate-x-full") : "translate-x-0",
+          "glass fixed bottom-3 left-3 top-3 z-40 flex flex-col overflow-hidden rounded-lg text-sidebar-foreground transition-all duration-300",
+          isMobile ? (mobileOpen ? "translate-x-0" : "-translate-x-[calc(100%+12px)]") : "translate-x-0",
         )}
-        style={{ width: isMobile ? "260px" : desktopSidebarWidth }}
+        style={{ width: isMobile ? "260px" : `${sidebarWidth}px` }}
       >
         <div
-          className="relative flex items-center border-b border-sidebar-border bg-[hsl(var(--sidebar-header-bg))] px-4"
+          className={cn("relative flex items-center px-4", isCollapsed && "flex-col justify-center gap-1 px-0")}
           style={{ paddingTop: "env(safe-area-inset-top)", height: "calc(4rem + env(safe-area-inset-top))" }}
         >
-          <div className={cn("flex items-center", isCollapsed ? "justify-center" : "gap-2.5")}>
-            <img src={sidebarLogo} alt="Finance Family" className="h-9 w-9 rounded-md object-cover" />
-            {!isCollapsed && <span className="text-lg font-bold text-primary">Finance Family</span>}
-          </div>
+          {isCollapsed ? <FlowMark className="h-6 w-auto shrink-0 text-foreground" /> : <FlowWordmark className="h-7 w-auto shrink-0 text-foreground" />}
           {!isMobile && (
             <Button
               type="button"
               variant="ghost"
               size="icon"
               onClick={() => setCollapsed((prev) => !prev)}
-              className="absolute right-3 h-8 w-8 rounded-md text-sidebar-foreground/70 hover:bg-[hsl(var(--sidebar-hover-bg))] hover:text-sidebar-foreground"
+              className={cn(
+                "h-8 w-8 rounded-full text-sidebar-foreground/70 hover:bg-white/[0.06] hover:text-foreground",
+                !isCollapsed && "absolute right-3",
+              )}
               aria-label={isCollapsed ? "Expandir sidebar" : "Recolher sidebar"}
             >
               {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -192,22 +189,22 @@ export const AppLayout = () => {
         <nav className="flex min-h-0 flex-1 flex-col pb-3">
           <div className="space-y-1">{MAIN_ITEMS.map(renderMenuItem)}</div>
 
-          <div className="mx-3 my-3 h-px bg-border" />
+          <div className="mx-3 my-3 h-px bg-white/[0.06]" />
 
           <div className="space-y-1">
-            {!isCollapsed && <p className="px-4 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/55">Extras</p>}
+            {!isCollapsed && <p className="px-5 pb-1 text-[11px] text-faint">Extras</p>}
             {EXTRA_ITEMS.map(renderMenuItem)}
           </div>
 
-          <div className="mx-3 my-3 h-px bg-border" />
+          <div className="mx-3 my-3 h-px bg-white/[0.06]" />
 
           <div className="mt-auto space-y-1">{BOTTOM_ITEMS.map(renderMenuItem)}</div>
         </nav>
       </aside>
 
-      <div className="transition-all duration-300" style={{ marginLeft: isMobile ? "0px" : desktopSidebarWidth }}>
+      <div className="transition-all duration-300" style={{ marginLeft: isMobile ? "0px" : `${sidebarWidth + 24}px` }}>
         <header
-          className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border/40 bg-background/80 px-3 backdrop-blur-md sm:px-6"
+          className="sticky top-0 z-20 flex h-16 items-center justify-between bg-background/60 px-3 backdrop-blur-md sm:px-6"
           style={{ paddingTop: "env(safe-area-inset-top)", height: "calc(4rem + env(safe-area-inset-top))" }}
         >
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -223,19 +220,10 @@ export const AppLayout = () => {
                 <Menu className="h-5 w-5" />
               </Button>
             )}
-            <h1 className="truncate text-lg font-bold text-foreground sm:text-xl">{pageTitle}</h1>
+            <h1 className="truncate text-lg font-medium text-foreground sm:text-xl">{pageTitle}</h1>
           </div>
 
           <div className="flex shrink-0 items-center gap-3 sm:gap-4">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="relative text-muted-foreground transition-colors hover:text-foreground"
-              aria-label={isDark ? "Ativar tema claro" : "Ativar tema escuro"}
-            >
-              {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </button>
-
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="relative text-muted-foreground transition-colors hover:text-foreground" aria-label="Notificações">
