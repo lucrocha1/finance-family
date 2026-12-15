@@ -110,7 +110,7 @@ const RegisterPage = () => {
         <button
           type="submit"
           disabled={submitting || !isSupabaseConfigured}
-          className="group/btn relative mt-1 flex h-12 w-full items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-primary text-[15px] font-semibold text-primary-foreground shadow-[0_8px_30px_-8px_hsl(142_70%_46%/0.7)] transition-all duration-200 hover:bg-primary-hover disabled:opacity-70"
+          className="group/btn relative mt-1 flex h-12 w-full items-center justify-center gap-1.5 overflow-hidden rounded-full bg-primary text-[15px] font-semibold text-primary-foreground transition-all duration-200 hover:bg-primary-hover disabled:opacity-70"
         >
           {submitting ? (
             <Loader2 className="h-5 w-5 animate-spin" />
