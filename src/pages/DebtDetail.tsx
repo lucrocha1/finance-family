@@ -107,9 +107,9 @@ const addMonths = (iso: string, months: number) => {
 
 const priorityClasses: Record<Priority, string> = {
   urgent: "bg-destructive/15 text-destructive",
-  high: "bg-orange-500/15 text-orange-300",
-  medium: "bg-yellow-500/15 text-yellow-300",
-  low: "bg-muted text-muted-foreground",
+  high: "bg-white/[0.08] text-foreground",
+  medium: "bg-white/[0.06] text-muted-foreground",
+  low: "bg-white/[0.04] text-faint",
 };
 
 const DebtDetailPage = () => {
@@ -461,10 +461,10 @@ const DebtDetailPage = () => {
         <span
           className={cn(
             "inline-flex rounded-md px-2 py-1 text-xs font-semibold",
-            uiStatus === "active" && "bg-accent/15 text-accent",
+            uiStatus === "active" && "bg-white/[0.06] text-foreground",
             uiStatus === "paid_off" && "bg-[hsl(var(--success))/0.15] text-[hsl(var(--success))]",
             uiStatus === "overdue" && "bg-destructive/20 text-destructive",
-            uiStatus === "renegotiated" && "bg-yellow-500/20 text-yellow-300",
+            uiStatus === "renegotiated" && "border border-white/20 text-foreground",
           )}
         >
           {uiStatus === "active" && "Ativo"}
@@ -517,7 +517,7 @@ const DebtDetailPage = () => {
       </section>
 
       {debt.has_installments && debt.total_installments ? (
-        <section className="space-y-3 rounded-xl border p-5" style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e" }}>
+        <section className="glass-card space-y-3 rounded-lg p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-foreground">Cronograma de Parcelas</h2>
           </div>
@@ -553,7 +553,7 @@ const DebtDetailPage = () => {
                       ) : row.status === "overdue" ? (
                         <span className="rounded-md bg-destructive/20 px-2 py-1 text-xs font-semibold text-destructive">Atrasada</span>
                       ) : row.status === "pending" ? (
-                        <span className="rounded-md bg-yellow-500/20 px-2 py-1 text-xs font-semibold text-yellow-300">Pendente</span>
+                        <span className="rounded-full border border-white/20 px-2 py-1 text-xs font-semibold text-foreground">Pendente</span>
                       ) : (
                         <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">Futura</span>
                       )}
@@ -580,7 +580,7 @@ const DebtDetailPage = () => {
         </section>
       ) : null}
 
-      <section className="space-y-3 rounded-xl border p-5" style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e" }}>
+      <section className="glass-card space-y-3 rounded-lg p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-foreground">{receivable ? "Recebimentos Realizados" : "Pagamentos Realizados"}</h2>
           <Button size="sm" className="rounded-md" onClick={() => openPayModal(null)}>
@@ -620,7 +620,7 @@ const DebtDetailPage = () => {
         )}
       </section>
 
-      <section className="space-y-3 rounded-xl border p-5" style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e" }}>
+      <section className="glass-card space-y-3 rounded-lg p-5">
         <h2 className="text-lg font-semibold text-foreground">{receivable ? "Simulador de Recebimento" : "Simulador de Quitação"}</h2>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-[260px_1fr] md:items-end">
           <div className="space-y-2">

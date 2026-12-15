@@ -62,14 +62,19 @@ type ScheduledRow = {
   transfer_group_id?: string | null;
 };
 
-// Tipos de evento — legenda do calendário + cor das pills.
+// Tipos de evento — legenda do calendário + cor das pills. Cor só quando significa
+// algo: a receber é positivo (verde); a pagar, dívida e fatura ficam neutros; o que
+// venceu e não foi pago fica vermelho.
 const EVENT_KINDS = [
-  { key: "receivable", label: "A Receber", color: "#22c55e" },
-  { key: "payable", label: "A Pagar", color: "#ef4444" },
-  { key: "debt", label: "Dívida", color: "#eab308" },
-  { key: "invoice", label: "Fatura", color: "#8b5cf6" },
+  { key: "receivable", label: "A Receber", token: "--success" },
+  { key: "payable", label: "A Pagar", token: "--muted-foreground" },
+  { key: "debt", label: "Dívida", token: "--muted-foreground" },
+  { key: "invoice", label: "Fatura", token: "--muted-foreground" },
 ] as const;
-const KIND_COLOR: Record<string, string> = Object.fromEntries(EVENT_KINDS.map((k) => [k.key, k.color]));
+const KIND_TOKEN: Record<string, string> = Object.fromEntries(EVENT_KINDS.map((k) => [k.key, k.token]));
+const OVERDUE_TOKEN = "--destructive";
+/** Cor de um token do tema, com transparência opcional. */
+const tone = (token: string, alpha?: number) => (alpha == null ? `hsl(var(${token}))` : `hsl(var(${token}) / ${alpha})`);
 
 const buildCardEvents = (
   cards: Array<{ id: string; name: string; closing_day: number | null; due_day: number | null }>,
@@ -830,10 +835,14 @@ const SchedulePage = () => {
       <div className="flex flex-wrap gap-2">
         {EVENT_KINDS.map((k) => (
           <span key={k.key} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/60 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: k.color }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tone(k.token) }} />
             {k.label}
           </span>
         ))}
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/60 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tone(OVERDUE_TOKEN) }} />
+          Vencido
+        </span>
       </div>
 
       <div className="space-y-4">
@@ -886,9 +895,9 @@ const SchedulePage = () => {
                             : normalizeType(row.type) === "receivable"
                               ? "receivable"
                               : "payable";
-                      const color = KIND_COLOR[kind];
                       const paid = isPaid(row);
                       const overdue = isOverdue(row);
+                      const token = overdue && !paid ? OVERDUE_TOKEN : KIND_TOKEN[kind];
                       return (
                         <button
                           key={row.id}
@@ -902,9 +911,9 @@ const SchedulePage = () => {
                             "flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-left text-[11px] leading-tight transition-opacity hover:opacity-80",
                             paid && "opacity-50",
                           )}
-                          style={{ borderColor: `${color}55`, backgroundColor: `${color}1f`, color }}
+                          style={{ borderColor: tone(token, 0.33), backgroundColor: tone(token, 0.12), color: tone(token) }}
                         >
-                          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tone(token) }} />
                           <span className={cn("truncate font-medium", paid && "line-through")}>{row.description}</span>
                           {overdue && !paid && <span className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-destructive" />}
                         </button>
@@ -942,7 +951,7 @@ const SchedulePage = () => {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Próximos 7 dias</span>
-                <span className="font-semibold text-yellow-300">{monthSummary.next7Count}</span>
+                <span className="font-semibold text-foreground">{monthSummary.next7Count}</span>
               </div>
             </div>
           </div>
@@ -994,7 +1003,14 @@ const SchedulePage = () => {
                   const isInfo = row.source === "card_closing";
 
                   return (
-                    <div key={row.id} className="rounded-lg border p-4" style={{ backgroundColor: "#0d0d14", borderColor: "#1e1e2e", borderLeftWidth: 3, borderLeftColor: rowType === "payable" ? "#ef4444" : "#22c55e" }}>
+                    <div
+                      key={row.id}
+                      className="glass-inner p-4"
+                      style={{
+                        borderLeftWidth: 3,
+                        borderLeftColor: tone(overdue && !paid ? OVERDUE_TOKEN : rowType === "payable" ? "--muted-foreground" : "--success"),
+                      }}
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <div className="flex items-center gap-2">
@@ -1008,7 +1024,7 @@ const SchedulePage = () => {
                           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             {category && (
                               <span className="inline-flex items-center gap-1">
-                                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: category.color || "#6b7280" }} />
+                                <span className="h-2 w-2 rounded-full bg-muted-foreground" />
                                 {category.name}
                               </span>
                             )}
@@ -1026,7 +1042,7 @@ const SchedulePage = () => {
                           ) : overdue ? (
                             <span className="rounded-md bg-destructive/20 px-2 py-1 text-xs font-semibold text-destructive">Atrasado!</span>
                           ) : (
-                            <span className="rounded-md bg-yellow-500/20 px-2 py-1 text-xs font-semibold text-yellow-300">Pendente</span>
+                            <span className="rounded-full border border-white/20 px-2 py-1 text-xs font-semibold text-foreground">Pendente</span>
                           )}
 
                           <div className="mt-2 flex justify-end gap-1">

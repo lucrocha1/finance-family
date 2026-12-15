@@ -80,7 +80,7 @@ export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onC
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-md rounded-xl border bg-card text-card-foreground" style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e" }}>
+      <DialogContent className="sm:max-w-md rounded-xl border bg-card text-card-foreground">
         <DialogHeader>
           <DialogTitle>
             {mode === "aporte" ? "Aportar" : "Resgatar"}

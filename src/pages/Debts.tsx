@@ -167,11 +167,12 @@ const addMonths = (iso: string, months: number) => {
 };
 
 const priorityOrder: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
+// Prioridade pela intensidade: só o urgente é vermelho; o resto vai do branco ao cinza.
 const priorityColor: Record<Priority, string> = {
-  urgent: "#ef4444",
-  high: "#f97316",
-  medium: "#eab308",
-  low: "#6b7280",
+  urgent: "hsl(var(--destructive))",
+  high: "hsl(var(--foreground))",
+  medium: "hsl(var(--muted-foreground))",
+  low: "hsl(var(--faint))",
 };
 
 const DebtsPage = () => {
@@ -828,26 +829,23 @@ const DebtsPage = () => {
             return (
               <div
                 key={debt.id}
-                className="rounded-xl border p-5"
-                style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e", borderLeftWidth: 4, borderLeftColor: priorityColor[debt.priority] }}
+                className="glass-card rounded-lg p-5"
+                style={{ borderLeftWidth: 4, borderLeftColor: priorityColor[debt.priority] }}
               >
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr_1fr]">
                   <div className="space-y-3">
                     <div className="flex items-start gap-3">
                       <div
                         className={cn(
-                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
-                          debt.counterpart_type === "person" && "bg-blue-500/20",
-                          debt.counterpart_type === "company" && "bg-violet-500/20",
-                          debt.counterpart_type === "family_member" && "bg-accent/20",
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.06]",
                         )}
                       >
                         {debt.counterpart_type === "person" ? (
-                          <User className="h-5 w-5 text-blue-400" />
+                          <User strokeWidth={1.6} className="h-5 w-5 text-foreground" />
                         ) : debt.counterpart_type === "company" ? (
-                          <Building2 className="h-5 w-5 text-violet-300" />
+                          <Building2 strokeWidth={1.6} className="h-5 w-5 text-foreground" />
                         ) : (
-                          <span className="text-sm font-semibold text-accent">{resolveCounterpartName(debt).slice(0, 2).toUpperCase()}</span>
+                          <span className="text-sm font-semibold text-foreground">{resolveCounterpartName(debt).slice(0, 2).toUpperCase()}</span>
                         )}
                       </div>
 
@@ -885,10 +883,10 @@ const DebtsPage = () => {
                     <span
                       className={cn(
                         "inline-flex rounded-md px-2 py-1 text-xs font-semibold",
-                        uiStatus === "active" && "bg-accent/15 text-accent",
+                        uiStatus === "active" && "bg-white/[0.06] text-foreground",
                         uiStatus === "paid_off" && "bg-[hsl(var(--success))/0.15] text-[hsl(var(--success))]",
                         uiStatus === "overdue" && "animate-pulse bg-destructive/20 text-destructive",
-                        uiStatus === "renegotiated" && "bg-yellow-500/20 text-yellow-300",
+                        uiStatus === "renegotiated" && "border border-white/20 text-foreground",
                       )}
                     >
                       {uiStatus === "active" && "Ativo"}

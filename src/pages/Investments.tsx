@@ -47,6 +47,7 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { priorityLabel, type PlannedItemRow } from "@/lib/plannedItems";
 import { cn } from "@/lib/utils";
+import { rampColor } from "@/lib/chartColors";
 import { deleteInvestment as rpcDeleteInvestment, runRecurrences } from "@/lib/invest";
 
 type InvestmentType = "stocks" | "crypto" | "fixed_income" | "fund" | "savings" | "real_estate" | "other";
@@ -81,14 +82,14 @@ type InvestmentMovementRow = {
 
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
-const INVESTMENT_TYPES: Array<{ value: InvestmentType; label: string; color: string; Icon: typeof BarChart3 }> = [
-  { value: "stocks", label: "Ações", color: "#3b82f6", Icon: BarChart3 },
-  { value: "crypto", label: "Cripto", color: "#f59e0b", Icon: Bitcoin },
-  { value: "fixed_income", label: "Renda Fixa", color: "#22c55e", Icon: Landmark },
-  { value: "fund", label: "Fundos", color: "#8b5cf6", Icon: LineChart },
-  { value: "savings", label: "Poupança", color: "#06b6d4", Icon: PiggyBank },
-  { value: "real_estate", label: "Imóveis", color: "#ec4899", Icon: Home },
-  { value: "other", label: "Outro", color: "#6b7280", Icon: Package },
+const INVESTMENT_TYPES: Array<{ value: InvestmentType; label: string; Icon: typeof BarChart3 }> = [
+  { value: "stocks", label: "Ações", Icon: BarChart3 },
+  { value: "crypto", label: "Cripto", Icon: Bitcoin },
+  { value: "fixed_income", label: "Renda Fixa", Icon: Landmark },
+  { value: "fund", label: "Fundos", Icon: LineChart },
+  { value: "savings", label: "Poupança", Icon: PiggyBank },
+  { value: "real_estate", label: "Imóveis", Icon: Home },
+  { value: "other", label: "Outro", Icon: Package },
 ];
 
 const SORT_OPTIONS: Array<{ value: SortOption; label: string }> = [
@@ -252,22 +253,26 @@ const InvestmentsPage = () => {
     // lista — senão o valor entrava no total mas em nenhuma fatia e a pizza
     // somava menos de 100%.
     const knownTypes = new Set(INVESTMENT_TYPES.map((m) => m.value));
+    // Cor pela ordem de valor: o maior tipo leva o ciano mais forte.
     return INVESTMENT_TYPES.map((meta) => {
       const value = investments
         .filter((item) => item.type === meta.value || (meta.value === "other" && !knownTypes.has(item.type)))
         .reduce((sum, item) => sum + Number(item.current_value || 0), 0);
       const pct = total > 0 ? (value / total) * 100 : 0;
-      return { type: meta.value, label: meta.label, value, pct, fill: meta.color };
-    }).filter((entry) => entry.value > 0);
+      return { type: meta.value, label: meta.label, value, pct };
+    })
+      .filter((entry) => entry.value > 0)
+      .sort((a, b) => b.value - a.value)
+      .map((entry, index) => ({ ...entry, fill: rampColor(index) }));
   }, [investments, summary]);
 
   const chartConfig = useMemo(
     () =>
-      INVESTMENT_TYPES.reduce<ChartConfig>((acc, meta) => {
-        acc[meta.value] = { label: meta.label, color: meta.color };
+      distribution.reduce<ChartConfig>((acc, entry) => {
+        acc[entry.type] = { label: entry.label, color: entry.fill };
         return acc;
       }, {}),
-    [],
+    [distribution],
   );
 
   const filteredAndSorted = useMemo(() => {
@@ -569,7 +574,7 @@ const InvestmentsPage = () => {
         <div className="glass-card rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-normal text-muted-foreground">Total Investido</p>
-            <Wallet className="h-4 w-4 text-accent" />
+            <Wallet className="h-4 w-4 text-foreground" />
           </div>
           <p className="mt-3 text-2xl font-bold text-foreground">{ptCurrency.format(summary.invested)}</p>
         </div>
@@ -577,7 +582,7 @@ const InvestmentsPage = () => {
         <div className="glass-card rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-normal text-muted-foreground">Valor Atual</p>
-            <TrendingUp className="h-4 w-4 text-accent" />
+            <TrendingUp className="h-4 w-4 text-foreground" />
           </div>
           <p className="mt-3 text-2xl font-bold text-foreground">{ptCurrency.format(summary.current)}</p>
         </div>
@@ -593,7 +598,7 @@ const InvestmentsPage = () => {
           </p>
         </div>
 
-        <div className="rounded-xl border p-5" style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e" }}>
+        <div className="glass-card rounded-lg p-5">
           <p className="text-xs font-semibold uppercase tracking-normal text-muted-foreground">Distribuição</p>
           <div className="mt-2 flex items-center gap-4">
             <div className="h-[120px] w-[120px] shrink-0">
@@ -660,13 +665,12 @@ const InvestmentsPage = () => {
             return (
               <div
                 key={item.id}
-                className="group rounded-xl border p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg"
-                style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e" }}
+                className="glass-card group rounded-lg p-5 transition-all duration-200 hover:-translate-y-0.5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${typeMeta.color}33` }}>
-                      <typeMeta.Icon className="h-4 w-4" style={{ color: typeMeta.color }} />
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
+                      <typeMeta.Icon strokeWidth={1.6} className="h-4 w-4 text-foreground" />
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-base font-semibold text-foreground">{item.name}</p>
@@ -794,7 +798,7 @@ const InvestmentsPage = () => {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-[560px] rounded-xl border bg-card text-card-foreground" style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e" }}>
+        <DialogContent className="max-w-[560px] rounded-xl border bg-card text-card-foreground">
           <DialogHeader>
             <DialogTitle>{editing ? "Editar Investimento" : "Novo Investimento"}</DialogTitle>
           </DialogHeader>

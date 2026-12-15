@@ -946,7 +946,7 @@ const GoalsPage = () => {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Layers className="h-5 w-5 text-accent" />
+                <Layers className="h-5 w-5 text-foreground" />
                 <h2 className="text-lg font-bold text-foreground">Grupos de orçamento</h2>
               </div>
               <Button variant="outline" size="sm" onClick={openNewGroup}>
@@ -1048,7 +1048,7 @@ const GoalsPage = () => {
 
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <Wallet className="h-5 w-5 text-accent" />
+              <Wallet className="h-5 w-5 text-foreground" />
               <h2 className="text-lg font-bold text-foreground">Limites por categoria</h2>
             </div>
             {loading ? (
@@ -1224,7 +1224,7 @@ const GoalsPage = () => {
                 const visibleContributions = showAllContrib ? goalContributions : goalContributions.slice(0, 6);
 
                 return (
-                  <Card key={goal.id} className="rounded-xl border-border bg-card transition-all hover:border-accent/70">
+                  <Card key={goal.id} className="rounded-xl border-border bg-card transition-all hover:border-white/20">
                     <CardContent className="space-y-4 p-5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
@@ -1238,7 +1238,7 @@ const GoalsPage = () => {
                                   ? "bg-success/20 text-success"
                                   : goal.status === "paused"
                                     ? "bg-muted text-muted-foreground"
-                                    : "bg-accent/20 text-accent",
+                                    : "bg-white/[0.06] text-foreground",
                               )}
                             >
                               {goal.status === "completed" ? "Alcançada! 🎉" : goal.status === "paused" ? "Pausada" : "Ativa"}
@@ -1340,7 +1340,7 @@ const GoalsPage = () => {
                   <button
                     key={emoji}
                     type="button"
-                    className={cn("rounded-md border border-border px-2 py-1 text-xl", goalEmoji === emoji && "border-accent bg-accent/10")}
+                    className={cn("rounded-md border border-border px-2 py-1 text-xl", goalEmoji === emoji && "border-white/30 bg-white/[0.06]")}
                     onClick={() => setGoalEmoji(emoji)}
                   >
                     {emoji}
@@ -1578,7 +1578,7 @@ const GoalsPage = () => {
                     onClick={() => membersDialogGroup && void toggleMember(membersDialogGroup, cat.id, isMember)}
                     className={cn(
                       "flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors disabled:opacity-60",
-                      isMember ? "border-accent bg-accent/10" : "border-border bg-card hover:bg-secondary/50",
+                      isMember ? "border-white/30 bg-white/[0.06]" : "border-border bg-card hover:bg-secondary/50",
                     )}
                   >
                     <span className="flex flex-wrap items-center gap-2 text-sm">

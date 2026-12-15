@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 
@@ -25,6 +25,7 @@ import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { computeSpentByCard, type CardSpentResult } from "@/lib/cardSpent";
 import { ensureFamily } from "@/lib/familyGuard";
+import { DEFAULT_ENTITY_COLOR } from "@/lib/entityColors";
 
 type CardBrand = "visa" | "mastercard" | "elo" | "amex" | "hipercard" | "outro";
 
@@ -59,8 +60,6 @@ const BRAND_OPTIONS: { value: CardBrand; label: string; icon: string }[] = [
   { value: "outro", label: "Outro", icon: "•" },
 ];
 
-const COLOR_OPTIONS = ["#7c3aed", "#1e40af", "#dc2626", "#ca8a04", "#059669", "#0891b2", "#374151", "#000000"];
-
 const formSchema = z.object({
   name: z.string().trim().min(2, "Nome obrigatório").max(80, "Máximo de 80 caracteres"),
   last4: z
@@ -71,34 +70,7 @@ const formSchema = z.object({
   creditLimitCents: z.number().int().min(1, "Limite obrigatório"),
   closingDay: z.number().int().min(1, "Dia inválido").max(31, "Dia inválido"),
   dueDay: z.number().int().min(1, "Dia inválido").max(31, "Dia inválido"),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });
-
-const getBrandDefaultColor = (brand: CardBrand) => {
-  if (brand === "visa") return "#1e40af";
-  if (brand === "mastercard") return "#dc2626";
-  if (brand === "elo") return "#ca8a04";
-  if (brand === "amex") return "#0891b2";
-  if (brand === "hipercard") return "#7c3aed";
-  return "#374151";
-};
-
-const getBrandGradientEnd = (brand: CardBrand) => {
-  if (brand === "visa") return "#1e3a5f";
-  if (brand === "mastercard") return "#991b1b";
-  if (brand === "elo") return "#854d0e";
-  if (brand === "amex") return "#155e75";
-  if (brand === "hipercard") return "#4c1d95";
-  return "#1f2937";
-};
-
-const darkenHex = (hex: string, factor = 0.64) => {
-  const safe = hex.replace("#", "");
-  const r = Math.max(0, Math.round(parseInt(safe.slice(0, 2), 16) * factor));
-  const g = Math.max(0, Math.round(parseInt(safe.slice(2, 4), 16) * factor));
-  const b = Math.max(0, Math.round(parseInt(safe.slice(4, 6), 16) * factor));
-  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
-};
 
 const CardsPage = () => {
   const { family } = useFamily();
@@ -121,7 +93,6 @@ const CardsPage = () => {
   const [creditLimitDigits, setCreditLimitDigits] = useState("");
   const [closingDay, setClosingDay] = useState("15");
   const [dueDay, setDueDay] = useState("22");
-  const [color, setColor] = useState(getBrandDefaultColor("visa"));
   const [formError, setFormError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -216,7 +187,6 @@ const CardsPage = () => {
     setCreditLimitDigits("");
     setClosingDay("15");
     setDueDay("22");
-    setColor(getBrandDefaultColor("visa"));
     setFormError(null);
   };
 
@@ -233,7 +203,6 @@ const CardsPage = () => {
     setCreditLimitDigits(String(Math.round(Number(card.credit_limit || 0) * 100)));
     setClosingDay(String(card.closing_day ?? 1));
     setDueDay(String(card.due_day ?? 1));
-    setColor(card.color ?? getBrandDefaultColor((card.brand ?? "outro") as CardBrand));
     setFormError(null);
     setOpen(true);
   };
@@ -254,7 +223,6 @@ const CardsPage = () => {
       creditLimitCents,
       closingDay: Number(closingDay),
       dueDay: Number(dueDay),
-      color,
     });
 
     if (!parsed.success) {
@@ -271,7 +239,6 @@ const CardsPage = () => {
       credit_limit: parsed.data.creditLimitCents / 100,
       closing_day: parsed.data.closingDay,
       due_day: parsed.data.dueDay,
-      color: parsed.data.color,
     };
 
     const payloadWithLast4 = { ...payloadBase, last4: parsed.data.last4 || null };
@@ -284,9 +251,9 @@ const CardsPage = () => {
         result = await supabase.from("cards").update(payloadWithLastDigits).eq("id", editing.id);
       }
     } else {
-      result = await supabase.from("cards").insert({ ...payloadWithLast4, user_id: ctx.userId, family_id: ctx.familyId });
+      result = await supabase.from("cards").insert({ ...payloadWithLast4, color: DEFAULT_ENTITY_COLOR, user_id: ctx.userId, family_id: ctx.familyId });
       if (result.error && result.error.message.toLowerCase().includes("last4")) {
-        result = await supabase.from("cards").insert({ ...payloadWithLastDigits, user_id: ctx.userId, family_id: ctx.familyId });
+        result = await supabase.from("cards").insert({ ...payloadWithLastDigits, color: DEFAULT_ENTITY_COLOR, user_id: ctx.userId, family_id: ctx.familyId });
       }
     }
 
@@ -367,7 +334,7 @@ const CardsPage = () => {
         </div>
         <div className="glass-card min-w-[220px] flex-1 rounded-xl border bg-card border-border p-5">
           <p className="text-xs font-semibold tracking-wide text-muted-foreground">DISPONÍVEL</p>
-          <p className="mt-2 text-3xl font-bold text-emerald-500">{ptCurrency.format(summary.totalAvailable)}</p>
+          <p className="mt-2 text-3xl font-bold text-success">{ptCurrency.format(summary.totalAvailable)}</p>
         </div>
       </div>
 
@@ -388,46 +355,44 @@ const CardsPage = () => {
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {cardsWithUsage.map((card) => {
-            const base = card.color || getBrandDefaultColor((card.brand ?? "outro") as CardBrand);
-            const end = card.color ? darkenHex(base) : getBrandGradientEnd((card.brand ?? "outro") as CardBrand);
             const brandMeta = BRAND_OPTIONS.find((option) => option.value === card.brand) ?? BRAND_OPTIONS[5];
-            const progressClass = card.usedPct >= 80 ? "bg-red-400" : card.usedPct >= 50 ? "bg-yellow-300" : "bg-white/80";
+            const progressClass = card.usedPct >= 80 ? "bg-destructive" : "bg-data";
 
             return (
               <div
                 key={card.id}
-                className="group relative min-h-[200px] overflow-hidden rounded-2xl p-6 text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)] transition-transform duration-200 hover:scale-[1.02]"
-                style={{ backgroundImage: `linear-gradient(145deg, ${base}, ${end})`, aspectRatio: "1.6 / 1" }}
+                className="glass-card group relative min-h-[200px] overflow-hidden rounded-lg p-6 text-foreground transition-transform duration-200 hover:scale-[1.02]"
+                style={{ aspectRatio: "1.6 / 1" }}
               >
                 <div className="flex items-start justify-between">
                   <h3 className="text-base font-semibold">{card.name}</h3>
-                  <span className="rounded-md border border-white/30 px-2 py-1 text-xs font-semibold">{brandMeta.icon}</span>
+                  <span className="rounded-full border border-white/15 px-2.5 py-1 text-xs font-medium text-muted-foreground">{brandMeta.label}</span>
                 </div>
 
                 <p className="mt-8 font-mono text-lg tracking-[2px]">•••• •••• •••• {card.last4 || "0000"}</p>
 
-                <div className="mt-4 space-y-1 text-sm text-white/70">
+                <div className="mt-4 space-y-1 text-sm text-muted-foreground">
                   <p>Fechamento: dia {card.closing_day || 1}</p>
                   <p>Vencimento: dia {card.due_day || 1}</p>
                 </div>
 
                 <div className="mt-4">
-                  <div className="h-2 overflow-hidden rounded-full bg-white/20">
+                  <div className="h-2 overflow-hidden rounded-full bg-white/[0.08]">
                     <div className={`h-full rounded-full ${progressClass}`} style={{ width: `${card.usedPct}%` }} />
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-xs text-white/70">
+                  <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                     <span>
                       {ptCurrency.format(card.spent)} / {ptCurrency.format(card.limit)}
                     </span>
-                    <span className={card.overLimit ? "font-semibold text-red-300" : ""}>
+                    <span className={card.overLimit ? "font-semibold text-destructive" : ""}>
                       {card.limit > 0 ? Math.round((card.spent / card.limit) * 100) : 0}%
                     </span>
                   </div>
                   {card.overLimit && (
-                    <p className="mt-1 text-xs font-semibold text-red-300">⚠ Limite estourado em {ptCurrency.format(card.overAmount)}</p>
+                    <p className="mt-1 text-xs font-semibold text-destructive">⚠ Limite estourado em {ptCurrency.format(card.overAmount)}</p>
                   )}
                   {card.overdue > 0 && (
-                    <p className="mt-2 text-[11px] text-yellow-200/90">
+                    <p className="mt-2 text-[11px] text-muted-foreground">
                       ⚠ {card.overdueCount} {card.overdueCount === 1 ? "compra" : "compras"} de ciclos passados não pagas ({ptCurrency.format(card.overdue)})
                     </p>
                   )}
@@ -435,8 +400,8 @@ const CardsPage = () => {
 
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 max-[767px]:opacity-100">
                   <div className="pointer-events-auto flex gap-2">
-                    <Button size="sm" className="h-9 rounded-lg px-4 text-xs font-semibold" onClick={() => navigate(`/cards/${card.id}`)}>Ver fatura</Button>
-                    <Button size="sm" variant="outline" className="h-9 rounded-lg border-white/50 bg-transparent px-4 text-xs font-semibold text-white hover:bg-white/10" onClick={() => openEdit(card)}>
+                    <Button size="sm" className="h-9 px-4 text-xs font-semibold" onClick={() => navigate(`/cards/${card.id}`)}>Ver fatura</Button>
+                    <Button size="sm" variant="outline" className="h-9 border-white/50 bg-transparent px-4 text-xs font-semibold text-white hover:bg-white/10" onClick={() => openEdit(card)}>
                       <Pencil className="mr-1 h-3.5 w-3.5" />
                       Editar
                     </Button>
@@ -449,7 +414,7 @@ const CardsPage = () => {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-[480px] rounded-2xl border bg-card text-card-foreground" style={{ backgroundColor: "#12121a", borderColor: "#1e1e2e" }}>
+        <DialogContent className="max-w-[480px] rounded-2xl border bg-card text-card-foreground">
           <DialogHeader>
             <DialogTitle>{editing ? "Editar Cartão" : "Novo Cartão"}</DialogTitle>
           </DialogHeader>
@@ -479,7 +444,6 @@ const CardsPage = () => {
                 onValueChange={(value) => {
                   const nextBrand = value as CardBrand;
                   setBrand(nextBrand);
-                  if (!editing) setColor(getBrandDefaultColor(nextBrand));
                 }}
               >
                 <SelectTrigger className="h-10">
@@ -517,27 +481,6 @@ const CardsPage = () => {
               <div className="space-y-2">
                 <Label>Dia de vencimento</Label>
                 <Input value={dueDay} onChange={(event) => setDueDay(event.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="Ex: 22" inputMode="numeric" className="h-10" />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Cor do cartão</Label>
-              <div className="flex flex-wrap gap-2">
-                {COLOR_OPTIONS.map((option) => {
-                  const active = option.toLowerCase() === color.toLowerCase();
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => setColor(option)}
-                      className="relative h-7 w-7 rounded-full border border-white/30 transition-transform hover:scale-105"
-                      style={{ backgroundColor: option }}
-                      aria-label={`Selecionar cor ${option}`}
-                    >
-                      {active ? <Check className="absolute left-1/2 top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 text-white" /> : null}
-                    </button>
-                  );
-                })}
               </div>
             </div>
 

@@ -14,6 +14,7 @@ import { toast } from "@/components/ui/sonner";
 import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { computeSpentByCard, type CardSpentResult } from "@/lib/cardSpent";
+import { toCategorySlices, type SliceInput } from "@/lib/categorySlices";
 import { cn } from "@/lib/utils";
 
 type CardBrand = "visa" | "mastercard" | "elo" | "amex" | "hipercard" | "outro";
@@ -62,32 +63,6 @@ const formatDateDDMMYYYY = (date: Date) => date.toLocaleDateString("pt-BR", { da
 const toISODate = (date: Date) => {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 10);
-};
-
-const getBrandDefaultColor = (brand: CardBrand) => {
-  if (brand === "visa") return "#1e40af";
-  if (brand === "mastercard") return "#dc2626";
-  if (brand === "elo") return "#ca8a04";
-  if (brand === "amex") return "#0891b2";
-  if (brand === "hipercard") return "#7c3aed";
-  return "#374151";
-};
-
-const getBrandGradientEnd = (brand: CardBrand) => {
-  if (brand === "visa") return "#1e3a5f";
-  if (brand === "mastercard") return "#991b1b";
-  if (brand === "elo") return "#854d0e";
-  if (brand === "amex") return "#155e75";
-  if (brand === "hipercard") return "#4c1d95";
-  return "#1f2937";
-};
-
-const darkenHex = (hex: string, factor = 0.64) => {
-  const safe = hex.replace("#", "");
-  const r = Math.max(0, Math.round(parseInt(safe.slice(0, 2), 16) * factor));
-  const g = Math.max(0, Math.round(parseInt(safe.slice(2, 4), 16) * factor));
-  const b = Math.max(0, Math.round(parseInt(safe.slice(4, 6), 16) * factor));
-  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
 };
 
 // Convenção: compra no dia do fechamento entra na PRÓXIMA fatura.
@@ -304,24 +279,23 @@ const CardInvoiceDetailPage = () => {
   );
 
   const invoiceStatus = useMemo(() => {
-    if (!transactions.length) return { label: "Aberta", className: "text-yellow-400" };
-    if (transactions.every((tx) => tx.status === "paid")) return { label: "Paga", className: "text-emerald-500" };
+    if (!transactions.length) return { label: "Aberta", className: "text-foreground" };
+    if (transactions.every((tx) => tx.status === "paid")) return { label: "Paga", className: "text-success" };
     if (toISODate(new Date()) > toISODate(dueDate)) return { label: "Vencida", className: "text-destructive" };
-    return { label: "Aberta", className: "text-yellow-400" };
+    return { label: "Aberta", className: "text-foreground" };
   }, [dueDate, transactions]);
 
   const donutData = useMemo(() => {
-    const grouped = new Map<string, { name: string; value: number; color: string }>();
+    const grouped = new Map<string, SliceInput>();
     transactions.forEach((tx) => {
       const category = asSingle(tx.categories);
       const key = tx.category_id || category?.id || "sem_categoria";
       const name = category?.name || "Sem categoria";
-      const color = category?.color || "#6b7280";
       const existing = grouped.get(key);
       if (existing) existing.value += Number(tx.amount || 0);
-      else grouped.set(key, { name, value: Number(tx.amount || 0), color });
+      else grouped.set(key, { key, name, value: Number(tx.amount || 0) });
     });
-    return [...grouped.values()].sort((a, b) => b.value - a.value);
+    return toCategorySlices([...grouped.values()], 5).rows;
   }, [transactions]);
 
   const amountCents = Number(amountDigits || "0");
@@ -467,9 +441,6 @@ const CardInvoiceDetailPage = () => {
     return null;
   }
 
-  const baseColor = card.color || getBrandDefaultColor((card.brand ?? "outro") as CardBrand);
-  const endColor = card.color ? darkenHex(baseColor) : getBrandGradientEnd((card.brand ?? "outro") as CardBrand);
-
   return (
     <div className="space-y-6">
       <div>
@@ -481,13 +452,13 @@ const CardInvoiceDetailPage = () => {
         </Button>
       </div>
 
-      <div className="mx-auto min-h-[250px] w-full max-w-[400px] overflow-hidden rounded-2xl p-6 text-white shadow-[0_10px_28px_rgba(0,0,0,0.38)]" style={{ backgroundImage: `linear-gradient(145deg, ${baseColor}, ${endColor})`, aspectRatio: "1.6 / 1" }}>
+      <div className="glass-card mx-auto min-h-[250px] w-full max-w-[400px] overflow-hidden rounded-lg p-6 text-foreground" style={{ aspectRatio: "1.6 / 1" }}>
         <div className="flex items-start justify-between">
           <h2 className="text-lg font-semibold">{card.name}</h2>
-          <span className="rounded-md border border-white/30 px-2 py-1 text-xs font-semibold uppercase">{card.brand || "outro"}</span>
+          <span className="rounded-full border border-white/15 px-2.5 py-1 text-xs font-medium uppercase text-muted-foreground">{card.brand || "outro"}</span>
         </div>
         <p className="mt-10 font-mono text-xl tracking-[2px]">•••• •••• •••• {card.last4 || "0000"}</p>
-        <div className="mt-5 space-y-1 text-sm text-white/75">
+        <div className="mt-5 space-y-1 text-sm text-muted-foreground">
           <p>Fechamento: dia {card.closing_day || 1}</p>
           <p>Vencimento: dia {card.due_day || 1}</p>
         </div>
@@ -571,7 +542,7 @@ const CardInvoiceDetailPage = () => {
                 {donutData.length ? (
                   <Pie data={donutData} dataKey="value" nameKey="name" innerRadius={52} outerRadius={84} paddingAngle={2} stroke="none">
                     {donutData.map((entry) => (
-                      <Cell key={`${entry.name}-${entry.color}`} fill={entry.color} />
+                      <Cell key={entry.key} fill={entry.color} />
                     ))}
                   </Pie>
                 ) : (
@@ -610,7 +581,7 @@ const CardInvoiceDetailPage = () => {
                       <TableCell className="px-4 py-3 text-sm font-medium text-foreground">{tx.description || "Sem descrição"}</TableCell>
                       <TableCell className="px-4 py-3 text-sm text-muted-foreground">
                         <div className="flex items-center gap-2">
-                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: category?.color || "hsl(var(--muted-foreground))" }} />
+                          <span className="h-2 w-2 rounded-full bg-muted-foreground" />
                           {category?.name || "Sem categoria"}
                         </div>
                       </TableCell>
@@ -638,7 +609,7 @@ const CardInvoiceDetailPage = () => {
               <span className="text-sm text-foreground">{formatMonthYear(item.month)}</span>
               <span className="inline-flex items-center gap-3">
                 <span className="text-sm font-semibold text-foreground">{ptCurrency.format(item.total)}</span>
-                <span className={cn("text-xs font-semibold", item.status === "paid" ? "text-emerald-500" : "text-yellow-400")}>{item.status === "paid" ? "Paga" : "Aberta"}</span>
+                <span className={cn("text-xs font-semibold", item.status === "paid" ? "text-success" : "text-foreground")}>{item.status === "paid" ? "Paga" : "Aberta"}</span>
               </span>
             </button>
           ))}
@@ -670,7 +641,7 @@ const CardInvoiceDetailPage = () => {
               <div className="space-y-2">
                 <Label>Status</Label>
                 <div className="flex h-[42px] items-center rounded-lg border border-border bg-secondary px-3">
-                  <span className={cn("text-sm font-semibold", status === "paid" ? "text-emerald-500" : "text-yellow-400")}>{status === "paid" ? "Paga" : "Pendente"}</span>
+                  <span className={cn("text-sm font-semibold", status === "paid" ? "text-success" : "text-foreground")}>{status === "paid" ? "Paga" : "Pendente"}</span>
                 </div>
                 <p className="text-[11px] leading-tight text-muted-foreground">Quitada ao pagar a fatura.</p>
               </div>
