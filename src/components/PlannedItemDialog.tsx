@@ -8,9 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
-import { ensureFamily } from "@/lib/familyGuard";
+import { requireUser } from "@/lib/authGuard";
 import type { PlannedItemRow, PlannedKind, PlannedPriority } from "@/lib/plannedItems";
 
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -27,7 +26,6 @@ type Props = {
 };
 
 export const PlannedItemDialog = ({ open, kind, editing, onClose, onSaved }: Props) => {
-  const { family } = useFamily();
   const { user } = useAuth();
 
   const [description, setDescription] = useState("");
@@ -90,7 +88,7 @@ export const PlannedItemDialog = ({ open, kind, editing, onClose, onSaved }: Pro
 
   const persist = async () => {
     if (!canSave) return;
-    const ctx = ensureFamily(family?.id, user?.id);
+    const ctx = requireUser(user?.id);
     if (!ctx) return;
 
     setSaving(true);
@@ -112,7 +110,7 @@ export const PlannedItemDialog = ({ open, kind, editing, onClose, onSaved }: Pro
     } else {
       const { error: insErr } = await supabase
         .from("planned_items")
-        .insert({ ...payload, family_id: ctx.familyId, user_id: ctx.userId });
+        .insert({ ...payload, user_id: ctx.userId });
       error = insErr;
     }
 

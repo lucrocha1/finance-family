@@ -4,7 +4,6 @@ import { ArrowLeftRight, CreditCard, Handshake, Search, Target, TrendingUp, Wall
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useFamily } from "@/contexts/FamilyContext";
 import { supabase } from "@/integrations/supabase/client";
 import { ptCurrency } from "@/lib/formatting";
 import { cn } from "@/lib/utils";
@@ -33,7 +32,6 @@ export const GlobalSearch = () => {
   const [results, setResults] = useState<Result[]>([]);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { family } = useFamily();
 
   // Cmd+K / Ctrl+K opens the overlay
   useEffect(() => {
@@ -130,7 +128,7 @@ export const GlobalSearch = () => {
     return () => {
       cancelled = true;
     };
-  }, [open, query, family?.id]);
+  }, [open, query]);
 
   const grouped = useMemo(() => {
     const map = new Map<Result["kind"], Result[]>();

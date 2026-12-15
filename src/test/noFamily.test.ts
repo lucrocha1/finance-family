@@ -13,6 +13,10 @@ const CLEAN = [
   "src/hooks/useEnsureRecurrencesGenerated.ts",
   "src/hooks/useEnsureRecurrencesUpTo.ts",
   "src/hooks/useUpcomingDueDates.ts",
+  "src/lib/plannedItems.ts",
+  "src/components/PlannedItemDialog.tsx",
+  "src/components/SchedulePlannedDialog.tsx",
+  "src/components/GlobalSearch.tsx",
 ];
 
 it.each(CLEAN)("%s não conhece família", (f) => expect(readFileSync(f, "utf8")).not.toMatch(FORBIDDEN));

@@ -8,8 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFamily } from "@/contexts/FamilyContext";
-import { ensureFamily } from "@/lib/familyGuard";
+import { requireUser } from "@/lib/authGuard";
 import { supabase } from "@/integrations/supabase/client";
 import { schedulePlannedInvestment, schedulePlannedTransaction, type PlannedItemRow } from "@/lib/plannedItems";
 
@@ -33,7 +32,6 @@ const INVESTMENT_TYPES: Array<{ value: string; label: string }> = [
 ];
 
 export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Props) => {
-  const { family } = useFamily();
   const { user } = useAuth();
 
   const [date, setDate] = useState<string>("");
@@ -83,7 +81,7 @@ export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Prop
     setSaving(true);
 
     if (item.kind === "investment") {
-      const result = await schedulePlannedInvestment(item, date, { familyId: family?.id, userId: user?.id, investmentType });
+      const result = await schedulePlannedInvestment(item, date, { userId: user?.id, investmentType });
       setSaving(false);
       // Cast: com strict:false o TS não estreita a união discriminada por `ok`.
       if (!result.ok) { toast.error((result as { message: string }).message); return; }
@@ -94,7 +92,7 @@ export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Prop
     }
 
     if (!isInstallment) {
-      const result = await schedulePlannedTransaction(item, date, { familyId: family?.id, userId: user?.id, accountIdOverride: accountId || null });
+      const result = await schedulePlannedTransaction(item, date, { userId: user?.id, accountIdOverride: accountId || null });
       setSaving(false);
       // Cast: com strict:false o TS não estreita a união discriminada por `ok`.
       if (!result.ok) { toast.error((result as { message: string }).message); return; }
@@ -106,8 +104,8 @@ export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Prop
 
     // Parcelar: cria N transações pending com mesmo installment_group_id,
     // depois remove o planned_item.
-    const ctx = ensureFamily(family?.id, user?.id);
-    if (!ctx) { setSaving(false); toast.error("Família não carregada"); return; }
+    const ctx = requireUser(user?.id);
+    if (!ctx) { setSaving(false); return; }
     const totalCents = Math.round(Number(item.amount || 0) * 100);
     const baseCents = Math.floor(totalCents / installments);
     const remainder = totalCents % installments;
@@ -123,7 +121,6 @@ export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Prop
       const day = Math.min(baseDay, lastDay);
       const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
       return {
-        family_id: ctx.familyId,
         user_id: ctx.userId,
         type: "expense",
         description: `${item.description} (${index + 1}/${installments})`,

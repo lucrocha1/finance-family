@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { ensureFamily } from "@/lib/familyGuard";
+import { requireUser } from "@/lib/authGuard";
 
 export type PlannedKind = "investment" | "expense" | "income";
 export type PlannedPriority = "low" | "medium" | "high";
@@ -7,7 +7,6 @@ export type PlannedPriority = "low" | "medium" | "high";
 export type PlannedItemRow = {
   id: string;
   user_id: string;
-  family_id: string | null;
   kind: PlannedKind;
   description: string;
   amount: number;
@@ -30,20 +29,19 @@ export const priorityLabel: Record<PlannedPriority, string> = {
 export const schedulePlannedTransaction = async (
   item: PlannedItemRow,
   date: string,
-  options: { familyId: string | null | undefined; userId: string | null | undefined; accountIdOverride?: string | null },
+  options: { userId: string | null | undefined; accountIdOverride?: string | null },
 ): Promise<{ ok: true; transactionId: string } | { ok: false; message: string }> => {
   if (item.kind === "investment") {
     return { ok: false, message: "Use schedulePlannedInvestment para itens de investimento" };
   }
-  const ctx = ensureFamily(options.familyId, options.userId);
-  if (!ctx) return { ok: false, message: "Família não carregada" };
+  const ctx = requireUser(options.userId);
+  if (!ctx) return { ok: false, message: "Sessão não carregada" };
 
   const accountId = options.accountIdOverride ?? item.account_id ?? null;
 
   const { data, error } = await supabase
     .from("transactions")
     .insert({
-      family_id: ctx.familyId,
       user_id: ctx.userId,
       type: item.kind,
       description: item.description,
@@ -64,7 +62,6 @@ export const schedulePlannedTransaction = async (
 
   void supabase.from("notifications").insert({
     user_id: ctx.userId,
-    family_id: ctx.familyId,
     kind: "planned_scheduled",
     severity: "celebrate",
     title: `Planejado virou pendente — ${item.description}`,
@@ -81,18 +78,17 @@ export const schedulePlannedTransaction = async (
 export const schedulePlannedInvestment = async (
   item: PlannedItemRow,
   date: string,
-  options: { familyId: string | null | undefined; userId: string | null | undefined; investmentType?: string },
+  options: { userId: string | null | undefined; investmentType?: string },
 ): Promise<{ ok: true; investmentId: string } | { ok: false; message: string }> => {
   if (item.kind !== "investment") {
     return { ok: false, message: "Use schedulePlannedTransaction para itens de transação" };
   }
-  const ctx = ensureFamily(options.familyId, options.userId);
-  if (!ctx) return { ok: false, message: "Família não carregada" };
+  const ctx = requireUser(options.userId);
+  if (!ctx) return { ok: false, message: "Sessão não carregada" };
 
   const { data, error } = await supabase
     .from("investments")
     .insert({
-      family_id: ctx.familyId,
       user_id: ctx.userId,
       name: item.description,
       // Tipo escolhido pelo usuário (antes fixava "fund"). target_date NÃO é
@@ -113,7 +109,6 @@ export const schedulePlannedInvestment = async (
 
   void supabase.from("notifications").insert({
     user_id: ctx.userId,
-    family_id: ctx.familyId,
     kind: "planned_scheduled",
     severity: "celebrate",
     title: `Investimento agendado — ${item.description}`,
