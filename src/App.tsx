@@ -20,6 +20,8 @@ import GoalsPage from "./pages/Goals.tsx";
 import ImportCsvPage from "./pages/ImportCsv.tsx";
 import ToolsPage from "./pages/Tools.tsx";
 import SettingsPage from "./pages/Settings.tsx";
+import EmBrevePage from "./pages/EmBreve.tsx";
+import { emBreveItems } from "@/components/layout/navigation";
 import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 
@@ -71,6 +73,9 @@ const App = () => (
               <Route path="/import" element={<ImportCsvPage />} />
               <Route path="/tools" element={<ToolsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              {emBreveItems().map((item) => (
+                <Route key={item.path} path={item.path} element={<EmBrevePage />} />
+              ))}
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
