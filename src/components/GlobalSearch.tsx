@@ -162,6 +162,14 @@ export const GlobalSearch = () => {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter abre o primeiro resultado: a primeira tela, senão o primeiro dado achado.
+              if (e.key !== "Enter") return;
+              const first = pages[0]?.item.path ?? grouped[0]?.[1][0]?.link;
+              if (!first) return;
+              e.preventDefault();
+              go(first);
+            }}
             placeholder="Buscar telas, transações, cartões, dívidas, metas..."
             className="h-9 border-none bg-transparent focus-visible:ring-0"
           />

@@ -41,6 +41,18 @@ it("acha tela sem acento e leva até ela", async () => {
   expect(screen.getByTestId("where")).toHaveTextContent("/esportes/academia");
 });
 
+it("Enter abre a primeira tela achada", () => {
+  openAndType("acad");
+  fireEvent.keyDown(screen.getByPlaceholderText(/Buscar telas/), { key: "Enter" });
+  expect(screen.getByTestId("where")).toHaveTextContent("/esportes/academia");
+});
+
+it("Enter sem nada achado não sai do lugar", () => {
+  openAndType("zzzz");
+  fireEvent.keyDown(screen.getByPlaceholderText(/Buscar telas/), { key: "Enter" });
+  expect(screen.getByTestId("where")).toHaveTextContent("/dashboard");
+});
+
 it("tela pronta não diz em breve", () => {
   openAndType("transacoes");
   const transacoes = screen.getByRole("button", { name: /Transações/ });
