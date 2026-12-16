@@ -70,3 +70,31 @@ O Tailwind 4 pede Safari/iOS 16.4+, Chrome 111+ e Firefox 128+. O Lucas autorizo
   corrigida.
 - Testes, typecheck, build e lint (base de 52 erros / 7 avisos, todos de antes).
 - Build de prévia da Vercel na branch antes de juntar na `main`.
+
+## O que a execução decidiu (16/12)
+
+A ferramenta oficial fez o grosso; a comparação do estilo calculado achou o resto.
+
+- **A ferramenta errou em dois lugares**, desfeitos: trocou o nome da variante do botão
+  (`variant="outline"` virou `"outline-solid"`, 15 vezes) e, no `chart.tsx`, transformou
+  `border-[--color-border]` (variável local do elemento) em `border-border`; o certo é
+  `border-(--color-border)`. Os cantos ela não mexeu.
+- **Classes próprias em CSS comum, não em `@utility`.** No Tailwind 4 um `@utility` entra na ordem do
+  Tailwind e perde para `absolute`, `overflow-*`, `border-*` e `shadow-*` no mesmo elemento (o
+  `glass-card` deixaria de ser `relative`). `glass-card`, `bg-card`, `bg-popover`, `tabular-nums` e
+  `metric-value` ficam numa `@layer utilities` escrita depois das classes do Tailwind, como no 3; o
+  preço é não aceitar variante (um teste barra `hover:bg-card` e afins). `bg-secondary`, `bg-input` e
+  `bg-muted` são usados com variante (`hover:`, `data-[state=...]:`), então ficam em `@utility`; nada
+  no app soma `backdrop-*` a eles, a única propriedade em que a ordem nova mudaria algo.
+- **Altura de linha fixa nos tamanhos de texto** (`--text-sm--line-height: 1.25rem` etc., os valores do
+  3). O padrão do 4 é uma proporção, e um selo `text-[10px]` dentro de um `text-sm` passava de 20px
+  para 14px de altura: as linhas da tabela de Transações encolhiam.
+- **Célula de tabela com 1px de padding**, o do navegador, que o reset do 4 zera e o do 3 deixava.
+- **`space-x`/`space-y` com a regra do 3** (margem no começo do item seguinte). O 4 põe no fim do
+  anterior, e em elemento inline (o `<label>` em cima de um campo, em todo formulário) a margem vertical
+  não ocupa espaço: o vão de 4 a 8px sumia. Um `@utility space-y-*`/`space-x-*` refaz a regra do 3
+  (também com `sm:`) e uma regra de força zero, depois das do Tailwind, desliga a do 4.
+- **Resultado:** nas 18 telas e estados, nenhum elemento mudou de posição ou tamanho, e nenhuma cor,
+  fonte, borda, canto ou cursor mudou. Sobram só formas equivalentes: `rotate-180` e `translate-*` viram
+  as propriedades `rotate` e `translate` (posição medida idêntica), sombras de tamanho zero e contorno
+  transparente (`outline-hidden`). O detalhe de uma dívida não entrou (não há dívida cadastrada).

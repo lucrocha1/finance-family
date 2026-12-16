@@ -798,7 +798,7 @@ const DebtsPage = () => {
                     <div className="flex items-start gap-3">
                       <div
                         className={cn(
-                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.06]",
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/6",
                         )}
                       >
                         {debt.counterpart_type === "person" ? (
@@ -843,7 +843,7 @@ const DebtsPage = () => {
                     <span
                       className={cn(
                         "inline-flex rounded-md px-2 py-1 text-xs font-semibold",
-                        uiStatus === "active" && "bg-white/[0.06] text-foreground",
+                        uiStatus === "active" && "bg-white/6 text-foreground",
                         uiStatus === "paid_off" && "bg-success/15 text-[hsl(var(--success))]",
                         uiStatus === "overdue" && "animate-pulse bg-destructive/20 text-destructive",
                         uiStatus === "renegotiated" && "border border-white/20 text-foreground",

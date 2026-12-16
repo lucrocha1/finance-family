@@ -669,7 +669,7 @@ const InvestmentsPage = () => {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/6">
                       <typeMeta.Icon strokeWidth={1.6} className="h-4 w-4 text-foreground" />
                     </div>
                     <div className="min-w-0">

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 
 const css = readFileSync("src/index.css", "utf8");
 const html = readFileSync("index.html", "utf8");
-const tw = readFileSync("tailwind.config.ts", "utf8");
+// As cores do Tailwind ficam no @theme inline do index.css, ligadas aos tokens do :root.
+const tw = css.match(/@theme inline \{[\s\S]*?\n\}/)?.[0] ?? "";
 const token = (n: string) => css.match(new RegExp(`--${n}:\\s*([^;]+);`))?.[1].trim();
 
 describe("tema do Flow", () => {
@@ -44,11 +45,11 @@ describe("tema do Flow", () => {
     expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*dark/);
   });
   it("raio: painel 18px (xl/2xl), item 12px (lg/md), pequeno 9px (sm)", () => {
-    expect(tw).toMatch(/"2xl":\s*"var\(--radius\)"/);
-    expect(tw).toMatch(/\bxl:\s*"var\(--radius\)"/);
-    expect(tw).toMatch(/\blg:\s*"0\.75rem"/);
-    expect(tw).toMatch(/\bmd:\s*"0\.75rem"/);
-    expect(tw).toMatch(/\bsm:\s*"0\.5625rem"/);
+    expect(tw).toMatch(/--radius-2xl:\s*var\(--radius\);/);
+    expect(tw).toMatch(/--radius-xl:\s*var\(--radius\);/);
+    expect(tw).toMatch(/--radius-lg:\s*0\.75rem;/);
+    expect(tw).toMatch(/--radius-md:\s*0\.75rem;/);
+    expect(tw).toMatch(/--radius-sm:\s*0\.5625rem;/);
   });
   it("o html é sempre escuro", () => {
     expect(html).toMatch(/<html[^>]*class="dark"/);

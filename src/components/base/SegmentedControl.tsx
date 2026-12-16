@@ -25,7 +25,7 @@ export function SegmentedControl<T extends string>({
   "aria-label": ariaLabel,
 }: SegmentedControlProps<T>) {
   return (
-    <div role="group" aria-label={ariaLabel} className={cn("inline-flex w-fit shrink-0 rounded-full bg-white/[0.04] p-1", className)}>
+    <div role="group" aria-label={ariaLabel} className={cn("inline-flex w-fit shrink-0 rounded-full bg-white/4 p-1", className)}>
       {options.map((option) => {
         const active = option.value === value;
         return (

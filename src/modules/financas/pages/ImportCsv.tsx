@@ -768,7 +768,7 @@ const ImportCsvPage = () => {
                   </span>
                   <span className={cn("text-sm font-medium", active ? "text-foreground" : done ? "text-success" : "text-muted-foreground")}>{item.label}</span>
                 </div>
-                {idx < STEP_ITEMS.length - 1 ? <span className="mx-3 hidden h-[1px] w-10 bg-border md:block" /> : null}
+                {idx < STEP_ITEMS.length - 1 ? <span className="mx-3 hidden h-px w-10 bg-border md:block" /> : null}
               </li>
             );
           })}

@@ -106,9 +106,9 @@ const addMonths = (iso: string, months: number) => {
 
 const priorityClasses: Record<Priority, string> = {
   urgent: "bg-destructive/15 text-destructive",
-  high: "bg-white/[0.08] text-foreground",
-  medium: "bg-white/[0.06] text-muted-foreground",
-  low: "bg-white/[0.04] text-faint",
+  high: "bg-white/8 text-foreground",
+  medium: "bg-white/6 text-muted-foreground",
+  low: "bg-white/4 text-faint",
 };
 
 const DebtDetailPage = () => {
@@ -439,7 +439,7 @@ const DebtDetailPage = () => {
         <span
           className={cn(
             "inline-flex rounded-md px-2 py-1 text-xs font-semibold",
-            uiStatus === "active" && "bg-white/[0.06] text-foreground",
+            uiStatus === "active" && "bg-white/6 text-foreground",
             uiStatus === "paid_off" && "bg-success/15 text-[hsl(var(--success))]",
             uiStatus === "overdue" && "bg-destructive/20 text-destructive",
             uiStatus === "renegotiated" && "border border-white/20 text-foreground",

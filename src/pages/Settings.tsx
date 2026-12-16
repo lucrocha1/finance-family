@@ -96,10 +96,10 @@ const ACCOUNT_TYPE_META: Record<
   AccountType,
   { label: string; Icon: typeof Building2; badgeClass: string }
 > = {
-  checking: { label: "Corrente", Icon: Building2, badgeClass: "bg-white/[0.06] text-foreground" },
-  savings: { label: "Poupança", Icon: PiggyBank, badgeClass: "bg-white/[0.06] text-foreground" },
-  wallet: { label: "Carteira", Icon: Wallet, badgeClass: "bg-white/[0.06] text-foreground" },
-  investment: { label: "Investimento", Icon: TrendingUp, badgeClass: "bg-white/[0.06] text-foreground" },
+  checking: { label: "Corrente", Icon: Building2, badgeClass: "bg-white/6 text-foreground" },
+  savings: { label: "Poupança", Icon: PiggyBank, badgeClass: "bg-white/6 text-foreground" },
+  wallet: { label: "Carteira", Icon: Wallet, badgeClass: "bg-white/6 text-foreground" },
+  investment: { label: "Investimento", Icon: TrendingUp, badgeClass: "bg-white/6 text-foreground" },
 };
 
 const CATEGORY_EMOJIS = ["🍔", "🚗", "🏠", "💊", "📚", "🎮", "💡", "👕", "📱", "🎬", "✈️", "🐾", "💇", "🎁", "💰", "💻", "📈", "🏦", "💼", "📦"];
@@ -500,7 +500,7 @@ const SettingsPage = () => {
                 className={cn(
                   "whitespace-nowrap rounded-lg px-4 py-2 text-left text-sm font-medium lg:rounded-none lg:border-l-2 lg:py-3",
                   tab === item.id
-                    ? "bg-white/[0.06] text-foreground lg:border-foreground"
+                    ? "bg-white/6 text-foreground lg:border-foreground"
                     : "text-muted-foreground hover:bg-secondary hover:text-foreground lg:border-transparent",
                 )}
               >
@@ -595,7 +595,7 @@ const SettingsPage = () => {
                       <div key={account.id} className="rounded-lg border border-border bg-secondary/20 p-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex items-start gap-3">
-                            <div className="mt-0.5 rounded-full bg-white/[0.06] p-2">
+                            <div className="mt-0.5 rounded-full bg-white/6 p-2">
                               <Icon strokeWidth={1.6} className="h-4 w-4 text-foreground" />
                             </div>
                             <div>
@@ -883,7 +883,7 @@ const SettingsPage = () => {
                   <button
                     key={emoji}
                     type="button"
-                    className={cn("rounded-md border border-border py-1.5 text-base", categoryIcon === emoji && "border-white/30 bg-white/[0.06]")}
+                    className={cn("rounded-md border border-border py-1.5 text-base", categoryIcon === emoji && "border-white/30 bg-white/6")}
                     onClick={() => setCategoryIcon(emoji)}
                   >
                     {emoji}

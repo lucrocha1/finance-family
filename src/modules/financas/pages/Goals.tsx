@@ -942,7 +942,7 @@ const GoalsPage = () => {
                     <CardContent className="space-y-3 p-5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-sm bg-white/[0.06]">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-sm bg-white/6">
                             <Layers className="h-4 w-4 text-foreground" />
                           </span>
                           <div>
@@ -1211,7 +1211,7 @@ const GoalsPage = () => {
                                   ? "bg-success/20 text-success"
                                   : goal.status === "paused"
                                     ? "bg-muted text-muted-foreground"
-                                    : "bg-white/[0.06] text-foreground",
+                                    : "bg-white/6 text-foreground",
                               )}
                             >
                               {goal.status === "completed" ? "Alcançada! 🎉" : goal.status === "paused" ? "Pausada" : "Ativa"}
@@ -1313,7 +1313,7 @@ const GoalsPage = () => {
                   <button
                     key={emoji}
                     type="button"
-                    className={cn("rounded-md border border-border px-2 py-1 text-xl", goalEmoji === emoji && "border-white/30 bg-white/[0.06]")}
+                    className={cn("rounded-md border border-border px-2 py-1 text-xl", goalEmoji === emoji && "border-white/30 bg-white/6")}
                     onClick={() => setGoalEmoji(emoji)}
                   >
                     {emoji}
@@ -1551,7 +1551,7 @@ const GoalsPage = () => {
                     onClick={() => membersDialogGroup && void toggleMember(membersDialogGroup, cat.id, isMember)}
                     className={cn(
                       "flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors disabled:opacity-60",
-                      isMember ? "border-white/30 bg-white/[0.06]" : "border-border bg-card hover:bg-secondary/50",
+                      isMember ? "border-white/30 bg-white/6" : "border-border bg-card hover:bg-secondary/50",
                     )}
                   >
                     <span className="flex flex-wrap items-center gap-2 text-sm">

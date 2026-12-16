@@ -92,7 +92,7 @@ export const AppLayout = () => {
               size="icon"
               onClick={() => setCollapsed((prev) => !prev)}
               className={cn(
-                "h-8 w-8 rounded-full text-sidebar-foreground/70 hover:bg-white/[0.06] hover:text-foreground",
+                "h-8 w-8 rounded-full text-sidebar-foreground/70 hover:bg-white/6 hover:text-foreground",
                 !isCollapsed && "absolute right-3",
               )}
               aria-label={isCollapsed ? "Expandir sidebar" : "Recolher sidebar"}
@@ -134,7 +134,7 @@ export const AppLayout = () => {
                 <button type="button" className="relative text-muted-foreground transition-colors hover:text-foreground" aria-label="Notificações">
                   <Bell className="h-5 w-5" />
                   {unreadCount > 0 && (
-                    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
                       {unreadCount > 9 ? "9+" : unreadCount}
                     </span>
                   )}

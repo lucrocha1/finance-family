@@ -712,7 +712,7 @@ const DashboardPage = () => {
       <div className="relative overflow-hidden rounded-2xl bg-brandDark p-6 text-white shadow-card sm:p-8">
         <svg
           aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-0 h-full w-1/2 text-white/[0.05]"
+          className="pointer-events-none absolute right-0 top-0 h-full w-1/2 text-white/5"
           viewBox="0 0 400 200"
           preserveAspectRatio="xMaxYMid slice"
         >

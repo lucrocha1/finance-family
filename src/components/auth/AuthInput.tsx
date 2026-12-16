@@ -38,7 +38,7 @@ export const AuthInput = ({ icon: Icon, isPassword, error, className, type, ...p
             props.onBlur?.(e);
           }}
           className={cn(
-            "h-12 w-full rounded-lg border bg-white/5 pl-11 text-[15px] text-white outline-none transition-all duration-200 placeholder:text-white/30 focus:bg-white/[0.07] focus:ring-2 focus:ring-primary/20",
+            "h-12 w-full rounded-lg border bg-white/5 pl-11 text-[15px] text-white outline-hidden transition-all duration-200 placeholder:text-white/30 focus:bg-white/[0.07] focus:ring-2 focus:ring-primary/20",
             isPassword ? "pr-11" : "pr-3",
             error ? "border-destructive/60" : "border-white/10 focus:border-primary/60",
             className,

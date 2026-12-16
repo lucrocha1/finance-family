@@ -54,7 +54,7 @@ it("todo componente de ui é usado fora de ui", () => {
 it("toda dependência é importada", () => {
   // date-fns: o calendário (react-day-picker) depende dele.
   const EXCECOES = new Set(["date-fns"]);
-  const sources = [...APP, "tailwind.config.ts", "vite.config.ts"].map((f) => read(f));
+  const sources = [...APP, "vite.config.ts"].map((f) => read(f));
   for (const dep of Object.keys(pkg.dependencies)) {
     if (EXCECOES.has(dep)) continue;
     const imported = new RegExp(`["']${escape(dep)}(?:/[^"']*)?["']`);
@@ -63,9 +63,9 @@ it("toda dependência é importada", () => {
 });
 
 it("Tailwind só olha src", () => {
-  const tailwind = read("tailwind.config.ts");
-  expect(tailwind).toMatch(/content:\s*\["\.\/src\/\*\*\/\*\.\{ts,tsx\}"\]/);
-  expect(tailwind).not.toMatch(/accordion/);
+  const css = read("src/index.css");
+  expect(css).toMatch(/@import "tailwindcss" source\("\.\.\/src"\);/);
+  expect(css).not.toMatch(/accordion/);
 });
 
 it("README fala do Flow", () => {

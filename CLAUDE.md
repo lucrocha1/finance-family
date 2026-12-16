@@ -6,7 +6,7 @@ Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app 
 É um sistema de uma pessoa só: não há família, membros nem cadastro aberto (novas contas ficam desligadas no Supabase). Os dados são isolados **por usuário** (RLS `user_id = auth.uid()`).
 
 ## Stack
-- Frontend: React + TypeScript + Vite + Tailwind CSS
+- Frontend: React + TypeScript + Vite + Tailwind CSS 4 (plugin `@tailwindcss/vite`, sem PostCSS nem arquivo de config)
 - Backend: Supabase (PostgreSQL + Auth + RLS)
 - Charts: Recharts
 - Ícones: Lucide React
@@ -58,7 +58,7 @@ O código é dividido por módulo (Finanças, e depois Tarefas, Notas, Hábitos.
 - `PageSkeleton` — o "carregando" de uma tela.
 
 ## Design System
-Referência visual: `docs/design/flow-referencia.html`. Tokens em `src/index.css` (um só `:root`) e `tailwind.config.ts`.
+Referência visual: `docs/design/flow-referencia.html`. Tudo em `src/index.css`: os valores no `:root` (HSL sem `hsl()`, um só) e, no `@theme inline`, o nome de cada classe do Tailwind e de onde ela tira o valor (`--color-primary: hsl(var(--primary))`, a escala de cantos). Token novo: valor no `:root` e linha no `@theme inline`. As animações (`animate-in`, `fade-in-0`...) vêm do `tw-animate-css`.
 
 **Tema:** um só, escuro, de vidro. `<html class="dark">` é fixo (não há troca de tema).
 - Fundo: `--background` (#050507) com um brilho branco suave e vinheta
@@ -81,7 +81,7 @@ Referência visual: `docs/design/flow-referencia.html`. Tokens em `src/index.css
 
 **Fontes:** Inter (300–700) no texto; números em JetBrains Mono (`.tabular-nums`, `.metric-value`).
 
-**Formas:** painel 18px (`rounded-xl` / `rounded-2xl`), item interno 12px (`rounded-lg` / `rounded-md`), detalhe 9px (`rounded-sm`); pílula (`rounded-full`) em botões, abas e itens do menu. Aba ativa: `bg-white/10 text-foreground` dentro de um trilho `rounded-full bg-white/[0.04] p-1` (use o `SegmentedControl`).
+**Formas:** painel 18px (`rounded-xl` / `rounded-2xl`), item interno 12px (`rounded-lg` / `rounded-md`), detalhe 9px (`rounded-sm`); pílula (`rounded-full`) em botões, abas e itens do menu. Aba ativa: `bg-white/10 text-foreground` dentro de um trilho `rounded-full bg-white/4 p-1` (use o `SegmentedControl`).
 
 **Marca:** `FlowWordmark` e `FlowMark` em `src/components/brand/FlowLogo.tsx` (SVG em `currentColor`).
 

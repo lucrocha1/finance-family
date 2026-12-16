@@ -15,7 +15,7 @@ const EmBrevePage = () => {
       <section className="glass-card w-full max-w-lg rounded-2xl p-6 sm:p-8">
         <div className="flex items-center gap-3">
           {Icon && (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/[0.06]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/6">
               <Icon className="h-5 w-5 text-foreground" strokeWidth={1.6} aria-hidden="true" />
             </span>
           )}

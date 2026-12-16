@@ -14,9 +14,9 @@ type SidebarNavProps = {
 
 const rowBase = "mx-2 flex items-center gap-3 rounded-full px-3 py-2 text-[13px] transition-colors duration-200";
 const activeRow = "bg-primary font-medium text-primary-foreground";
-const readyRow = "text-sidebar-foreground/80 hover:bg-white/[0.06] hover:text-foreground";
+const readyRow = "text-sidebar-foreground/80 hover:bg-white/6 hover:text-foreground";
 // Telas que ainda não existem: texto apagado, para separar o que já funciona do que vem.
-const soonRow = "text-faint hover:bg-white/[0.06] hover:text-foreground";
+const soonRow = "text-faint hover:bg-white/6 hover:text-foreground";
 
 const hasReadyItem = (space: NavSpace) => space.items.some((item) => item.status === "pronto");
 
@@ -94,7 +94,7 @@ export const SidebarNav = ({ collapsed, onNavigate }: SidebarNavProps) => {
           className={cn(
             rowBase,
             "w-[calc(100%-1rem)] text-left",
-            containsCurrent ? "font-medium text-foreground hover:bg-white/[0.06]" : hasReadyItem(space) ? readyRow : soonRow,
+            containsCurrent ? "font-medium text-foreground hover:bg-white/6" : hasReadyItem(space) ? readyRow : soonRow,
           )}
         >
           <space.icon strokeWidth={1.6} className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -115,7 +115,7 @@ export const SidebarNav = ({ collapsed, onNavigate }: SidebarNavProps) => {
     <>
       <div className="space-y-1">{NAV_SPACES.map(spaceRow)}</div>
 
-      <div className="mx-3 my-3 h-px bg-white/[0.06]" />
+      <div className="mx-3 my-3 h-px bg-white/6" />
 
       <div className="mt-auto space-y-1">
         {collapsed

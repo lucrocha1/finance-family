@@ -11,7 +11,7 @@ type AuthShellProps = {
 // app + card de vidro com borda animada. Usado pelo Login.
 export const AuthShell = ({ title, subtitle, children }: AuthShellProps) => {
   return (
-    <div className="relative flex min-h-[100dvh] w-full items-center justify-center overflow-hidden bg-background px-4 py-8">
+    <div className="relative flex min-h-dvh w-full items-center justify-center overflow-hidden bg-background px-4 py-8">
       {/* Fundo: brilho branco difuso no centro, como o do app */}
       <div
         className="pointer-events-none absolute inset-0"
@@ -30,7 +30,7 @@ export const AuthShell = ({ title, subtitle, children }: AuthShellProps) => {
       <div className="relative z-10 w-full max-w-sm animate-in fade-in slide-in-from-bottom-4 duration-700">
         <div className="relative">
           {/* Borda animada (feixe girando) */}
-          <div className="absolute -inset-[1.5px] overflow-hidden rounded-[26px] opacity-70">
+          <div className="absolute inset-[-1.5px] overflow-hidden rounded-[26px] opacity-70">
             <div className="absolute left-1/2 top-1/2 h-[220%] w-[220%] -translate-x-1/2 -translate-y-1/2 animate-[spin_7s_linear_infinite] bg-[conic-gradient(from_0deg,transparent,rgba(255,255,255,0.35),transparent_28%)]" />
           </div>
 
