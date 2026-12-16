@@ -16,7 +16,7 @@ describe("ajustes do Flow depois da revisão", () => {
   });
   it.each(["src/modules/financas/pages/Cards.tsx", "src/modules/financas/pages/CardInvoiceDetail.tsx"])("%s pinta o cartão com a cor dele", (f) =>
     expect(read(f)).toMatch(/backgroundImage:\s*cardGradient\(/));
-  it.each(["src/modules/financas/pages/Schedule.tsx", "src/modules/financas/pages/DebtDetail.tsx", "src/modules/financas/pages/CardInvoiceDetail.tsx", "src/modules/financas/pages/Transactions.tsx"])(
+  it.each(["src/modules/financas/pages/Schedule.tsx", "src/modules/financas/pages/DebtDetail.tsx", "src/modules/financas/pages/CardInvoiceDetail.tsx", "src/modules/financas/components/transacoes/TransacoesTabela.tsx"])(
     "%s mostra Pendente em amarelo", (f) => {
       const lines = read(f).split("\n").filter((l) => /<span[^\n]*[>"]Pendente[<"]/.test(l) && !l.includes("SelectItem"));
       expect(lines.length).toBeGreaterThan(0);

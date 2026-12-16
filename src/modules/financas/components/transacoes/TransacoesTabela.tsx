@@ -110,16 +110,8 @@ export const TransacoesTabela = ({ rows, todayIso, total, startIndex, endIndex, 
                 </td>
                 <td className={cn(cell, "whitespace-nowrap")}>
                   <div className="flex items-center gap-2">
-                    {status !== "paid" && (
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                          status === "overdue" ? "bg-destructive/15 text-destructive" : "bg-warning/15 text-warning",
-                        )}
-                      >
-                        {status === "overdue" ? "Atrasado" : "Pendente"}
-                      </span>
-                    )}
+                    {status === "pending" && <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">Pendente</span>}
+                    {status === "overdue" && <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-semibold text-destructive">Atrasado</span>}
                     <span className={cn("tabular-nums", valueTone)}>
                       {prefix}
                       {brl(Number(tx.amount || 0))}
