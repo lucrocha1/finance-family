@@ -71,7 +71,7 @@ export const CashFlowChart = ({ series, todayDay }: CashFlowChartProps) => {
           </defs>
           <CartesianGrid stroke={colors.grid} vertical={false} />
           <XAxis dataKey="day" tick={{ fill: colors.axis, fontSize: 11 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} />
-          <YAxis tick={{ fill: colors.axis, fontSize: 11 }} tickFormatter={(value: number) => compactBrl(value)} tickLine={false} axisLine={false} width={72} domain={["auto", "auto"]} />
+          <YAxis tick={{ fill: colors.axis, fontSize: 11 }} tickFormatter={(value: number) => compactBrl(value)} tickLine={false} axisLine={false} width={80} domain={["auto", "auto"]} />
           <Tooltip content={<DayTooltip />} cursor={{ stroke: colors.axis, strokeOpacity: 0.4 }} wrapperStyle={{ outline: "none" }} />
           {todayDay !== null && (
             <ReferenceLine x={todayDay} stroke={colors.axis} strokeDasharray="2 4" label={{ value: "Hoje", position: "insideTopLeft", fill: colors.axis, fontSize: 11 }} />

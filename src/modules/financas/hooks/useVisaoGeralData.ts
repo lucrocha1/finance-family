@@ -25,6 +25,8 @@ export type InvestmentRow = { type: string; amount_invested: number; current_val
 
 export type VisaoGeralData = {
   loading: boolean;
+  /** A primeira carga terminou. Antes disso não há número para mostrar (a tela fica no esqueleto). */
+  loaded: boolean;
   transactions: ResultTx[];
   previousTransactions: ResultTx[];
   accounts: { id: string; balance: number }[];
@@ -39,7 +41,7 @@ export type VisaoGeralData = {
   debtPaymentTxIds: Set<string>;
 };
 
-const EMPTY: Omit<VisaoGeralData, "loading"> = {
+const EMPTY: Omit<VisaoGeralData, "loading" | "loaded"> = {
   transactions: [],
   previousTransactions: [],
   accounts: [],
@@ -76,14 +78,14 @@ const toPaidMovement = (row: PaidRow): PaidMovement | null => {
 };
 
 export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, monthEnd: Date): VisaoGeralData => {
-  const [data, setData] = useState<VisaoGeralData>({ loading: true, ...EMPTY });
+  const [data, setData] = useState<VisaoGeralData>({ loading: true, loaded: false, ...EMPTY });
 
   // Recorrências materializadas até o mês visto; quando novas linhas entram, a versão muda e recarrega.
   const { version: recurrenceVersion } = useEnsureRecurrencesUpTo(monthEnd);
 
   useEffect(() => {
     if (!userId) {
-      setData({ loading: false, ...EMPTY });
+      setData({ loading: false, loaded: true, ...EMPTY });
       return;
     }
     let cancelled = false;
@@ -155,6 +157,7 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
       if (cancelled) return;
       setData({
         loading: false,
+        loaded: true,
         transactions: (txCurrent.data as ResultTx[] | null) ?? [],
         previousTransactions: (txPrev.data as ResultTx[] | null) ?? [],
         accounts: (accountsRes.data as { id: string; balance: number }[] | null) ?? [],

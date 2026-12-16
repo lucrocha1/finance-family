@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, RefreshCw, Send } from "lucide-react";
 
+import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { CaixaPanel } from "@/modules/financas/components/visao-geral/CaixaPanel";
@@ -183,43 +184,50 @@ const DashboardPage = () => {
         </div>
       </div>
 
-      <CaixaPanel
-        monthStart={monthStart}
-        monthEnd={monthEnd}
-        today={today}
-        totalBankBalance={totalBankBalance}
-        accountCount={data.accounts.length}
-        projection={projection}
-        series={series}
-        loading={data.loading}
-      />
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-8">
-          <ResultadoPanel
-            realized={monthResult.realized}
-            planned={monthResult.planned}
-            previous={previousResult}
-            monthKind={monthKind}
-            previousMonthLabel={previousMonthLabel}
-            extras={extras}
+      {/* Até a primeira carga terminar não há número: o esqueleto evita mostrar R$ 0,00 por alguns segundos. */}
+      {!data.loaded ? (
+        <PageSkeleton rows={3} withHeader={false} />
+      ) : (
+        <>
+          <CaixaPanel
+            monthStart={monthStart}
+            monthEnd={monthEnd}
+            today={today}
+            totalBankBalance={totalBankBalance}
+            accountCount={data.accounts.length}
+            projection={projection}
+            series={series}
+            loading={data.loading}
           />
-        </div>
-        <div className="lg:col-span-4">
-          <ProximosDiasPanel items={weekItems} />
-        </div>
-        <div className="lg:col-span-5">
-          <CategoriasPanel transactions={data.transactions} debtPaymentTxIds={data.debtPaymentTxIds} loading={data.loading} />
-        </div>
-        <div className="lg:col-span-7">
-          <CartoesPanel cards={cardOverviews} totalOverdue={totalOverdue} />
-        </div>
-        <div className="lg:col-span-12">
-          <InvestimentosPanel totals={investmentTotals} patrimonio={totalBankBalance + investmentTotals.current} />
-        </div>
-      </div>
 
-      {data.loading && <p className="text-center text-sm text-muted-foreground">Atualizando a Visão geral...</p>}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-8">
+              <ResultadoPanel
+                realized={monthResult.realized}
+                planned={monthResult.planned}
+                previous={previousResult}
+                monthKind={monthKind}
+                previousMonthLabel={previousMonthLabel}
+                extras={extras}
+              />
+            </div>
+            <div className="lg:col-span-4">
+              <ProximosDiasPanel items={weekItems} />
+            </div>
+            <div className="lg:col-span-5">
+              <CategoriasPanel transactions={data.transactions} debtPaymentTxIds={data.debtPaymentTxIds} loading={data.loading} />
+            </div>
+            <div className="lg:col-span-7">
+              <CartoesPanel cards={cardOverviews} totalOverdue={totalOverdue} />
+            </div>
+            <div className="lg:col-span-12">
+              <InvestimentosPanel totals={investmentTotals} patrimonio={totalBankBalance + investmentTotals.current} />
+            </div>
+          </div>
+        </>
+      )}
+
+      {data.loaded && data.loading && <p className="text-center text-sm text-muted-foreground">Atualizando a Visão geral...</p>}
     </div>
   );
 };
