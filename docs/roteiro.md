@@ -1,6 +1,6 @@
 # Roteiro: de Finance Family a sistema pessoal
 
-Atualizado em 14/12/2026.
+Atualizado em 16/12/2026.
 
 ## O que é
 
@@ -43,13 +43,13 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | 0 | Fundação | nome, logo, paleta, tipografia e design system; família removida; navegação por espaços e Ctrl+K; código por módulo; componentes base; Tailwind 4; limpeza do que sobrou do Lovable; CLAUDE.md atualizado; financeiro com a nova identidade | G |
 | 1 | Tarefas & Projetos | áreas, projetos, tarefas (lista, quadro e calendário), recorrência, checklist, Inbox e tela Hoje, com a % de tarefas feitas no dia | G |
 | 2 | MCP v1 | captura no Inbox, tarefas e consultas ao financeiro | M |
-| 3 | Hábitos & Métricas | hábitos com sequência de dias; métricas do dia: horas de trabalho e de estudo, dieta (sim/não), academia, jiu-jitsu, meditação, leitura; histórico e gráficos; ferramentas no MCP | M |
+| 3 | Hábitos, Métricas & Esportes | hábitos com sequência de dias; métricas do dia: horas de trabalho e de estudo, dieta (sim/não), meditação, leitura; esportes: academia (treino e carga de cada máquina), jiu-jitsu, corpo (peso e % de gordura do dia) e performance; histórico e gráficos; ferramentas no MCP | M |
 | 4 | Financeiro (ajuste) | quebrar as telas gigantes (Metas 1.672 linhas, Transações 1.508, Dashboard 1.201), polir o visual, ferramentas no MCP | M |
-| 5 | Second brain | notas com links, tags e busca; diário (uma nota por dia, ligada à tela Hoje); Livros como primeira coleção; caderno de frases marcantes, com uma frase do dia na tela Hoje | G |
+| 5 | Conhecimento | notas com links, tags e busca; diário (uma nota por dia, ligada à tela Hoje); livros; aprendizado (cursos e faculdade); caderno de frases marcantes, com uma frase do dia na tela Hoje | G |
 | 6 | Agenda | uma agenda só com tarefas, contas a pagar e compromissos; integração com o Google Agenda | M |
-| 7 | Coleções | wishlist com "posso comprar?" (compara o preço com o orçamento), guarda-roupa, receitas, itens de casa, lazer | M |
-| 8 | Vida | saúde (consultas, exames, medicamentos, peso, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento | M |
-| 9 | Metas & Revisões | metas de vida ligadas a projetos, hábitos e dinheiro; revisão semanal e mensal com as métricas, gastos, leituras e treinos | M |
+| 7 | Coleções | filmes e séries (quero ver, vendo, vistos); wishlist com "posso comprar?" (compara o preço com o orçamento), guarda-roupa, receitas, lazer | M |
+| 8 | Vida | saúde (consultas, exames, medicamentos, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento | M |
+| 9 | Metas & Revisões | metas do ano e pessoais (juntar X mil reais, chegar a X kg, levantar X kg) ligadas a projetos, hábitos, treinos e dinheiro; revisão semanal e mensal com as métricas, gastos, leituras e treinos | M |
 
 **Por que essa ordem:** cada fase entrega algo que se usa no dia seguinte; o maior risco é virar um
 Notion que nunca termina. Hábitos & Métricas vêm cedo porque são de uso diário e, com o MCP pronto, já
@@ -71,9 +71,10 @@ A Fase 0 é grande e tem partes independentes; cada uma passa pelo seu próprio 
    `generate-notifications` e `generate-recurrences` usam a família; há as telas Família e SetupFamily e
    as RPCs `create_family`/`join_family`.
 3. **Estrutura:** código por módulo, componentes base (cabeçalho de página, estado vazio, lista, quadro
-   kanban, painel de detalhes), navegação por espaços (Hoje, Inbox, Tarefas, Notas, Finanças, Vida,
-   Coleções) com o Ctrl+K como jeito principal de ir a qualquer lugar, Tailwind 4, limpeza do Lovable,
-   CLAUDE.md.
+   kanban, painel de detalhes), navegação por espaços com o Ctrl+K como jeito principal de ir a qualquer
+   lugar, Tailwind 4, limpeza do Lovable, CLAUDE.md. O mapa dos espaços (Hoje, Inbox, Agenda, Tarefas &
+   Projetos, Conhecimento, Hábitos & Métricas, Esportes, Finanças, Coleções, Vida, Metas) está em
+   `docs/superpowers/specs/2026-12-16-flow-mapa-design.md`.
 4. **Financeiro com a nova identidade.**
 
 As partes 1 e 2 não dependem uma da outra. A 3 usa as cores e fontes da 1. A 4 vem por último.
