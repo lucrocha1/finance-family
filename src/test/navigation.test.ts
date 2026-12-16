@@ -1,0 +1,180 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+
+import {
+  NAV_SPACES,
+  SETTINGS_ITEM,
+  emBreveItems,
+  findNavItem,
+  searchNavItems,
+  spaceEntryPath,
+} from "@/components/layout/navigation";
+
+// O mapa do Flow: docs/superpowers/specs/2026-12-16-flow-mapa-design.md.
+const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][] }> = {
+  Hoje: { fase: 1, telas: [["Hoje", "/hoje"]] },
+  Inbox: { fase: 1, telas: [["Inbox", "/inbox"]] },
+  Agenda: { fase: 6, telas: [["Agenda", "/agenda"]] },
+  "Tarefas & Projetos": {
+    fase: 1,
+    telas: [
+      ["Tarefas", "/tarefas"],
+      ["Projetos", "/tarefas/projetos"],
+      ["Áreas", "/tarefas/areas"],
+    ],
+  },
+  Conhecimento: {
+    fase: 5,
+    telas: [
+      ["Notas", "/conhecimento/notas"],
+      ["Diário", "/conhecimento/diario"],
+      ["Livros", "/conhecimento/livros"],
+      ["Aprendizado", "/conhecimento/aprendizado"],
+      ["Frases", "/conhecimento/frases"],
+    ],
+  },
+  "Hábitos & Métricas": {
+    fase: 3,
+    telas: [
+      ["Hábitos", "/habitos"],
+      ["Métricas", "/habitos/metricas"],
+    ],
+  },
+  Esportes: {
+    fase: 3,
+    telas: [
+      ["Academia", "/esportes/academia"],
+      ["Jiu-jitsu", "/esportes/jiu-jitsu"],
+      ["Corpo", "/esportes/corpo"],
+      ["Performance", "/esportes/performance"],
+    ],
+  },
+  Finanças: {
+    fase: "pronto",
+    telas: [
+      ["Visão geral", "/dashboard"],
+      ["Transações", "/transactions"],
+      ["Cartões", "/cards"],
+      ["Investimentos", "/investments"],
+      ["Dívidas & Empréstimos", "/debts"],
+      ["Agenda de pagamentos", "/schedule"],
+      ["Metas & Orçamento", "/goals"],
+      ["Relatórios", "/reports"],
+      ["Ferramentas", "/tools"],
+      ["Importar CSV", "/import"],
+    ],
+  },
+  Coleções: {
+    fase: 7,
+    telas: [
+      ["Filmes & Séries", "/colecoes/filmes-series"],
+      ["Wishlist", "/colecoes/wishlist"],
+      ["Guarda-roupa", "/colecoes/guarda-roupa"],
+      ["Receitas", "/colecoes/receitas"],
+      ["Lazer", "/colecoes/lazer"],
+    ],
+  },
+  Vida: {
+    fase: 8,
+    telas: [
+      ["Saúde", "/vida/saude"],
+      ["Casa", "/vida/casa"],
+      ["Viagens", "/vida/viagens"],
+      ["Pessoas", "/vida/pessoas"],
+      ["Documentos", "/vida/documentos"],
+    ],
+  },
+  Metas: {
+    fase: 9,
+    telas: [
+      ["Metas do ano", "/metas"],
+      ["Revisões", "/metas/revisoes"],
+    ],
+  },
+};
+
+const space = (label: string) => {
+  const found = NAV_SPACES.find((s) => s.label === label);
+  if (!found) throw new Error(`espaço ${label} não existe`);
+  return found;
+};
+
+it("espaços na ordem do desenho", () => {
+  expect(NAV_SPACES.map((s) => s.label)).toEqual(Object.keys(MAPA));
+});
+
+it("telas de cada espaço", () => {
+  for (const [label, { telas }] of Object.entries(MAPA)) {
+    expect(space(label).items.map((i) => [i.label, i.path])).toEqual(telas);
+  }
+  expect([SETTINGS_ITEM.label, SETTINGS_ITEM.path, SETTINGS_ITEM.status]).toEqual(["Configurações", "/settings", "pronto"]);
+});
+
+it("Livros em Conhecimento, Filmes & Séries em Coleções, peso fora de Vida", () => {
+  const onde = (tela: string) => NAV_SPACES.filter((s) => s.items.some((i) => i.label === tela)).map((s) => s.label);
+  expect(onde("Livros")).toEqual(["Conhecimento"]);
+  expect(onde("Filmes & Séries")).toEqual(["Coleções"]);
+  expect(onde("Corpo")).toEqual(["Esportes"]);
+  const vida = space("Vida").items.flatMap((i) => [i.label, ...(i.planned ?? [])]).join(" ");
+  expect(vida).not.toMatch(/peso|academia|jiu/i);
+});
+
+it("Finanças pronta, o resto em breve com fase e o que vem", () => {
+  for (const [label, { fase }] of Object.entries(MAPA)) {
+    for (const item of space(label).items) {
+      if (fase === "pronto") {
+        expect(item.status).toBe("pronto");
+        continue;
+      }
+      expect(item.status).toBe("em-breve");
+      expect(item.phase).toBe(fase);
+      expect(item.planned?.length).toBeGreaterThanOrEqual(1);
+      expect(item.planned?.length).toBeLessThanOrEqual(3);
+      for (const line of item.planned ?? []) expect(line.trim()).not.toBe("");
+    }
+  }
+});
+
+it("endereços únicos", () => {
+  const paths = [...NAV_SPACES.flatMap((s) => s.items.map((i) => i.path)), SETTINGS_ITEM.path];
+  expect(new Set(paths).size).toBe(paths.length);
+});
+
+it("findNavItem acha a tela pelo endereço, inclusive o detalhe", () => {
+  const at = (path: string) => {
+    const match = findNavItem(path);
+    return match ? [match.item.label, match.space?.label ?? null] : null;
+  };
+  expect(at("/transactions")).toEqual(["Transações", "Finanças"]);
+  expect(at("/cards/abc")).toEqual(["Cartões", "Finanças"]);
+  expect(at("/debts/x")).toEqual(["Dívidas & Empréstimos", "Finanças"]);
+  expect(at("/metas/revisoes")).toEqual(["Revisões", "Metas"]);
+  expect(at("/metas")).toEqual(["Metas do ano", "Metas"]);
+  expect(at("/settings")).toEqual(["Configurações", null]);
+  expect(at("/hojex")).toBeNull();
+  expect(at("/nada")).toBeNull();
+});
+
+it("searchNavItems ignora acento e maiúscula", () => {
+  const labels = (q: string) => searchNavItems(q).map((m) => m.item.label);
+  expect(labels("transacoes")).toContain("Transações");
+  expect(labels("SAÚDE")).toContain("Saúde");
+  expect(labels("filmes")[0]).toBe("Filmes & Séries");
+  expect(labels("esportes")).toEqual(expect.arrayContaining(["Academia", "Jiu-jitsu", "Corpo", "Performance"]));
+  expect(labels("  ")).toEqual([]);
+});
+
+it("emBreveItems e spaceEntryPath", () => {
+  const emBreve = emBreveItems().map((i) => i.path);
+  expect(emBreve).toContain("/esportes/academia");
+  for (const [, path] of MAPA["Finanças"].telas) expect(emBreve).not.toContain(path);
+  expect(spaceEntryPath(space("Finanças"))).toBe("/dashboard");
+  expect(spaceEntryPath(space("Esportes"))).toBe("/esportes/academia");
+});
+
+it("links das notificações acham uma tela", () => {
+  const src = readFileSync("supabase/functions/generate-notifications/index.ts", "utf8");
+  const links = [...src.matchAll(/link_to: [`"]([^`"]*)[`"]/g)].map((m) => m[1].replace(/\$\{[^}]*\}/g, "x"));
+  expect(links.length).toBeGreaterThan(0);
+  for (const link of links) expect(findNavItem(link), link).not.toBeNull();
+});
