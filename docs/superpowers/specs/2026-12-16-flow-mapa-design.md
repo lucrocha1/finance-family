@@ -42,8 +42,8 @@ Os espaços, nesta ordem. Espaço com uma tela só vira link direto.
 | Conhecimento | Notas `/conhecimento/notas`, Diário `/conhecimento/diario`, Livros `/conhecimento/livros`, Aprendizado `/conhecimento/aprendizado`, Frases `/conhecimento/frases` | 5 |
 | Hábitos & Métricas | Hábitos `/habitos`, Métricas `/habitos/metricas` | 3 |
 | Esportes | Academia `/esportes/academia`, Jiu-jitsu `/esportes/jiu-jitsu`, Corpo `/esportes/corpo`, Performance `/esportes/performance` | 3 |
-| Finanças | Visão geral `/dashboard`, Transações `/transactions`, Cartões `/cards`, Investimentos `/investments`, Dívidas & Empréstimos `/debts`, Agenda de pagamentos `/schedule`, Metas & Orçamento `/goals`, Relatórios `/reports`, Ferramentas `/tools`, Importar CSV `/import` | pronto |
-| Coleções | Filmes & Séries `/colecoes/filmes-series`, Wishlist `/colecoes/wishlist`, Guarda-roupa `/colecoes/guarda-roupa`, Receitas `/colecoes/receitas`, Lazer `/colecoes/lazer` | 7 |
+| Finanças | Visão geral `/dashboard`, Transações `/transactions`, Cartões `/cards`, Investimentos `/investments`, Watchlist `/investments/watchlist` (em breve, Fase 4), Dívidas & Empréstimos `/debts`, Agenda de pagamentos `/schedule`, Metas & Orçamento `/goals`, Relatórios `/reports`, Ferramentas `/tools`, Importar CSV `/import` | pronto |
+| Coleções | Filmes & Séries `/colecoes/filmes-series`, Wishlist `/colecoes/wishlist`, Carros `/colecoes/carros`, Guarda-roupa `/colecoes/guarda-roupa`, Receitas `/colecoes/receitas`, Lazer `/colecoes/lazer` | 7 |
 | Vida | Saúde `/vida/saude`, Casa `/vida/casa`, Viagens `/vida/viagens`, Pessoas `/vida/pessoas`, Documentos `/vida/documentos` | 8 |
 | Metas | Metas do ano `/metas`, Revisões `/metas/revisoes` | 9 |
 
@@ -57,6 +57,9 @@ Decisões do Lucas:
 - **Metas**: metas do ano e pessoais (juntar X mil reais, chegar a X kg, levantar X kg), ligadas às outras áreas.
 - **Filmes & Séries** entra em Coleções: guardar o que quer ver, está vendo e já viu.
 - **Finanças** fica com o que já é útil hoje.
+- **Carros** (pedido de 16/12): os carros que quer comprar, com o preço da tabela FIPE e a ficha técnica,
+  para comparar um com o outro.
+- **Watchlist** (pedido de 16/12): uma lista para acompanhar.
 
 Chamadas minhas:
 - **Aprendizado** em Conhecimento (cursos e faculdade): foi como entendi "jogar por aprendizado" no áudio.
@@ -68,6 +71,12 @@ Chamadas minhas:
 - **"Dashboard" vira "Visão geral"** e **"Agenda" de Finanças vira "Agenda de pagamentos"**, para não
   confundir com o espaço Agenda.
 - **Casa fica só em Vida** (mercado e manutenção); "itens de casa" sai de Coleções para não ter dois lugares.
+- **Carros em Coleções**, ao lado da Wishlist: é uma lista do que quer comprar, com campos próprios. Fase 7.
+- **Watchlist é de ativos** (ações, FIIs, cripto que acompanha sem ter), em Finanças ao lado de
+  Investimentos, na Fase 4 (ajuste do financeiro): foi como entendi "deixar os ativos também, uma
+  watchlist" no áudio. Se for dos carros ou dos filmes, muda de lugar. É a única tela em breve dentro de
+  Finanças; o endereço segue o inglês de Finanças.
+- **Nome antigo acha a tela:** o Ctrl+K acha a Visão geral por "dashboard".
 
 ## Como funciona
 
@@ -97,8 +106,9 @@ da tela, uma pílula neutra "Em breve", a lista "O que vai ter aqui" e "Fase N d
 `AppLayout` protegido.
 
 **Ctrl+K:** um grupo "Telas" no topo dos resultados, a partir de 1 letra ("acad" acha Academia,
-"transacoes" acha Transações), com o espaço ao lado e "em breve" quando for o caso. A busca nos dados
-continua a partir de 2 letras, como hoje.
+"transacoes" acha Transações), com o espaço ao lado e "em breve" quando for o caso. Mostra até 12 telas,
+o bastante para todas as de um espaço ("financas"). A busca nos dados continua a partir de 2 letras,
+como hoje.
 
 **Entrada:** o login continua levando a Finanças > Visão geral (`/dashboard`) até a tela Hoje existir.
 
@@ -118,7 +128,7 @@ Lucas disse), o recuo e o tamanho das telas dentro de um espaço.
 ## Como conferir
 
 - Logado, o menu mostra os 11 espaços na ordem acima e Configurações no pé.
-- Finanças abre com as 10 telas e todas funcionam como antes; um link de notificação para `/goals` abre Metas & Orçamento.
+- Finanças abre com as 10 telas de antes, que funcionam como antes, e a Watchlist em breve; um link de notificação para `/goals` abre Metas & Orçamento.
 - Esportes > Academia abre "Em breve" com o que vai ter ali e "Fase 3 do roteiro".
 - Ctrl+K com "filmes" leva a Filmes & Séries.
 - Menu recolhido e celular continuam usáveis.

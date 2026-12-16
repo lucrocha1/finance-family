@@ -27,6 +27,9 @@ const KIND_META: Record<Result["kind"], { label: string; icon: typeof Search }> 
   investment: { label: "Investimento", icon: TrendingUp },
 };
 
+// Telas mostradas no Ctrl+K: cabem todas as de um espaço (Finanças tem 11).
+const MAX_PAGES = 12;
+
 export const GlobalSearch = () => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -142,7 +145,7 @@ export const GlobalSearch = () => {
   }, [results]);
 
   // Telas do mapa: a partir de 1 letra, sem esperar o banco.
-  const pages = useMemo(() => searchNavItems(query).slice(0, 8), [query]);
+  const pages = useMemo(() => searchNavItems(query).slice(0, MAX_PAGES), [query]);
   const q = query.trim();
 
   const go = (link: string) => {
@@ -201,8 +204,15 @@ export const GlobalSearch = () => {
             </div>
           )}
 
-          {q.length < 2 ? (
-            pages.length === 0 && <p className="px-3 py-8 text-center text-sm text-muted-foreground">Digite ao menos 2 caracteres</p>
+          {q.length === 0 ? (
+            <p className="px-3 py-8 text-center text-sm text-muted-foreground">
+              Digite o nome de uma tela, transação, cartão, dívida ou meta
+            </p>
+          ) : q.length < 2 ? (
+            // Telas são achadas com 1 letra; os dados, a partir de 2.
+            pages.length === 0 && (
+              <p className="px-3 py-8 text-center text-sm text-muted-foreground">Digite mais uma letra para buscar nos dados</p>
+            )
           ) : loading ? (
             <p className="px-3 py-8 text-center text-sm text-muted-foreground">Buscando...</p>
           ) : results.length === 0 ? (

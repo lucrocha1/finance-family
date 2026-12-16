@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-import { NAV_SPACES, SETTINGS_ITEM, findNavItem } from "@/components/layout/navigation";
+import { NAV_SPACES, SETTINGS_ITEM, emBreveItems, findNavItem } from "@/components/layout/navigation";
 import EmBrevePage from "@/pages/EmBreve";
 
 it("mostra o espaço, a tela, o que vem e a fase", () => {
@@ -17,6 +17,34 @@ it("mostra o espaço, a tela, o que vem e a fase", () => {
   expect(screen.getByText("Em breve")).toBeInTheDocument();
   for (const line of academia.planned ?? []) expect(screen.getByText(line)).toBeInTheDocument();
   expect(screen.getByText("Fase 3 do roteiro")).toBeInTheDocument();
+});
+
+it("cada rota em breve mostra a sua própria tela", () => {
+  for (const item of emBreveItems()) {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={[item.path]}>
+        <Routes>
+          {emBreveItems().map((i) => (
+            <Route key={i.path} path={i.path} element={<EmBrevePage />} />
+          ))}
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { name: item.label })).toBeInTheDocument();
+    expect(screen.getByText(`Fase ${item.phase} do roteiro`)).toBeInTheDocument();
+    unmount();
+  }
+});
+
+it("Watchlist em breve dentro de Finanças, na Fase 4", () => {
+  render(
+    <MemoryRouter initialEntries={["/investments/watchlist"]}>
+      <EmBrevePage />
+    </MemoryRouter>,
+  );
+  expect(screen.getByText("Finanças")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Watchlist" })).toBeInTheDocument();
+  expect(screen.getByText("Fase 4 do roteiro")).toBeInTheDocument();
 });
 
 it("rotas em breve saem do mapa e as prontas continuam no App", () => {

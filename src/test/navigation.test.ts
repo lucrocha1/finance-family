@@ -11,7 +11,8 @@ import {
 } from "@/components/layout/navigation";
 
 // O mapa do Flow: docs/superpowers/specs/2026-12-16-flow-mapa-design.md.
-const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][] }> = {
+// excecoes: telas em breve num espaço pronto, com a fase de cada uma.
+const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][]; excecoes?: Record<string, number> }> = {
   Hoje: { fase: 1, telas: [["Hoje", "/hoje"]] },
   Inbox: { fase: 1, telas: [["Inbox", "/inbox"]] },
   Agenda: { fase: 6, telas: [["Agenda", "/agenda"]] },
@@ -56,6 +57,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][] 
       ["Transações", "/transactions"],
       ["Cartões", "/cards"],
       ["Investimentos", "/investments"],
+      ["Watchlist", "/investments/watchlist"],
       ["Dívidas & Empréstimos", "/debts"],
       ["Agenda de pagamentos", "/schedule"],
       ["Metas & Orçamento", "/goals"],
@@ -63,12 +65,14 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][] 
       ["Ferramentas", "/tools"],
       ["Importar CSV", "/import"],
     ],
+    excecoes: { Watchlist: 4 },
   },
   Coleções: {
     fase: 7,
     telas: [
       ["Filmes & Séries", "/colecoes/filmes-series"],
       ["Wishlist", "/colecoes/wishlist"],
+      ["Carros", "/colecoes/carros"],
       ["Guarda-roupa", "/colecoes/guarda-roupa"],
       ["Receitas", "/colecoes/receitas"],
       ["Lazer", "/colecoes/lazer"],
@@ -115,13 +119,16 @@ it("Livros em Conhecimento, Filmes & Séries em Coleções, peso fora de Vida", 
   expect(onde("Livros")).toEqual(["Conhecimento"]);
   expect(onde("Filmes & Séries")).toEqual(["Coleções"]);
   expect(onde("Corpo")).toEqual(["Esportes"]);
+  expect(onde("Carros")).toEqual(["Coleções"]);
+  expect(onde("Watchlist")).toEqual(["Finanças"]);
   const vida = space("Vida").items.flatMap((i) => [i.label, ...(i.planned ?? [])]).join(" ");
   expect(vida).not.toMatch(/peso|academia|jiu/i);
 });
 
-it("Finanças pronta, o resto em breve com fase e o que vem", () => {
-  for (const [label, { fase }] of Object.entries(MAPA)) {
+it("Finanças pronta (menos a Watchlist), o resto em breve com fase e o que vem", () => {
+  for (const [label, { fase: faseDoEspaco, excecoes }] of Object.entries(MAPA)) {
     for (const item of space(label).items) {
+      const fase = excecoes?.[item.label] ?? faseDoEspaco;
       if (fase === "pronto") {
         expect(item.status).toBe("pronto");
         continue;
@@ -151,6 +158,11 @@ it("findNavItem acha a tela pelo endereço, inclusive o detalhe", () => {
   expect(at("/metas/revisoes")).toEqual(["Revisões", "Metas"]);
   expect(at("/metas")).toEqual(["Metas do ano", "Metas"]);
   expect(at("/settings")).toEqual(["Configurações", null]);
+  expect(at("/investments")).toEqual(["Investimentos", "Finanças"]);
+  expect(at("/investments/watchlist")).toEqual(["Watchlist", "Finanças"]);
+  // O React Router não diferencia maiúscula no endereço; o título também não pode.
+  expect(at("/Transactions")).toEqual(["Transações", "Finanças"]);
+  expect(at("/CARDS/abc")).toEqual(["Cartões", "Finanças"]);
   expect(at("/hojex")).toBeNull();
   expect(at("/nada")).toBeNull();
 });
@@ -164,10 +176,22 @@ it("searchNavItems ignora acento e maiúscula", () => {
   expect(labels("  ")).toEqual([]);
 });
 
+it("o nome antigo de uma tela ainda acha ela", () => {
+  expect(searchNavItems("dashboard")[0]?.item.label).toBe("Visão geral");
+});
+
+it("a busca não depende de caractere invisível no código", () => {
+  // Acento solto (U+0300 a U+036F) no código-fonte é difícil de ler e de editar.
+  expect(readFileSync("src/components/layout/navigation.ts", "utf8")).not.toMatch(/\p{M}/u);
+});
+
 it("emBreveItems e spaceEntryPath", () => {
   const emBreve = emBreveItems().map((i) => i.path);
   expect(emBreve).toContain("/esportes/academia");
-  for (const [, path] of MAPA["Finanças"].telas) expect(emBreve).not.toContain(path);
+  for (const [label, path] of MAPA["Finanças"].telas) {
+    if (MAPA["Finanças"].excecoes?.[label]) expect(emBreve).toContain(path);
+    else expect(emBreve).not.toContain(path);
+  }
   expect(spaceEntryPath(space("Finanças"))).toBe("/dashboard");
   expect(spaceEntryPath(space("Esportes"))).toBe("/esportes/academia");
 });

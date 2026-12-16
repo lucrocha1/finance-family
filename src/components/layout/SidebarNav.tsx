@@ -23,15 +23,16 @@ const hasReadyItem = (space: NavSpace) => space.items.some((item) => item.status
 // Menu lateral por espaços, a partir do mapa (navigation.ts).
 // Aberto: um espaço de cada vez mostra as suas telas. Recolhido: só o ícone de cada espaço.
 export const SidebarNav = ({ collapsed, onNavigate }: SidebarNavProps) => {
-  const { pathname } = useLocation();
+  const { pathname, key: navigationKey } = useLocation();
   const current = findNavItem(pathname);
   const currentSpaceId = current?.space?.id ?? null;
   const [openSpaceId, setOpenSpaceId] = useState<string | null>(currentSpaceId);
 
-  // A cada navegação, o espaço da tela atual fica aberto.
+  // A cada navegação, o espaço da tela atual fica aberto. Vale também para ir de novo à
+  // mesma tela (pelo Ctrl+K, por exemplo): o endereço não muda, mas a chave da navegação muda.
   useEffect(() => {
     setOpenSpaceId(currentSpaceId);
-  }, [pathname, currentSpaceId]);
+  }, [navigationKey, currentSpaceId]);
 
   const isCurrent = (item: NavItem) => current?.item.path === item.path;
 
@@ -62,7 +63,8 @@ export const SidebarNav = ({ collapsed, onNavigate }: SidebarNavProps) => {
           to={to}
           onClick={onNavigate}
           aria-label={label}
-          aria-current={active ? "page" : undefined}
+          // "page" só quando o link leva à própria tela atual; senão é o espaço atual ("true").
+          aria-current={active ? (to === current?.item.path ? "page" : "true") : undefined}
           className={cn(rowBase, "justify-center", active ? activeRow : ready ? readyRow : soonRow)}
         >
           <Icon strokeWidth={1.6} className="h-4 w-4 shrink-0" aria-hidden="true" />

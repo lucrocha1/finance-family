@@ -7,6 +7,7 @@ import {
   BookText,
   Brain,
   Calculator,
+  Car,
   CalendarClock,
   CalendarDays,
   ChefHat,
@@ -14,6 +15,7 @@ import {
   ClipboardCheck,
   CreditCard,
   Dumbbell,
+  Eye,
   FileDown,
   FileText,
   Flag,
@@ -61,6 +63,8 @@ export type NavItem = {
   phase?: number;
   /** O que vai ter na tela, em 1 a 3 linhas curtas. Só nas telas em breve. */
   planned?: string[];
+  /** Outros nomes da tela (como o antigo), que o Ctrl+K também acha. */
+  keywords?: string[];
 };
 
 export type NavSpace = {
@@ -72,7 +76,13 @@ export type NavSpace = {
 
 export type NavMatch = { space: NavSpace | null; item: NavItem };
 
-const pronto = (label: string, path: string, icon: LucideIcon): NavItem => ({ label, path, icon, status: "pronto" });
+const pronto = (label: string, path: string, icon: LucideIcon, keywords?: string[]): NavItem => ({
+  label,
+  path,
+  icon,
+  status: "pronto",
+  ...(keywords ? { keywords } : {}),
+});
 
 const emBreve = (label: string, path: string, icon: LucideIcon, phase: number, planned: string[]): NavItem => ({
   label,
@@ -199,10 +209,14 @@ export const NAV_SPACES: NavSpace[] = [
     label: "Finanças",
     icon: Wallet,
     items: [
-      pronto("Visão geral", "/dashboard", LayoutDashboard),
+      pronto("Visão geral", "/dashboard", LayoutDashboard, ["Dashboard"]),
       pronto("Transações", "/transactions", ArrowLeftRight),
       pronto("Cartões", "/cards", CreditCard),
       pronto("Investimentos", "/investments", TrendingUp),
+      emBreve("Watchlist", "/investments/watchlist", Eye, 4, [
+        "Ativos que você acompanha sem ter: ações, FIIs e cripto",
+        "A cotação e a variação de cada um",
+      ]),
       pronto("Dívidas & Empréstimos", "/debts", Handshake),
       pronto("Agenda de pagamentos", "/schedule", CalendarClock),
       pronto("Metas & Orçamento", "/goals", Target),
@@ -223,6 +237,11 @@ export const NAV_SPACES: NavSpace[] = [
       emBreve("Wishlist", "/colecoes/wishlist", Gift, 7, [
         "O que você quer comprar",
         "\"Posso comprar?\": compara o preço com o orçamento",
+      ]),
+      emBreve("Carros", "/colecoes/carros", Car, 7, [
+        "Os carros que você quer, com o preço da tabela FIPE",
+        "A ficha técnica de cada um",
+        "Comparar um carro com outro, lado a lado",
       ]),
       emBreve("Guarda-roupa", "/colecoes/guarda-roupa", Shirt, 7, [
         "Roupas e acessórios que você tem",
@@ -280,13 +299,14 @@ const allMatches = (): NavMatch[] => [
   { space: null, item: SETTINGS_ITEM },
 ];
 
-/** A tela de um endereço: a exata, senão a tela-mãe (/cards/:id → Cartões). */
+/** A tela de um endereço: a exata, senão a tela-mãe (/cards/:id → Cartões). Maiúscula não conta, como no React Router. */
 export function findNavItem(pathname: string): NavMatch | null {
+  const path = pathname.toLowerCase();
   const matches = allMatches();
-  const exact = matches.find((m) => m.item.path === pathname);
+  const exact = matches.find((m) => m.item.path === path);
   if (exact) return exact;
   const parents = matches
-    .filter((m) => pathname.startsWith(`${m.item.path}/`))
+    .filter((m) => path.startsWith(`${m.item.path}/`))
     .sort((a, b) => b.item.path.length - a.item.path.length);
   return parents[0] ?? null;
 }
@@ -294,11 +314,12 @@ export function findNavItem(pathname: string): NavMatch | null {
 const normalize = (text: string) =>
   text
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    // NFD separa a letra do acento; \p{M} tira o acento.
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .trim();
 
-/** Telas cujo nome (ou o do espaço) contém o texto, sem acento e sem maiúscula. */
+/** Telas cujo nome (ou outro nome dela, ou o do espaço) contém o texto, sem acento e sem maiúscula. */
 export function searchNavItems(query: string): NavMatch[] {
   const q = normalize(query);
   if (!q) return [];
@@ -306,6 +327,7 @@ export function searchNavItems(query: string): NavMatch[] {
     const label = normalize(m.item.label);
     if (label.startsWith(q)) return 0;
     if (label.includes(q)) return 1;
+    if (m.item.keywords?.some((k) => normalize(k).includes(q))) return 1;
     if (m.space && normalize(m.space.label).includes(q)) return 2;
     return -1;
   };

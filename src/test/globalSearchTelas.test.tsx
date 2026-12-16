@@ -13,6 +13,7 @@ vi.mock("@/integrations/supabase/client", () => {
 });
 
 import { GlobalSearch } from "@/components/GlobalSearch";
+import { NAV_SPACES } from "@/components/layout/navigation";
 
 const Where = () => <p data-testid="where">{useLocation().pathname}</p>;
 
@@ -58,6 +59,31 @@ it("tela pronta não diz em breve", () => {
   const transacoes = screen.getByRole("button", { name: /Transações/ });
   expect(transacoes).toHaveTextContent("Finanças");
   expect(transacoes).not.toHaveTextContent("em breve");
+});
+
+it("aberto e vazio, diz o que dá para buscar", () => {
+  openAndType("");
+  expect(screen.getByText("Digite o nome de uma tela, transação, cartão, dívida ou meta")).toBeInTheDocument();
+  expect(screen.queryByText("Digite ao menos 2 caracteres")).toBeNull();
+});
+
+it("o nome antigo acha a tela: dashboard leva à Visão geral", () => {
+  // A busca abre em /dashboard; por isso o teste olha o botão, não o endereço.
+  openAndType("dashboard");
+  expect(screen.getByRole("button", { name: /Visão geral/ })).toHaveTextContent("Finanças");
+});
+
+it("o nome de um espaço mostra todas as telas dele", () => {
+  openAndType("financas");
+  const financas = NAV_SPACES.find((s) => s.label === "Finanças")!;
+  for (const item of financas.items) {
+    expect(screen.getByRole("button", { name: new RegExp(item.label) })).toBeInTheDocument();
+  }
+});
+
+it("sem tela nem dado, diz que não achou", async () => {
+  openAndType("zzzz");
+  expect(await screen.findByText("Nada encontrado")).toBeInTheDocument();
 });
 
 it("CLAUDE.md cita o mapa", () => {
