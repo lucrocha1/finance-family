@@ -46,6 +46,7 @@ import { PlannedItemDialog } from "@/modules/financas/components/PlannedItemDial
 import { SchedulePlannedDialog } from "@/modules/financas/components/SchedulePlannedDialog";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
+import { splitInstallments } from "@/modules/financas/lib/transacoes";
 
 type TxType = "income" | "expense" | "transfer" | string;
 type TxStatus = "paid" | "pending" | string | null;
@@ -678,28 +679,15 @@ const TransactionsPage = () => {
     } else if (parsed.data.type === "expense" && parsed.data.isInstallment) {
       const count = parsed.data.installments;
       const groupId = crypto.randomUUID();
-      const baseCents = Math.floor(parsed.data.amountCents / count);
-      const remainder = parsed.data.amountCents % count;
       const isCardPurchase = Boolean(parsed.data.cardId);
-      // Calcula data de cada parcela trabalhando com a string ISO direto
-      // (evita bugs de timezone que JS Date.setMonth pode gerar em GMT-3).
-      // Anchor day = dia da primeira parcela. Cada parcela seguinte cai
-      // no mesmo dia de meses subsequentes, com clamp pro último dia do
-      // mês quando o anchor não existir (ex: 31 em fevereiro vira 28/29).
-      const [baseYear, baseMonth, baseDay] = parsed.data.date.split("-").map(Number);
-      const rows = Array.from({ length: count }, (_, index) => {
-        const targetMonthIndex = baseMonth - 1 + index; // 0-indexed
-        const year = baseYear + Math.floor(targetMonthIndex / 12);
-        const month = ((targetMonthIndex % 12) + 12) % 12; // 0..11
-        const lastDay = new Date(year, month + 1, 0).getDate();
-        const day = Math.min(baseDay, lastDay);
-        const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      // Mesmo dia nos meses seguintes; os centavos que sobram vão para as primeiras (lib/transacoes).
+      const rows = splitInstallments(parsed.data.amountCents, count, parsed.data.date).map((part, index) => {
         return {
           ...base,
           status: isCardPurchase ? "pending" : index === 0 ? base.status : "pending",
           description: `${parsed.data.description.trim()} (${index + 1}/${count})`,
-          amount: (baseCents + (index < remainder ? 1 : 0)) / 100,
-          date: dateStr,
+          amount: part.amountCents / 100,
+          date: part.date,
           installment_group_id: groupId,
           installment_current: index + 1,
           installment_total: count,
