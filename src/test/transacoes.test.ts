@@ -10,7 +10,7 @@ import {
 // Regras da tela de Transações: docs/superpowers/specs/2026-12-16-flow-financas-transacoes-design.md.
 
 // O Intl põe um espaço que não quebra entre "R$" e o número; aqui compara com espaço comum.
-const semNbsp = (text: string) => text.replace(/ /g, " ");
+const semNbsp = (text: string) => text.replace(/\u00a0/g, " ");
 
 describe("splitInstallments", () => {
   it("divide os centavos como hoje: o que sobra vai para as primeiras", () => {

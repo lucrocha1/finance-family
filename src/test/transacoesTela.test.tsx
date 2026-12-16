@@ -1,0 +1,153 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { vi } from "vitest";
+
+import { FiltroMenu } from "@/modules/financas/components/transacoes/TransacoesFiltros";
+import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
+import { TransacoesTabela } from "@/modules/financas/components/transacoes/TransacoesTabela";
+import type { TransactionRow } from "@/modules/financas/lib/transacoes";
+
+// A tela de Transações reorganizada: docs/superpowers/specs/2026-12-16-flow-financas-transacoes-design.md.
+
+const tx = (over: Partial<TransactionRow>): TransactionRow => ({
+  id: "x",
+  user_id: "u",
+  category_id: null,
+  card_id: null,
+  description: "X",
+  amount: 10,
+  type: "expense",
+  status: "paid",
+  date: "2026-12-16",
+  ...over,
+});
+
+describe("TransacoesResumo", () => {
+  it("mostra os quatro números do mês", () => {
+    render(
+      <TransacoesResumo
+        income={9400}
+        expense={10524.65}
+        result={-1124.65}
+        saldo={{ label: "Saldo previsto em 31/12", value: 9215.1, showToday: true }}
+        bankBalance={12480.35}
+        filtered={false}
+      />,
+    );
+    expect(screen.getByText("Receitas")).toBeInTheDocument();
+    expect(screen.getByText("R$ 9.400,00")).toHaveClass("text-success");
+    expect(screen.getByText("R$ 10.524,65")).toHaveClass("text-destructive");
+    expect(screen.getByText("Resultado do mês")).toBeInTheDocument();
+    expect(screen.getByText("-R$ 1.124,65")).toHaveClass("text-destructive");
+    expect(screen.getByText("Saldo previsto em 31/12")).toBeInTheDocument();
+    expect(screen.getByText("R$ 9.215,10")).toBeInTheDocument();
+    expect(screen.getByText(/hoje/)).toHaveTextContent("hoje R$ 12.480,35");
+    expect(screen.queryByText("Com filtros")).not.toBeInTheDocument();
+  });
+
+  it("num mês passado não fala de hoje; com filtro, avisa", () => {
+    render(
+      <TransacoesResumo
+        income={100}
+        expense={50}
+        result={50}
+        saldo={{ label: "Saldo atual", value: 12480.35, showToday: false }}
+        bankBalance={12480.35}
+        filtered
+      />,
+    );
+    expect(screen.getByText("+R$ 50,00")).toHaveClass("text-success");
+    expect(screen.getByText("Saldo atual")).toBeInTheDocument();
+    expect(screen.queryByText(/hoje/)).not.toBeInTheDocument();
+    expect(screen.getByText("Com filtros")).toBeInTheDocument();
+  });
+});
+
+describe("FiltroMenu", () => {
+  const opcoes = [
+    { value: "paid", label: "Pago" },
+    { value: "overdue", label: "Atrasado" },
+  ];
+
+  it("mostra o nome do filtro em 'todas' e o valor quando há escolha", () => {
+    const { rerender } = render(<FiltroMenu label="Situação" allLabel="Todas" value="all" onChange={() => {}} options={opcoes} />);
+    expect(screen.getByRole("combobox", { name: "Situação" })).toHaveTextContent(/^Situação$/);
+    rerender(<FiltroMenu label="Situação" allLabel="Todas" value="overdue" onChange={() => {}} options={opcoes} />);
+    expect(screen.getByRole("combobox", { name: "Situação" })).toHaveTextContent("Situação: Atrasado");
+  });
+});
+
+describe("TransacoesTabela", () => {
+  const rows: TransactionRow[] = [
+    tx({ id: "1", description: "Mercado", amount: 312.45, status: "pending", card_id: "c1", cards: { id: "c1", name: "XP" }, categories: { id: "k1", name: "Alimentação" } }),
+    tx({ id: "2", description: "Conta de luz", amount: 214.37, status: "pending", date: "2026-12-10", account_id: "a1", accounts: { id: "a1", name: "Itaú" }, categories: { id: "k2", name: "Moradia" } }),
+    tx({ id: "3", description: "Notebook (3/10)", amount: 420, status: "pending", card_id: "c2", cards: { id: "c2", name: "Nubank" }, is_installment: true, installment_current: 3, installment_total: 10, date: "2026-12-15" }),
+    tx({ id: "4", description: "Fatura do Nubank", amount: 2105.3, is_invoice_payment: true, account_id: "a1", accounts: { id: "a1", name: "Itaú" }, date: "2026-12-15" }),
+    tx({ id: "5", description: "Aporte · Tesouro Selic", amount: 1000, type: "transfer", investment_id: "i1", transfer_direction: "out", date: "2026-12-14" }),
+    tx({ id: "6", description: "Freelance", amount: 700, type: "income", account_id: "a1", accounts: { id: "a1", name: "Itaú" }, categories: { id: "k3", name: "Freelance" } }),
+    tx({ id: "7", description: "Internet", amount: 119.9, is_recurring: true, account_id: "a1", date: "2026-12-10" }),
+  ];
+
+  const renderTabela = () => {
+    const handlers = { onOpen: vi.fn(), onEdit: vi.fn(), onPay: vi.fn(), onDelete: vi.fn(), onPage: vi.fn() };
+    render(
+      <MemoryRouter>
+        <TransacoesTabela rows={rows} todayIso="2026-12-16" total={86} startIndex={0} endIndex={20} page={1} pageCount={5} {...handlers} />
+      </MemoryRouter>,
+    );
+    return handlers;
+  };
+  const row = (name: RegExp) => screen.getByRole("row", { name });
+
+  it("compra no cartão fica pendente e sem o botão de pagar", () => {
+    renderTabela();
+    const mercado = row(/Mercado/);
+    expect(within(mercado).getByText("Pendente")).toBeInTheDocument();
+    expect(within(mercado).getByText("XP")).toBeInTheDocument();
+    expect(within(mercado).queryByRole("button", { name: /como paga/ })).not.toBeInTheDocument();
+  });
+
+  it("conta vencida aparece atrasada e pode ser paga", () => {
+    const { onPay, onOpen } = renderTabela();
+    const luz = row(/Conta de luz/);
+    expect(within(luz).getByText("Atrasado")).toBeInTheDocument();
+    fireEvent.click(within(luz).getByRole("button", { name: "Marcar Conta de luz como paga" }));
+    expect(onPay).toHaveBeenCalledWith(rows[1]);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("a parcela mostra o (3/10) uma vez só", () => {
+    renderTabela();
+    const notebook = row(/Notebook/);
+    expect(within(notebook).getByText("Notebook")).toBeInTheDocument();
+    expect(within(notebook).getAllByText("(3/10)")).toHaveLength(1);
+  });
+
+  it("pagamento de fatura e aporte saem sem sinal; o aporte leva a Investimentos", () => {
+    renderTabela();
+    const fatura = row(/Fatura do Nubank/);
+    expect(within(fatura).getByText("Pagamento de fatura")).toBeInTheDocument();
+    expect(within(fatura).getByText("R$ 2.105,30")).toBeInTheDocument();
+    const aporte = row(/Aporte/);
+    expect(within(aporte).getByText("R$ 1.000,00")).toBeInTheDocument();
+    expect(within(aporte).getByRole("link", { name: /Investimento/ })).toHaveAttribute("href", "/investments");
+  });
+
+  it("receita em verde com +, recorrente com selo, clique na linha abre", () => {
+    const { onOpen, onEdit } = renderTabela();
+    expect(screen.getByText("+R$ 700,00")).toHaveClass("text-success");
+    expect(within(row(/Internet/)).getByText("Recorrente")).toBeInTheDocument();
+    fireEvent.click(row(/Freelance/));
+    expect(onOpen).toHaveBeenCalledWith(rows[5]);
+    fireEvent.click(within(row(/Freelance/)).getByRole("button", { name: "Editar Freelance" }));
+    expect(onEdit).toHaveBeenCalledWith(rows[5]);
+  });
+
+  it("rodapé com a página", () => {
+    const { onPage } = renderTabela();
+    expect(screen.getByText("Mostrando 1–20 de 86")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(onPage).toHaveBeenCalledWith(2);
+  });
+});

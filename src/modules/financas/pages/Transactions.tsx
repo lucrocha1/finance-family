@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-  ArrowDown,
   ArrowLeftRight,
-  ArrowUp,
   CalendarIcon,
-  CheckCircle,
   ClipboardList,
-  ChevronLeft,
-  ChevronRight,
-  CreditCard,
+  Download,
   Loader2,
   Pencil,
-  Repeat,
+  Plus,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -45,39 +41,13 @@ import { priorityLabel, type PlannedItemRow } from "@/modules/financas/lib/plann
 import { PlannedItemDialog } from "@/modules/financas/components/PlannedItemDialog";
 import { SchedulePlannedDialog } from "@/modules/financas/components/SchedulePlannedDialog";
 import { cn } from "@/lib/utils";
-import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
-import { splitInstallments } from "@/modules/financas/lib/transacoes";
+import { computeMonthResult } from "@/modules/financas/lib/monthResult";
+import { asSingle, computedStatus, saldoDoFim, splitInstallments, type TransactionRow } from "@/modules/financas/lib/transacoes";
+import { TransacoesFiltros, type SituacaoFiltro } from "@/modules/financas/components/transacoes/TransacoesFiltros";
+import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
+import { TransacoesTabela } from "@/modules/financas/components/transacoes/TransacoesTabela";
 
-type TxType = "income" | "expense" | "transfer" | string;
-type TxStatus = "paid" | "pending" | string | null;
-type StatusFilter = "all" | "paid" | "pending" | "overdue";
-
-type TransactionRow = {
-  id: string;
-  user_id: string | null;
-  category_id: string | null;
-  account_id?: string | null;
-  card_id: string | null;
-  description: string | null;
-  amount: number;
-  type: TxType;
-  status: TxStatus;
-  date: string;
-  notes?: string | null;
-  is_installment?: boolean | null;
-  installment_current?: number | null;
-  installment_total?: number | null;
-  installment_group_id?: string | null;
-  is_recurring?: boolean | null;
-  recurrence_type?: string | null;
-  recurrence_parent_id?: string | null;
-  transfer_group_id?: string | null;
-  investment_id?: string | null;
-  transfer_direction?: string | null;
-  categories?: { id?: string; name?: string; color?: string | null; type?: string | null; icon?: string | null } | { id?: string; name?: string; color?: string | null; type?: string | null; icon?: string | null }[] | null;
-  accounts?: { id?: string; name?: string; institution?: string | null } | { id?: string; name?: string; institution?: string | null }[] | null;
-  cards?: { id?: string; name?: string; brand?: string | null } | { id?: string; name?: string; brand?: string | null }[] | null;
-};
+type StatusFilter = SituacaoFiltro;
 
 type CategoryRow = { id: string; name: string; color: string | null; type: string | null; icon: string | null };
 type AccountRow = { id: string; name: string; institution: string | null };
@@ -89,7 +59,6 @@ const startOfMonth = (base: Date) => new Date(base.getFullYear(), base.getMonth(
 const endOfMonth = (base: Date) => new Date(base.getFullYear(), base.getMonth() + 1, 0);
 const formatMonthYear = (date: Date) => date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
-const asSingle = <T,>(value: T | T[] | null | undefined): T | null => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null));
 const toISODate = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const formatDateDDMM = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 const PAGE_SIZE = 20;
@@ -127,18 +96,9 @@ const makeFormSchema = (isEditing: boolean) =>
       if (values.type === "income" && !values.accountId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["accountId"], message: "Conta obrigatória" });
     });
 
-const getComputedStatus = (tx: TransactionRow): "paid" | "pending" | "overdue" => {
-  if (tx.status === "paid") return "paid";
-  // Compras de cartão nunca são "atrasadas" pela data da COMPRA — o vencimento
-  // efetivo é o da fatura. Ficam sempre "pendentes" até a fatura ser paga.
-  if (tx.card_id) return "pending";
-  const todayIso = toISODate(new Date());
-  if (tx.date < todayIso) return "overdue";
-  return "pending";
-};
-
 const TransactionsPage = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
   const [loading, setLoading] = useState(true);
@@ -152,6 +112,8 @@ const TransactionsPage = () => {
   const [cardTxsForCycle, setCardTxsForCycle] = useState<Array<{ card_id: string | null; amount: number; date: string; status: string | null }>>([]);
   const [cumulativePendingTxs, setCumulativePendingTxs] = useState<Array<{ type: string; amount: number; date: string; status: string | null; investment_id?: string | null; transfer_direction?: string | null }>>([]);
   const [cumulativeDebts, setCumulativeDebts] = useState<DebtForProjection[]>([]);
+  // Pagamentos e recebimentos de dívida ficam fora do Resultado do mês (a mesma regra da Visão geral).
+  const [debtPaymentTxIds, setDebtPaymentTxIds] = useState<Set<string>>(() => new Set());
 
   const [typeFilter, setTypeFilter] = useState<"all" | "income" | "expense" | "transfer">("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -242,7 +204,7 @@ const TransactionsPage = () => {
 
     const [
       txRes, categoriesRes, accountsRes, cardsRes, plannedRes,
-      balancesRes, cardsCycleRes, cardTxsRes, cumulativePendingRes, cumulativeDebtsRes,
+      balancesRes, cardsCycleRes, cardTxsRes, cumulativePendingRes, cumulativeDebtsRes, debtPaymentsRes,
     ] = await Promise.all([
       supabase
         .from("transactions")
@@ -277,6 +239,7 @@ const TransactionsPage = () => {
         .not("due_date", "is", null)
         .gte("due_date", cumulativeStartIso)
         .lte("due_date", cumulativeEndIso),
+      supabase.from("debt_payments").select("transaction_id").not("transaction_id", "is", null),
     ]);
     setPlannedItems((plannedRes.data as PlannedItemRow[] | null) ?? []);
 
@@ -311,6 +274,7 @@ const TransactionsPage = () => {
     setCardTxsForCycle((cardTxsRes.data as Array<{ card_id: string | null; amount: number; date: string; status: string | null }> | null) ?? []);
     setCumulativePendingTxs((cumulativePendingRes.data as Array<{ type: string; amount: number; date: string; status: string | null; investment_id?: string | null; transfer_direction?: string | null }> | null) ?? []);
     setCumulativeDebts((cumulativeDebtsRes.data as DebtForProjection[] | null) ?? []);
+    setDebtPaymentTxIds(new Set(((debtPaymentsRes.data as { transaction_id: string }[] | null) ?? []).map((row) => row.transaction_id)));
     setLoading(false);
   }, [user?.id, monthEnd, monthStart]);
 
@@ -327,11 +291,13 @@ const TransactionsPage = () => {
     return categories.filter((c) => c.type === (formType === "income" ? "income" : "expense"));
   }, [categories, formType]);
 
+  const todayIso = toISODate(new Date());
+
   const filtered = useMemo(
     () =>
       transactions.filter((tx) => {
         if (typeFilter !== "all" && tx.type !== typeFilter) return false;
-        if (statusFilter !== "all" && getComputedStatus(tx) !== statusFilter) return false;
+        if (statusFilter !== "all" && computedStatus(tx, todayIso) !== statusFilter) return false;
         if (categoryFilter !== "all" && tx.category_id !== categoryFilter) return false;
         const account = tx.account_id ?? asSingle(tx.accounts)?.id ?? null;
         if (accountFilter !== "all" && account !== accountFilter) return false;
@@ -339,16 +305,19 @@ const TransactionsPage = () => {
         if (cardFilter !== "all" && cardFilter !== "none" && tx.card_id !== cardFilter) return false;
         return true;
       }),
-    [accountFilter, cardFilter, categoryFilter, statusFilter, transactions, typeFilter],
+    [accountFilter, cardFilter, categoryFilter, statusFilter, todayIso, transactions, typeFilter],
   );
 
+  const filtersActive = typeFilter !== "all" || statusFilter !== "all" || categoryFilter !== "all" || accountFilter !== "all" || cardFilter !== "all";
+
+  // Resultado do mês com a regra da Visão geral (lib/monthResult): fora o pagamento de fatura (não é
+  // gasto novo) e os pagamentos de dívida. Pago e pendente do mês, sobre a lista filtrada.
   const totals = useMemo(() => {
-    const income = filtered.filter((tx) => tx.type === "income").reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-    // Exclui "Pagamento Fatura": debita a conta, mas não é gasto novo (as compras
-    // do cartão já entraram na data da compra). Contá-lo dobraria o gasto.
-    const expense = filtered.filter((tx) => tx.type === "expense" && !isInvoicePayment(tx)).reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-    return { income, expense, balance: income - expense };
-  }, [filtered]);
+    const rows = filtered.map(({ id, type, amount, status, card_id, date, description, is_invoice_payment }) => ({
+      id, type, amount, status, card_id, date, description, is_invoice_payment,
+    }));
+    return computeMonthResult(rows, { todayIso, debtPaymentTxIds }).planned;
+  }, [debtPaymentTxIds, filtered, todayIso]);
 
   const totalBankBalance = useMemo(
     () => accountBalances.reduce((sum, a) => sum + Number(a.balance || 0), 0),
@@ -368,6 +337,7 @@ const TransactionsPage = () => {
       }),
     [totalBankBalance, cumulativePendingTxs, cumulativeDebts, cardsForCycle, cardTxsForCycle, monthEnd],
   );
+  const saldo = saldoDoFim({ monthEnd, today: new Date(), projected: projected.projected, bankBalance: totalBankBalance });
 
   const plannedStats = useMemo(() => {
     const expenses = plannedItems.filter((p) => p.kind === "expense");
@@ -886,31 +856,47 @@ const TransactionsPage = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <SegmentedControl
+          aria-label="Lista"
           value={listView}
           onChange={setListView}
           options={[
             { value: "transactions", label: "Transações" },
             {
               value: "planned",
-              label: <>Planejadas {plannedItems.length > 0 && <span className="ml-1 opacity-70">({plannedItems.length})</span>}</>,
+              label: (
+                <>
+                  Planejadas
+                  {plannedItems.length > 0 && <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{plannedItems.length}</span>}
+                </>
+              ),
             },
           ]}
         />
 
         {listView === "transactions" ? (
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={exportTransactionsCSV} className="h-10 rounded-lg" aria-label="Exportar CSV">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={exportTransactionsCSV}>
+              <Download />
               Exportar CSV
             </Button>
-            <Button onClick={openCreate} className="h-10 rounded-lg px-4 font-semibold">+ Nova Transação</Button>
+            <Button onClick={openCreate}>
+              <Plus />
+              Nova transação
+            </Button>
           </div>
         ) : (
-          <div className="flex gap-2">
-            <Button onClick={() => openPlannedCreate("expense")} variant="outline" className="h-10 rounded-lg px-3 font-semibold">+ Despesa</Button>
-            <Button onClick={() => openPlannedCreate("income")} variant="outline" className="h-10 rounded-lg px-3 font-semibold">+ Receita</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => openPlannedCreate("expense")}>
+              <Plus />
+              Despesa planejada
+            </Button>
+            <Button variant="outline" onClick={() => openPlannedCreate("income")}>
+              <Plus />
+              Receita planejada
+            </Button>
           </div>
         )}
       </div>
@@ -1069,102 +1055,67 @@ const TransactionsPage = () => {
         </div>
       ) : null}
 
-      {listView === "transactions" && (<>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center justify-between rounded-xl border border-border bg-card px-2 py-1.5">
-          <Button variant="ghost" size="icon" aria-label="Mês anterior" className="h-8 w-8" onClick={() => setSelectedMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}><ChevronLeft className="h-4 w-4" /></Button>
-          <p className="min-w-[150px] text-center text-sm font-bold text-foreground">{capitalize(formatMonthYear(selectedMonth))}</p>
-          <Button variant="ghost" size="icon" aria-label="Próximo mês" className="h-8 w-8" onClick={() => setSelectedMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}><ChevronRight className="h-4 w-4" /></Button>
-        </div>
+      {listView === "transactions" && (
+        <>
+          <TransacoesFiltros
+            monthLabel={capitalize(formatMonthYear(selectedMonth))}
+            onMonth={(delta) => setSelectedMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))}
+            type={typeFilter}
+            onType={setTypeFilter}
+            status={statusFilter}
+            onStatus={setStatusFilter}
+            category={categoryFilter}
+            onCategory={setCategoryFilter}
+            account={accountFilter}
+            onAccount={setAccountFilter}
+            card={cardFilter}
+            onCard={setCardFilter}
+            categories={categories}
+            accounts={accounts}
+            cards={cards}
+          />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {[{ value: "all", label: "Todos", activeClass: "text-muted-foreground" }, { value: "income", label: "Receita", activeClass: "text-success" }, { value: "expense", label: "Despesa", activeClass: "text-destructive" }, { value: "transfer", label: "Transferência", activeClass: "text-info" }].map((option) => (
-            <button key={option.value} type="button" onClick={() => setTypeFilter(option.value as "all" | "income" | "expense" | "transfer")} className={cn("h-[38px] rounded-lg border border-border bg-secondary px-3 text-sm font-semibold", typeFilter === option.value ? option.activeClass : "text-muted-foreground")}>{option.label}</button>
-          ))}
-        </div>
+          <TransacoesResumo
+            income={totals.income}
+            expense={totals.expense}
+            result={totals.result}
+            saldo={saldo}
+            bankBalance={totalBankBalance}
+            filtered={filtersActive}
+          />
 
-        <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
-          <SelectTrigger className="h-[38px] w-[160px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Status" /></SelectTrigger>
-          <SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="all">Todos</SelectItem><SelectItem value="paid">Pago</SelectItem><SelectItem value="pending">Pendente</SelectItem><SelectItem value="overdue">Atrasado</SelectItem></SelectContent>
-        </Select>
-
-        <Select value={categoryFilter} onValueChange={setCategoryFilter}><SelectTrigger className="h-[38px] w-[170px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Categoria" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="all">Todas</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent></Select>
-        <Select value={accountFilter} onValueChange={setAccountFilter}><SelectTrigger className="h-[38px] w-[170px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Conta" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="all">Todas</SelectItem>{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent></Select>
-        <Select value={cardFilter} onValueChange={setCardFilter}><SelectTrigger className="h-[38px] w-[170px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Cartão" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="all">Todos</SelectItem><SelectItem value="none">Sem cartão</SelectItem>{cards.map((card) => <SelectItem key={card.id} value={card.id}>{card.name}</SelectItem>)}</SelectContent></Select>
-      </div>
-
-      <div className="flex flex-col gap-4 md:flex-row">
-        <Card className="glass-card flex-1 rounded-xl border-border bg-card"><CardContent className="flex items-center gap-3 p-4"><span className="rounded-full bg-success/20 p-2 text-success"><ArrowUp className="h-4 w-4" /></span><div><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Receitas</p><p className="text-lg font-semibold tabular-nums text-success">{ptCurrency.format(totals.income)}</p></div></CardContent></Card>
-        <Card className="glass-card flex-1 rounded-xl border-border bg-card"><CardContent className="flex items-center gap-3 p-4"><span className="rounded-full bg-destructive/20 p-2 text-destructive"><ArrowDown className="h-4 w-4" /></span><div><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Despesas</p><p className="text-lg font-semibold tabular-nums text-destructive">{ptCurrency.format(totals.expense)}</p></div></CardContent></Card>
-        <Card className="glass-card flex-1 rounded-xl border-border bg-card"><CardContent className="p-4"><p className="text-xs uppercase tracking-[0.5px] text-muted-foreground">Saldo do mês</p><p className={cn("text-lg font-semibold tabular-nums", totals.balance >= 0 ? "text-success" : "text-destructive")}>{ptCurrency.format(totals.balance)}</p></CardContent></Card>
-        <Card className="glass-card flex-1 rounded-xl border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-xs uppercase tracking-[0.5px] text-primary">Saldo Projetado</p>
-            <p className={cn("text-lg font-semibold tabular-nums", projected.projected >= 0 ? "text-foreground" : "text-destructive")}>
-              {ptCurrency.format(projected.projected)}
-            </p>
-            <p className={cn("text-[11px] tabular-nums", projected.delta >= 0 ? "text-success" : "text-destructive")}>
-              {projected.delta >= 0 ? "+" : ""}{ptCurrency.format(projected.delta)} previstos
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="rounded-xl border-border bg-card">
-        <CardContent className="p-0">
-          {loading ? (
-            <PageSkeleton rows={6} withHeader={false} />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={ArrowLeftRight}
-              title="Nenhuma transação encontrada"
-              description="Adicione sua primeira transação"
-              action={<Button onClick={openCreate}>+ Nova Transação</Button>}
-              className="rounded-none border-0 bg-transparent"
-            />
-          ) : (
-            <>
-              <Table>
-                <TableHeader><TableRow className="border-b border-border bg-background hover:bg-background"><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Data</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Descrição</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Categoria</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Valor</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground">Conta</TableHead><TableHead className="h-11 px-4 text-xs font-semibold uppercase tracking-[0.5px] text-muted-foreground text-right">Ações</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {pageRows.map((tx) => {
-                    const computedStatus = getComputedStatus(tx);
-                    const category = asSingle(tx.categories);
-                    const account = asSingle(tx.accounts);
-                    const card = asSingle(tx.cards);
-                    const installmentLabel = tx.installment_current && tx.installment_total ? ` (${tx.installment_current}/${tx.installment_total})` : "";
-                    const isRecurringRow = Boolean(tx.is_recurring) || Boolean(tx.recurrence_parent_id);
-                    const isInvoicePay = isInvoicePayment(tx);
-                    const valuePrefix = tx.type === "income" ? "+" : tx.type === "expense" ? "-" : "";
-                    // Pagamento de fatura debita a conta mas não é gasto novo — mostrado
-                    // como transferência (info), não como despesa vermelha.
-                    const valueColor = isInvoicePay ? "text-info" : tx.type === "income" ? "text-success" : tx.type === "expense" ? "text-destructive" : "text-info";
-
-                    return (
-                      <TableRow key={tx.id} className="group cursor-pointer border-b border-border bg-transparent hover:bg-secondary" onClick={() => { if (tx.investment_id) { window.location.href = "/investments"; return; } openEdit(tx); }}>
-                        <TableCell className="px-4 py-3 text-sm text-muted-foreground">{formatDateDDMM(tx.date)}</TableCell>
-                        <TableCell className="px-4 py-3 text-sm font-medium text-foreground"><span>{tx.description || "Sem descrição"}</span>{installmentLabel && <span className="text-muted-foreground">{installmentLabel}</span>}{isRecurringRow && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary"><Repeat className="h-3 w-3" />Recorrente</span>}</TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-muted-foreground">{isInvoicePay ? (<div className="flex items-center gap-2 text-info"><CreditCard className="h-3.5 w-3.5" />Pagamento de fatura</div>) : (<div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-muted-foreground" />{category?.name || "Sem categoria"}</div>)}</TableCell>
-                        <TableCell className={cn("px-4 py-3 text-sm font-semibold tabular-nums", valueColor)}>
-                          {computedStatus !== "paid" && (
-                            <span className={cn("mr-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold", computedStatus === "overdue" ? "bg-destructive/20 text-destructive" : "bg-warning/20 text-warning")}>{computedStatus === "overdue" ? "Atrasado" : "Pendente"}</span>
-                          )}
-                          {valuePrefix}
-                          {ptCurrency.format(Number(tx.amount || 0))}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-muted-foreground">{tx.card_id ? <span className="inline-flex items-center gap-1"><CreditCard className="h-3.5 w-3.5" />{card?.name || "Cartão"}</span> : account?.name || "Sem conta"}</TableCell>
-                        <TableCell className="px-4 py-3">{tx.investment_id ? (<div className="flex justify-end"><span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">Investimento</span></div>) : (<div className="flex justify-end gap-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"><button type="button" aria-label="Editar transação" className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); openEdit(tx); }}><Pencil className="h-4 w-4" /></button>{computedStatus !== "paid" && !(tx.card_id && tx.type === "expense") && <button type="button" aria-label="Marcar como paga" className="text-muted-foreground hover:text-success" onClick={(e) => { e.stopPropagation(); void markPaid(tx); }}><CheckCircle className="h-4 w-4" /></button>}<button type="button" aria-label="Excluir transação" className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); openDelete(tx); }}><Trash2 className="h-4 w-4" /></button></div>)}</TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-              <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground"><p>Mostrando {filtered.length === 0 ? 0 : startIndex + 1}-{endIndex} de {filtered.length}</p><div className="flex items-center gap-2"><Button variant="outline" className="h-8 rounded-lg border-border bg-secondary" onClick={() => setPage((prev) => Math.max(prev - 1, 1))} disabled={currentPage <= 1}>Anterior</Button><Button variant="outline" className="h-8 rounded-lg border-border bg-secondary" onClick={() => setPage((prev) => Math.min(prev + 1, pageCount))} disabled={currentPage >= pageCount}>Próxima</Button></div></div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-      </>)}
+          <section aria-label="Transações do mês" className="glass-card rounded-xl px-3.5 pt-3.5">
+            {loading ? (
+              <div className="pb-3.5">
+                <PageSkeleton rows={6} withHeader={false} />
+              </div>
+            ) : filtered.length === 0 ? (
+              <EmptyState
+                icon={ArrowLeftRight}
+                title="Nenhuma transação encontrada"
+                description={filtersActive ? "Nada com esses filtros neste mês" : "Adicione sua primeira transação"}
+                action={<Button onClick={openCreate}><Plus />Nova transação</Button>}
+                className="rounded-none border-0 bg-transparent pb-8"
+              />
+            ) : (
+              <TransacoesTabela
+                rows={pageRows}
+                todayIso={todayIso}
+                total={filtered.length}
+                startIndex={startIndex}
+                endIndex={endIndex}
+                page={currentPage}
+                pageCount={pageCount}
+                onPage={setPage}
+                onOpen={(tx) => (tx.investment_id ? navigate("/investments") : openEdit(tx))}
+                onEdit={openEdit}
+                onPay={(tx) => void markPaid(tx)}
+                onDelete={openDelete}
+              />
+            )}
+          </section>
+        </>
+      )}
 
       <PlannedItemDialog
         open={plannedDialogOpen}

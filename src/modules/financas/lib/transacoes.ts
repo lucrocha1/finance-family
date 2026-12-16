@@ -5,6 +5,50 @@ const brl = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const dayMonth = (date: Date) => date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
+type Related = { id?: string; name?: string };
+
+/** Uma linha de `transactions` como a tela lê (com a categoria, a conta e o cartão juntos). */
+export type TransactionRow = {
+  id: string;
+  user_id: string | null;
+  category_id: string | null;
+  account_id?: string | null;
+  card_id: string | null;
+  description: string | null;
+  amount: number;
+  type: "income" | "expense" | "transfer" | string;
+  status: "paid" | "pending" | string | null;
+  date: string;
+  notes?: string | null;
+  tags?: string[] | null;
+  is_invoice_payment?: boolean | null;
+  is_installment?: boolean | null;
+  installment_current?: number | null;
+  installment_total?: number | null;
+  installment_group_id?: string | null;
+  is_recurring?: boolean | null;
+  recurrence_type?: string | null;
+  recurrence_parent_id?: string | null;
+  transfer_group_id?: string | null;
+  investment_id?: string | null;
+  transfer_direction?: string | null;
+  categories?: (Related & { color?: string | null; type?: string | null; icon?: string | null }) | Related[] | null;
+  accounts?: (Related & { institution?: string | null }) | Related[] | null;
+  cards?: (Related & { brand?: string | null }) | Related[] | null;
+};
+
+export const asSingle = <T,>(value: T | T[] | null | undefined): T | null => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null));
+
+/**
+ * Pago, pendente ou atrasado. Compra no cartão nunca atrasa pela data da compra: quem vence é a fatura,
+ * então fica pendente até a fatura ser paga.
+ */
+export const computedStatus = (tx: Pick<TransactionRow, "status" | "card_id" | "date">, todayIso: string): "paid" | "pending" | "overdue" => {
+  if (tx.status === "paid") return "paid";
+  if (tx.card_id) return "pending";
+  return tx.date < todayIso ? "overdue" : "pending";
+};
+
 export type InstallmentPart = { amountCents: number; date: string };
 
 /**
