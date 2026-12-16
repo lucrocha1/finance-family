@@ -13,6 +13,8 @@ type SegmentedControlProps<T extends string> = {
   size?: "sm" | "md";
   className?: string;
   "aria-label"?: string;
+  /** Mostra a aba ativa sem deixar trocar (o tipo de uma transação na edição). */
+  disabled?: boolean;
 };
 
 // Abas em pílula do design system: trilho branco 4%, aba ativa branco 10%.
@@ -23,6 +25,7 @@ export function SegmentedControl<T extends string>({
   size = "md",
   className,
   "aria-label": ariaLabel,
+  disabled = false,
 }: SegmentedControlProps<T>) {
   return (
     <div role="group" aria-label={ariaLabel} className={cn("inline-flex w-fit shrink-0 rounded-full bg-white/4 p-1", className)}>
@@ -33,11 +36,13 @@ export function SegmentedControl<T extends string>({
             key={option.value}
             type="button"
             aria-pressed={active}
+            disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(
               "whitespace-nowrap rounded-full font-medium transition-colors",
               size === "sm" ? "px-3 py-1 text-xs" : "px-4 py-1.5 text-sm",
-              active ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground",
+              active ? "bg-white/10 text-foreground" : "text-muted-foreground enabled:hover:text-foreground",
+              "disabled:cursor-not-allowed disabled:opacity-60",
             )}
           >
             {option.label}

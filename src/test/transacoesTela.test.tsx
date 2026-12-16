@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
@@ -195,5 +197,15 @@ describe("TransacoesTabela", () => {
     expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     expect(onPage).toHaveBeenCalledWith(2);
+  });
+});
+
+describe("formulário de transação", () => {
+  const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
+
+  it("segue o desenho: Pagar com, Quando em pílulas e a nota do cartão", () => {
+    for (const texto of ["Pagar com", "Uma vez", "Repete", "Parcelado", "Na fatura."]) expect(fonte).toContain(texto);
+    expect(fonte).not.toMatch(/Switch\s+checked=\{isRecurring\}/);
+    expect(fonte).not.toMatch(/Switch\s+checked=\{isInstallment\}/);
   });
 });

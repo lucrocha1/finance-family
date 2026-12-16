@@ -68,6 +68,16 @@ describe("SegmentedControl", () => {
     expect(onChange).toHaveBeenCalledWith("planned");
   });
 
+  it("desligado, mostra a aba ativa e não deixa trocar", () => {
+    const onChange = vi.fn();
+    render(<SegmentedControl disabled value={inicial} onChange={onChange} options={options} />);
+    const outra = screen.getByRole("button", { name: "Planejados (2)" });
+    expect(outra).toBeDisabled();
+    fireEvent.click(outra);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Atuais" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("tamanho pequeno usa texto menor", () => {
     render(<SegmentedControl size="sm" value={inicial} onChange={() => {}} options={options} />);
     expect(screen.getByRole("button", { name: "Atuais" }).className).toMatch(/text-xs/);

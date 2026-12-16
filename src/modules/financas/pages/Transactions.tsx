@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
+  ArrowRight,
   CalendarIcon,
+  CreditCard,
   Download,
   Loader2,
   Plus,
-  TrendingDown,
-  TrendingUp,
 } from "lucide-react";
 import { z } from "zod";
 
@@ -37,7 +37,7 @@ import { PlannedItemDialog } from "@/modules/financas/components/PlannedItemDial
 import { SchedulePlannedDialog } from "@/modules/financas/components/SchedulePlannedDialog";
 import { cn } from "@/lib/utils";
 import { computeMonthResult } from "@/modules/financas/lib/monthResult";
-import { asSingle, computedStatus, saldoDoFim, splitInstallments, type TransactionRow } from "@/modules/financas/lib/transacoes";
+import { asSingle, computedStatus, installmentHint, recurrenceHint, saldoDoFim, splitInstallments, type TransactionRow } from "@/modules/financas/lib/transacoes";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { TransacoesFiltros, type SituacaoFiltro } from "@/modules/financas/components/transacoes/TransacoesFiltros";
 import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
@@ -49,6 +49,14 @@ type CategoryRow = { id: string; name: string; color: string | null; type: strin
 type AccountRow = { id: string; name: string; institution: string | null };
 type CardRow = { id: string; name: string; brand: string | null };
 type RecurrenceType = "weekly" | "monthly" | "yearly";
+
+// Classes do formulário (o desenho: campo 42px, vidro 4%, borda branca 9%).
+const campo = "h-[42px] rounded-lg border-white/9 bg-white/4 text-[13.5px] text-foreground";
+const campoBloco = "space-y-1.75";
+const rotulo = "text-xs font-medium text-muted-foreground";
+const dica = "text-[11.5px] leading-snug text-muted-foreground";
+const caixaEdicao = "rounded-lg border border-white/9 bg-white/3 px-3.5 py-3";
+const trilhoCheio = "grid w-full grid-flow-col auto-cols-fr";
 
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const startOfMonth = (base: Date) => new Date(base.getFullYear(), base.getMonth(), 1);
@@ -809,6 +817,28 @@ const TransactionsPage = () => {
     await loadData();
   };
 
+  // Formulário: o "Quando" e o "Pagar com" saem do estado que já é gravado.
+  type Quando = "once" | "repeat" | "installments";
+  const quando: Quando = formType === "expense" && isInstallment ? "installments" : formType !== "transfer" && isRecurring ? "repeat" : "once";
+  const escolherQuando = (value: Quando) => {
+    setIsRecurring(value === "repeat");
+    setIsInstallment(value === "installments");
+  };
+  const pagarCom: "account" | "card" = formType === "expense" && cardId !== "none" ? "card" : "account";
+  const escolherPagarCom = (value: "account" | "card") => {
+    if (value === "account") setCardId("none");
+    else if (cardId === "none" && cards[0]) setCardId(cards[0].id);
+  };
+  const cartaoEscolhido = cards.find((card) => card.id === cardId);
+  const dataFutura = toISODate(date) > todayIso;
+  const situacaoLabel =
+    formType === "income"
+      ? { paid: "Recebido", pending: "A receber", feito: "recebida" }
+      : formType === "transfer"
+        ? { paid: "Feita", pending: "Pendente", feito: "feita" }
+        : { paid: "Pago", pending: "A pagar", feito: "paga" };
+  const showTransfer = accounts.length >= 2 || editing?.type === "transfer";
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -942,55 +972,49 @@ const TransactionsPage = () => {
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] max-w-[520px] overflow-y-auto rounded-2xl border-border bg-card p-6 shadow-2xl">
-          <DialogHeader><DialogTitle className="text-xl font-bold text-foreground">{editing ? "Editar Transação" : "Nova Transação"}</DialogTitle></DialogHeader>
-          <div className="space-y-4">
-            {(() => {
-              const showTransfer = accounts.length >= 2 || (editing && editing.type === "transfer");
-              const types = [
-                { key: "income", label: "Receita", icon: TrendingUp, active: "border-success bg-success/15 text-success", inactive: "border-success/60 text-success/80" },
-                { key: "expense", label: "Despesa", icon: TrendingDown, active: "border-destructive bg-destructive/15 text-destructive", inactive: "border-destructive/60 text-destructive/80" },
+        <DialogContent className="max-h-[90vh] max-w-[520px] overflow-y-auto rounded-2xl p-6">
+          <DialogHeader><DialogTitle className="text-lg font-semibold text-foreground">{editing ? "Editar transação" : "Nova transação"}</DialogTitle></DialogHeader>
+          <div className="space-y-4.5">
+            <SegmentedControl
+              aria-label="Tipo"
+              disabled={Boolean(editing)}
+              className={trilhoCheio}
+              value={formType}
+              onChange={setFormType}
+              options={[
+                { value: "expense", label: <span className="inline-flex items-center gap-1.5"><span className="h-[7px] w-[7px] rounded-full bg-destructive" />Despesa</span> },
+                { value: "income", label: <span className="inline-flex items-center gap-1.5"><span className="h-[7px] w-[7px] rounded-full bg-success" />Receita</span> },
                 ...(showTransfer
-                  ? [{ key: "transfer", label: "Transferência", icon: ArrowLeftRight, active: "border-info bg-info/15 text-info", inactive: "border-info/60 text-info/80" }]
+                  ? [{ value: "transfer" as const, label: <span className="inline-flex items-center gap-1.5"><span className="h-[7px] w-[7px] rounded-full bg-muted-foreground" />Transferência</span> }]
                   : []),
-              ];
-              return (
-                <div className={cn("grid gap-2", showTransfer ? "grid-cols-3" : "grid-cols-2")}>
-                  {types.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      disabled={Boolean(editing)}
-                      onClick={() => setFormType(item.key as "income" | "expense" | "transfer")}
-                      className={cn("h-10 rounded-lg border text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60", formType === item.key ? item.active : item.inactive)}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <item.icon className="h-4 w-4" />
-                        {item.label}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              );
-            })()}
+              ]}
+            />
 
             {editing?.is_installment && editing.installment_current && editing.installment_total && (
-              <div className="space-y-2 rounded-lg border border-border bg-secondary/40 p-3"><p className="text-sm text-foreground">Parcela {editing.installment_current} de {editing.installment_total}</p><div className="flex items-center justify-between"><Label className="text-sm text-foreground">Editar todas as parcelas?</Label><Switch checked={editAllInstallments} onCheckedChange={setEditAllInstallments} /></div></div>
+              <div className={caixaEdicao}>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm text-foreground">Parcela {editing.installment_current} de {editing.installment_total}</p>
+                    <Label htmlFor="tx-editar-parcelas" className="text-xs font-normal text-muted-foreground">Editar todas as parcelas?</Label>
+                  </div>
+                  <Switch id="tx-editar-parcelas" checked={editAllInstallments} onCheckedChange={setEditAllInstallments} />
+                </div>
+              </div>
             )}
 
             {editing && (editing.is_recurring || editing.recurrence_parent_id) && !editing.installment_group_id && (
-              <div className="space-y-3 rounded-lg border border-border bg-secondary/40 p-3">
-                <div className="flex items-center justify-between">
+              <div className={cn(caixaEdicao, "space-y-3")}>
+                <div className="flex items-center justify-between gap-3">
                   <div>
-                    <Label className="text-sm text-foreground">Editar todas as ocorrências?</Label>
+                    <Label htmlFor="tx-editar-serie" className="text-sm font-normal text-foreground">Editar todas as ocorrências?</Label>
                     <p className="text-xs text-muted-foreground">Aplica valor/descrição/categoria/conta a toda a série (mantém as datas)</p>
                   </div>
-                  <Switch checked={editAllRecurrences} onCheckedChange={setEditAllRecurrences} />
+                  <Switch id="tx-editar-serie" checked={editAllRecurrences} onCheckedChange={setEditAllRecurrences} />
                 </div>
                 <Button
                   type="button"
                   variant="outline"
-                  className="w-full rounded-lg border-destructive/40 text-destructive hover:bg-destructive/10"
+                  className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => editing && void endRecurrence(editing)}
                 >
                   Encerrar recorrência (parar futuras)
@@ -998,99 +1022,221 @@ const TransactionsPage = () => {
               </div>
             )}
 
-            <div className="space-y-2"><Label className="text-xs text-muted-foreground">Descrição</Label><Input value={description} onChange={(e) => setDescription(e.target.value.slice(0, 120))} placeholder="Ex: Supermercado, Salário, Aluguel..." className="h-[42px] rounded-lg border-border bg-secondary text-foreground" /></div>
-            <div className="space-y-2"><Label className="text-xs text-muted-foreground">Valor</Label><div className="relative"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">R$</span><Input inputMode="numeric" value={amountDisplay.replace("R$", "").trim()} onChange={(e) => setAmountDigits(e.target.value.replace(/\D/g, "").slice(0, 12))} className="h-[42px] rounded-lg border-border bg-secondary pl-11 text-lg font-semibold text-foreground" /></div></div>
-            <div className="space-y-2"><Label className="text-xs text-muted-foreground">Data</Label><Popover><PopoverTrigger asChild><Button type="button" variant="outline" className="h-[42px] w-full justify-start rounded-lg border-border bg-secondary text-left font-normal"><CalendarIcon className="mr-2 h-4 w-4" />{date.toLocaleDateString("pt-BR")}</Button></PopoverTrigger><PopoverContent align="start" className="w-auto border-border bg-card p-0"><Calendar mode="single" selected={date} onSelect={(value) => { if (value) { setDate(value); if (toISODate(value) > toISODate(new Date())) setStatus("pending"); } }} initialFocus className="p-3 pointer-events-auto" /></PopoverContent></Popover></div>
-            <div className="space-y-2"><Label className="text-xs text-muted-foreground">Status</Label><Select value={status} onValueChange={(value) => setStatus(value as "paid" | "pending")} disabled={toISODate(date) > toISODate(new Date())}><SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground"><SelectValue /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="paid">Pago</SelectItem><SelectItem value="pending">Pendente</SelectItem></SelectContent></Select>{toISODate(date) > toISODate(new Date()) && <p className="text-xs text-muted-foreground">Data futura entra como Pendente — vira paga quando você marcar.</p>}</div>
-
-            {formType !== "transfer" && (
-              <div className="space-y-2"><Label className="text-xs text-muted-foreground">Categoria</Label>{filteredCategories.length ? <Select value={categoryId || "none"} onValueChange={(value) => setCategoryId(value === "none" ? "" : value)}><SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground">{filteredCategories.map((category) => <SelectItem key={category.id} value={category.id}><span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-muted-foreground" />{category.icon ? `${category.icon} ` : ""}{category.name}</span></SelectItem>)}</SelectContent></Select> : <p className="text-sm text-muted-foreground">Nenhuma categoria</p>}</div>
+            {editing && formType === "transfer" && (
+              <p className={cn(caixaEdicao, "text-xs text-muted-foreground")}>Transferência entre contas — a edição de valor, data, descrição e status é aplicada às duas pernas. Para trocar as contas de origem/destino, exclua e recrie a transferência.</p>
             )}
 
-            {formType === "transfer" ? (
-              editing ? (
-                <p className="rounded-lg border border-border bg-secondary/30 p-3 text-xs text-muted-foreground">Transferência entre contas — a edição de valor, data, descrição e status é aplicada às duas pernas. Para trocar as contas de origem/destino, exclua e recrie a transferência.</p>
+            <div className={campoBloco}>
+              <Label htmlFor="tx-valor" className={rotulo}>Valor</Label>
+              <div className="flex h-[60px] items-center gap-2.5 rounded-lg border border-white/9 bg-white/4 px-4 focus-within:border-white/30">
+                <span className="text-[15px] font-medium text-muted-foreground">R$</span>
+                <input
+                  id="tx-valor"
+                  inputMode="numeric"
+                  value={amountDisplay.replace("R$", "").trim()}
+                  onChange={(e) => setAmountDigits(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                  className="min-w-0 flex-1 bg-transparent text-[28px] font-light tracking-tight text-foreground tabular-nums outline-none"
+                />
+              </div>
+              {quando === "installments" && amountCents > 0 && (
+                <p className={dica}>{installmentHint(amountCents, installments, toISODate(date))}</p>
+              )}
+            </div>
+
+            <div className={campoBloco}>
+              <Label htmlFor="tx-descricao" className={rotulo}>Descrição</Label>
+              <Input id="tx-descricao" value={description} onChange={(e) => setDescription(e.target.value.slice(0, 120))} placeholder="Ex.: Mercado, Salário, Aluguel" className={campo} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3.5">
+              {formType !== "transfer" && (
+                <div className={cn(campoBloco, "min-w-0")}>
+                  <Label htmlFor="tx-categoria" className={rotulo}>Categoria</Label>
+                  {filteredCategories.length ? (
+                    <Select value={categoryId || "none"} onValueChange={(value) => setCategoryId(value === "none" ? "" : value)}>
+                      <SelectTrigger id="tx-categoria" className={campo}><SelectValue placeholder="Selecione" /></SelectTrigger>
+                      <SelectContent className="border-border bg-card text-card-foreground">
+                        {filteredCategories.map((category) => (
+                          <SelectItem key={category.id} value={category.id}>
+                            <span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-muted-foreground" />{category.icon ? `${category.icon} ` : ""}{category.name}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <p className="flex h-[42px] items-center text-sm text-muted-foreground">Nenhuma categoria</p>
+                  )}
+                </div>
+              )}
+              <div className={cn(campoBloco, "min-w-0")}>
+                <Label htmlFor="tx-data" className={rotulo}>Data</Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button id="tx-data" type="button" variant="outline" className={cn(campo, "w-full justify-start gap-2 px-3.5 font-normal")}>
+                      <CalendarIcon className="h-4 w-4 text-muted-foreground" />
+                      <span className="tabular-nums">{date.toLocaleDateString("pt-BR")}</span>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-auto border-border bg-card p-0">
+                    <Calendar mode="single" selected={date} onSelect={(value) => { if (value) { setDate(value); if (toISODate(value) > toISODate(new Date())) setStatus("pending"); } }} initialFocus className="p-3 pointer-events-auto" />
+                  </PopoverContent>
+                </Popover>
+              </div>
+            </div>
+
+            {formType === "transfer" && !editing && (
+              <div className="grid grid-cols-[minmax(0,1fr)_24px_minmax(0,1fr)] items-end gap-2.5">
+                <div className={cn(campoBloco, "min-w-0")}>
+                  <Label htmlFor="tx-origem" className={rotulo}>De</Label>
+                  <Select value={fromAccountId || "none"} onValueChange={(value) => setFromAccountId(value === "none" ? "" : value)}>
+                    <SelectTrigger id="tx-origem" className={campo}><SelectValue placeholder="Selecione" /></SelectTrigger>
+                    <SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <ArrowRight className="mb-[13px] h-4 w-4 justify-self-center text-muted-foreground" aria-hidden="true" />
+                <div className={cn(campoBloco, "min-w-0")}>
+                  <Label htmlFor="tx-destino" className={rotulo}>Para</Label>
+                  <Select value={toAccountId || "none"} onValueChange={(value) => setToAccountId(value === "none" ? "" : value)}>
+                    <SelectTrigger id="tx-destino" className={campo}><SelectValue placeholder="Selecione" /></SelectTrigger>
+                    <SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
+
+            {formType === "expense" && (
+              <div className={campoBloco}>
+                <p className={rotulo}>Pagar com</p>
+                {cards.length > 0 && (
+                  <SegmentedControl
+                    aria-label="Pagar com"
+                    className={trilhoCheio}
+                    value={pagarCom}
+                    onChange={escolherPagarCom}
+                    options={[
+                      { value: "account", label: "Conta" },
+                      { value: "card", label: "Cartão" },
+                    ]}
+                  />
+                )}
+                {pagarCom === "card" ? (
+                  <Select value={cardId} onValueChange={setCardId}>
+                    <SelectTrigger aria-label="Cartão" className={campo}><SelectValue /></SelectTrigger>
+                    <SelectContent className="border-border bg-card text-card-foreground">{cards.map((card) => <SelectItem key={card.id} value={card.id}>{card.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                ) : (
+                  <Select value={accountId || "none"} onValueChange={(value) => setAccountId(value === "none" ? "" : value)}>
+                    <SelectTrigger aria-label="Conta" className={campo}><SelectValue placeholder="Selecione a conta" /></SelectTrigger>
+                    <SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                )}
+                {cards.length === 0 && (
+                  <p className={dica}>
+                    Nenhum cartão cadastrado.{" "}
+                    <button type="button" onClick={() => { setOpen(false); window.location.href = "/cards"; }} className="font-semibold text-foreground underline-offset-2 hover:underline">Cadastrar agora</button>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {formType === "income" && (
+              <div className={campoBloco}>
+                <Label htmlFor="tx-conta" className={rotulo}>Conta</Label>
+                <Select value={accountId || "none"} onValueChange={(value) => setAccountId(value === "none" ? "" : value)}>
+                  <SelectTrigger id="tx-conta" className={campo}><SelectValue placeholder="Selecione" /></SelectTrigger>
+                  <SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className={campoBloco}>
+              <p className={rotulo}>Situação</p>
+              {pagarCom === "card" ? (
+                <div className="flex items-center gap-2.5 rounded-lg border border-dashed border-white/14 px-3.5 py-[11px] text-[12.5px] text-muted-foreground">
+                  <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span><b className="font-semibold text-foreground">Na fatura.</b> Compra no cartão é paga junto com a fatura do {cartaoEscolhido?.name ?? "cartão"}.</span>
+                </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2"><div className="space-y-2"><Label className="text-xs text-muted-foreground">De (conta origem)</Label><Select value={fromAccountId || "none"} onValueChange={(value) => setFromAccountId(value === "none" ? "" : value)}><SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label className="text-xs text-muted-foreground">Para (conta destino)</Label><Select value={toAccountId || "none"} onValueChange={(value) => setToAccountId(value === "none" ? "" : value)}><SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent></Select></div></div>
-              )
-            ) : formType === "expense" ? (
-              <>
-                <div className="space-y-2"><Label className="text-xs text-muted-foreground">Cartão (opcional)</Label><Select value={cardId} onValueChange={setCardId}><SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground"><SelectValue /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground"><SelectItem value="none">Sem cartão</SelectItem>{cards.map((card) => <SelectItem key={card.id} value={card.id}>{card.name}</SelectItem>)}</SelectContent></Select>{cards.length === 0 && <p className="text-xs text-muted-foreground">Nenhum cartão cadastrado. <button type="button" onClick={() => { setOpen(false); window.location.href = "/cards"; }} className="font-semibold text-primary underline-offset-2 hover:underline">Cadastrar agora</button></p>}</div>
-                {cardId === "none" && <div className="space-y-2"><Label className="text-xs text-muted-foreground">Conta</Label><Select value={accountId || "none"} onValueChange={(value) => setAccountId(value === "none" ? "" : value)}><SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent></Select></div>}
-              </>
-            ) : (
-              <div className="space-y-2"><Label className="text-xs text-muted-foreground">Conta</Label><Select value={accountId || "none"} onValueChange={(value) => setAccountId(value === "none" ? "" : value)}><SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent></Select></div>
-            )}
+                <>
+                  <SegmentedControl
+                    aria-label="Situação"
+                    disabled={dataFutura}
+                    className={trilhoCheio}
+                    value={dataFutura ? "pending" : status}
+                    onChange={setStatus}
+                    options={[
+                      { value: "paid", label: situacaoLabel.paid },
+                      { value: "pending", label: situacaoLabel.pending },
+                    ]}
+                  />
+                  {dataFutura && <p className={dica}>Com data futura, entra como pendente e vira {situacaoLabel.feito} quando você marcar.</p>}
+                </>
+              )}
+            </div>
 
             {formType !== "transfer" && !editing && (
-              <div className="space-y-3 rounded-lg border border-border bg-secondary/30 p-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <Label className="text-sm font-medium text-foreground">Repetir</Label>
-                    <p className="text-xs text-muted-foreground">Cria uma {formType === "income" ? "receita" : "despesa"} recorrente</p>
-                  </div>
-                  <Switch
-                    checked={isRecurring}
-                    onCheckedChange={(checked) => {
-                      setIsRecurring(checked);
-                      if (checked) setIsInstallment(false);
-                    }}
-                  />
-                </div>
-                {isRecurring && (
-                  <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground">Frequência</Label>
+              <div className={campoBloco}>
+                <p className={rotulo}>Quando</p>
+                <SegmentedControl
+                  aria-label="Quando"
+                  className={trilhoCheio}
+                  value={quando}
+                  onChange={escolherQuando}
+                  options={[
+                    { value: "once", label: "Uma vez" },
+                    { value: "repeat", label: "Repete" },
+                    ...(formType === "expense" ? [{ value: "installments" as const, label: "Parcelado" }] : []),
+                  ]}
+                />
+                {quando === "repeat" && (
+                  <div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-3">
                     <Select value={recurrenceType} onValueChange={(value) => setRecurrenceType(value as RecurrenceType)}>
-                      <SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground"><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label="Frequência" className={campo}><SelectValue /></SelectTrigger>
                       <SelectContent className="border-border bg-card text-card-foreground">
-                        <SelectItem value="weekly">Semanal</SelectItem>
                         <SelectItem value="monthly">Mensal</SelectItem>
+                        <SelectItem value="weekly">Semanal</SelectItem>
                         <SelectItem value="yearly">Anual</SelectItem>
                       </SelectContent>
                     </Select>
+                    <p className={dica}>{recurrenceHint(recurrenceType, toISODate(date))}</p>
+                  </div>
+                )}
+                {quando === "installments" && (
+                  <div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-3">
+                    <div className="flex h-[42px] items-center gap-2 rounded-lg border border-white/9 bg-white/4 px-3.5 focus-within:border-white/30">
+                      <input
+                        aria-label="Número de parcelas"
+                        type="number"
+                        min={2}
+                        max={48}
+                        value={installments}
+                        onChange={(e) => setInstallments(Math.min(48, Math.max(2, Number(e.target.value) || 2)))}
+                        className="w-12 min-w-0 bg-transparent text-[13.5px] text-foreground tabular-nums outline-none"
+                      />
+                      <span className="text-[12.5px] text-muted-foreground">parcelas</span>
+                    </div>
+                    <p className={dica}>De 2 a 48. Cada parcela cai no mesmo dia dos meses seguintes.</p>
                   </div>
                 )}
               </div>
             )}
 
-            {formType === "expense" && !editing && (
-              <div className="space-y-3 rounded-lg border border-border bg-secondary/30 p-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <Label className="text-sm font-medium text-foreground">Parcelar</Label>
-                    <p className="text-xs text-muted-foreground">Divide o valor em várias parcelas mensais</p>
-                  </div>
-                  <Switch
-                    checked={isInstallment}
-                    onCheckedChange={(checked) => {
-                      setIsInstallment(checked);
-                      if (checked) setIsRecurring(false);
-                    }}
-                  />
-                </div>
-                {isInstallment && (
-                  <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground">Número de parcelas (2 a 48)</Label>
-                    <Input
-                      type="number"
-                      min={2}
-                      max={48}
-                      value={installments}
-                      onChange={(e) => setInstallments(Math.min(48, Math.max(2, Number(e.target.value) || 2)))}
-                      className="h-[42px] rounded-lg border-border bg-secondary text-foreground"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="space-y-2"><Label className="text-xs text-muted-foreground">Tags (opcional)</Label><TagsInput value={tags} onChange={setTags} placeholder="ex: trabalho, viagem, presente" /></div>
-            <div className="space-y-2"><Label className="text-xs text-muted-foreground">Notas</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 600))} rows={3} className="resize-y rounded-lg border-border bg-secondary text-foreground" /></div>
+            <div className={campoBloco}>
+              <Label className={rotulo}>Tags</Label>
+              <TagsInput value={tags} onChange={setTags} placeholder="ex: trabalho, viagem, presente" />
+            </div>
+            <div className={campoBloco}>
+              <Label htmlFor="tx-notas" className={rotulo}>Notas</Label>
+              <Textarea id="tx-notas" value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 600))} rows={3} placeholder="Opcional" className="resize-y rounded-lg border-white/9 bg-white/4 text-[13.5px] text-foreground" />
+            </div>
             {formError && <p className="text-sm text-destructive">{formError}</p>}
 
-            <div className="flex items-center justify-between gap-2 pt-2">
-              {editing ? <Button variant="destructive" className="h-10 rounded-lg" onClick={() => openDelete(editing)}>Excluir</Button> : <span />}
-              <div className="flex items-center gap-2"><Button variant="outline" className="h-10 rounded-lg border-border bg-secondary text-muted-foreground" onClick={() => { setOpen(false); resetForm(); }}>Cancelar</Button><Button className="h-10 rounded-lg px-4 font-semibold" onClick={persist} disabled={!canSave || saving}>{saving ? <><Loader2 className="h-4 w-4 animate-spin" />Salvando...</> : editing ? "Salvar alterações" : "Salvar"}</Button></div>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {editing ? <Button variant="destructive" className="h-10 px-[18px]" onClick={() => openDelete(editing)}>Excluir</Button> : <span />}
+              <div className="flex items-center gap-2">
+                <Button variant="outline" className="h-10 px-[18px] text-muted-foreground" onClick={() => { setOpen(false); resetForm(); }}>Cancelar</Button>
+                <Button className="h-10 px-[18px] font-semibold" onClick={persist} disabled={!canSave || saving}>{saving ? <><Loader2 className="h-4 w-4 animate-spin" />Salvando...</> : editing ? "Salvar alterações" : "Salvar"}</Button>
+              </div>
             </div>
           </div>
         </DialogContent>
