@@ -56,6 +56,8 @@ describe("AppLayout no computador", () => {
     expect(screen.getByRole("menuitem", { name: "Sair" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Perfil" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Configurações" })).toBeInTheDocument();
+    // No menu aberto (e na gaveta do celular) a lista abre para cima, sem sair da tela.
+    expect(screen.getByRole("menu")).toHaveAttribute("data-side", "top");
   });
 });
 

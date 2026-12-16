@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useEnsureRecurrencesUpTo } from "@/modules/financas/hooks/useEnsureRecurrencesUpTo";
 import type { PaidMovement } from "@/modules/financas/lib/cashSeries";
 import type { CardCommitment } from "@/modules/financas/lib/cardSpent";
@@ -77,11 +78,14 @@ const toPaidMovement = (row: PaidRow): PaidMovement | null => {
   return null;
 };
 
-export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, monthEnd: Date): VisaoGeralData => {
+export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, monthEnd: Date, today: Date): VisaoGeralData => {
   const [data, setData] = useState<VisaoGeralData>({ loading: true, loaded: false, ...EMPTY });
 
   // Recorrências materializadas até o mês visto; quando novas linhas entram, a versão muda e recarrega.
   const { version: recurrenceVersion } = useEnsureRecurrencesUpTo(monthEnd);
+
+  // O dia de hoje entra na leitura (janela do caixa projetado): quando o dia vira, lê de novo.
+  const todayTime = today.getTime();
 
   useEffect(() => {
     if (!userId) {
@@ -92,13 +96,12 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
 
     const load = async () => {
       setData((prev) => ({ ...prev, loading: true }));
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const day = new Date(todayTime);
       const prevMonthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1);
       const prevMonthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth(), 0);
       // Janela cumulativa do caixa projetado: de min(início do mês, hoje) ao fim do mês visto.
       // Começa no início do mês para incluir o que venceu e não foi pago (ainda vai sair do caixa).
-      const cumulativeStartIso = toISODate(monthStart < today ? monthStart : today);
+      const cumulativeStartIso = toISODate(monthStart < day ? monthStart : day);
       const cumulativeEndIso = toISODate(monthEnd);
       const TX_COLUMNS =
         "id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, investment_id, transfer_direction, is_installment, is_recurring, categories ( id, name )";
@@ -123,8 +126,8 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
             .select("card_id, amount, date, status")
             .eq("type", "expense")
             .not("card_id", "is", null)
-            .gte("date", toISODate(new Date(Math.min(Date.now() - 60 * 86400000, monthStart.getTime() - 60 * 86400000))))
-            .lte("date", toISODate(new Date(Math.max(Date.now() + 90 * 86400000, monthEnd.getTime() + 30 * 86400000)))),
+            .gte("date", toISODate(new Date(Math.min(todayTime - 60 * 86400000, monthStart.getTime() - 60 * 86400000))))
+            .lte("date", toISODate(new Date(Math.max(todayTime + 90 * 86400000, monthEnd.getTime() + 30 * 86400000)))),
           // Pendências fora do cartão na janela cumulativa.
           supabase
             .from("transactions")
@@ -143,13 +146,19 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
             .lte("due_date", cumulativeEndIso),
           supabase.from("investments").select("type, amount_invested, current_value"),
           // Movimento pago fora do cartão do início do mês em diante (sem teto): a linha cheia do caixa.
-          supabase
-            .from("transactions")
-            .select("id, amount, type, date, description, investment_id, transfer_direction")
-            .eq("status", "paid")
-            .is("card_id", null)
-            .in("type", ["income", "expense", "transfer"])
-            .gte("date", toISODate(monthStart)),
+          // Num mês antigo passa fácil de 1000 linhas (o limite do Supabase por consulta): lido em páginas.
+          fetchAllRows((from, to) =>
+            supabase
+              .from("transactions")
+              .select("id, amount, type, date, description, investment_id, transfer_direction")
+              .eq("status", "paid")
+              .is("card_id", null)
+              .in("type", ["income", "expense", "transfer"])
+              .gte("date", toISODate(monthStart))
+              .order("date", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to),
+          ),
           // Transações criadas ao pagar uma dívida: ficam fora da DRE (dívida é só caixa).
           supabase.from("debt_payments").select("transaction_id").not("transaction_id", "is", null),
         ]);
@@ -177,7 +186,7 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
     return () => {
       cancelled = true;
     };
-  }, [userId, monthStart, monthEnd, recurrenceVersion]);
+  }, [userId, monthStart, monthEnd, todayTime, recurrenceVersion]);
 
   return data;
 };

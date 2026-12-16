@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, RefreshCw, Send } from
 import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
+import { useToday } from "@/hooks/useToday";
 import { CaixaPanel } from "@/modules/financas/components/visao-geral/CaixaPanel";
 import { CartoesPanel, type CardOverview } from "@/modules/financas/components/visao-geral/CartoesPanel";
 import { CategoriasPanel } from "@/modules/financas/components/visao-geral/CategoriasPanel";
@@ -16,7 +17,7 @@ import { useUpcomingDueDates } from "@/modules/financas/hooks/useUpcomingDueDate
 import { useVisaoGeralData } from "@/modules/financas/hooks/useVisaoGeralData";
 import { getOpenInvoiceWindow } from "@/modules/financas/lib/cardCycle";
 import { computeSpentByCard } from "@/modules/financas/lib/cardSpent";
-import { buildCashSeries } from "@/modules/financas/lib/cashSeries";
+import { buildCashSeries, monthNetChange } from "@/modules/financas/lib/cashSeries";
 import { computeMonthResult, summarizeMonthExtras } from "@/modules/financas/lib/monthResult";
 import { computeProjectedCash, listProjectedCashEvents, type ProjectedCashInput } from "@/modules/financas/lib/projectedCash";
 
@@ -39,16 +40,13 @@ const DashboardPage = () => {
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
   const monthStart = useMemo(() => startOfMonth(selectedMonth), [selectedMonth]);
   const monthEnd = useMemo(() => endOfMonth(selectedMonth), [selectedMonth]);
-  const today = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
+  // Vira sozinho à meia-noite e ao voltar para o app (o app instalado fica aberto de um dia para o outro).
+  const today = useToday();
   const todayIso = toISODate(today);
   const isCurrentMonth = selectedMonth.getFullYear() === today.getFullYear() && selectedMonth.getMonth() === today.getMonth();
   const monthKind = monthEnd < today ? "past" : isCurrentMonth ? "current" : "future";
 
-  const data = useVisaoGeralData(user?.id, monthStart, monthEnd);
+  const data = useVisaoGeralData(user?.id, monthStart, monthEnd, today);
 
   const totalBankBalance = useMemo(() => data.accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0), [data.accounts]);
 
@@ -80,6 +78,11 @@ const DashboardPage = () => {
       }),
     [data.paidMovements, monthEnd, monthStart, projectionInput, today, totalBankBalance],
   );
+  // Quanto o caixa andou no mês (o antigo "±R$ X no mês" do Fluxo de Caixa).
+  const monthNet = useMemo(
+    () => monthNetChange({ monthStart, monthEnd, today, totalBankBalance, paidMovements: data.paidMovements, projectedEvents: [] }),
+    [data.paidMovements, monthEnd, monthStart, today, totalBankBalance],
+  );
 
   const monthResult = useMemo(
     () => computeMonthResult(data.transactions, { todayIso, debtPaymentTxIds: data.debtPaymentTxIds }),
@@ -104,11 +107,11 @@ const DashboardPage = () => {
           const startIso = toISODate(window.invoiceStart);
           const endIso = toISODate(window.invoiceEnd);
           // Só o que ainda não foi pago: parte quitada sai do total a pagar.
-          const total = data.cardTransactions
-            .filter((tx) => tx.card_id === card.id && tx.date >= startIso && tx.date <= endIso && tx.status !== "paid")
-            .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+          const open = data.cardTransactions.filter((tx) => tx.card_id === card.id && tx.date >= startIso && tx.date <= endIso && tx.status !== "paid");
+          const total = open.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
           openInvoice = {
             total,
+            count: open.length,
             invoiceEnd: window.invoiceEnd,
             dueDate: window.dueDate,
             daysToClose: daysBetween(today, window.invoiceEnd),
@@ -197,6 +200,7 @@ const DashboardPage = () => {
             accountCount={data.accounts.length}
             projection={projection}
             series={series}
+            monthNet={monthNet}
             loading={data.loading}
           />
 

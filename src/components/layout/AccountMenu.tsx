@@ -63,7 +63,7 @@ export const AccountMenu = ({ collapsed, onNavigate }: AccountMenuProps) => {
           {!collapsed && <span className="truncate">{displayName}</span>}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="end" className="w-56 rounded-xl border-border bg-card text-card-foreground shadow-2xl">
+      <DropdownMenuContent side={collapsed ? "right" : "top"} align={collapsed ? "end" : "start"} className="w-56 rounded-xl border-border bg-card text-card-foreground shadow-2xl">
         <DropdownMenuItem onClick={() => go("/settings")}>Perfil</DropdownMenuItem>
         <DropdownMenuItem onClick={() => go("/settings")}>Configurações</DropdownMenuItem>
         <DropdownMenuSeparator className="bg-border" />

@@ -13,11 +13,13 @@ type CaixaPanelProps = {
   accountCount: number;
   projection: ProjectedCashResult;
   series: CashSeriesDay[];
+  /** Quanto o caixa andou no mês visto (monthNetChange); null num mês futuro. */
+  monthNet: number | null;
   loading: boolean;
 };
 
 // Caixa (DFC): dinheiro nas contas. Saldo atual, o previsto para o fim do mês visto e o saldo dia a dia.
-export const CaixaPanel = ({ monthStart, monthEnd, today, totalBankBalance, accountCount, projection, series, loading }: CaixaPanelProps) => {
+export const CaixaPanel = ({ monthStart, monthEnd, today, totalBankBalance, accountCount, projection, series, monthNet, loading }: CaixaPanelProps) => {
   const todayStart = new Date(today);
   todayStart.setHours(0, 0, 0, 0);
   const isPast = monthEnd < todayStart;
@@ -41,6 +43,11 @@ export const CaixaPanel = ({ monthStart, monthEnd, today, totalBankBalance, acco
           <p className="mt-1 text-xs text-muted-foreground">
             Soma de {plural(accountCount, "conta", "contas")} · hoje, {dayMonth(todayStart)}
           </p>
+          {isCurrent && monthNet !== null && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              <span className={cn("font-medium", monthNet >= 0 ? "text-success" : "text-destructive")}>{signedBrl(monthNet)}</span> no mês, até hoje
+            </p>
+          )}
         </div>
 
         {isPast ? (
@@ -49,7 +56,15 @@ export const CaixaPanel = ({ monthStart, monthEnd, today, totalBankBalance, acco
             <p className={cn("metric-value mt-1 text-4xl font-light tracking-tight sm:text-5xl", endOfPastMonth < 0 && "text-destructive")}>
               {brl(endOfPastMonth)}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">No fim daquele mês</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              No fim daquele mês
+              {monthNet !== null && (
+                <>
+                  {" · "}
+                  <span className={cn("font-medium", monthNet >= 0 ? "text-success" : "text-destructive")}>{signedBrl(monthNet)}</span> no mês
+                </>
+              )}
+            </p>
           </div>
         ) : (
           <div className="sm:border-l sm:border-border sm:pl-6">

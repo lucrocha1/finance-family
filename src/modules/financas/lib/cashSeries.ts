@@ -62,3 +62,21 @@ export const buildCashSeries = (input: CashSeriesInput): CashSeriesDay[] => {
     return { date, day, realized, projected, items };
   });
 };
+
+// Quanto o caixa andou no mês (o antigo "±R$ X no mês"): o que foi pago dentro do mês visto, pela
+// mesma data efetiva da linha cheia. No mês atual vai do dia 1 até hoje; num mês passado é o fim
+// da linha menos o saldo da véspera do dia 1. Mês futuro ainda não andou: null.
+export const monthNetChange = (input: CashSeriesInput): number | null => {
+  const todayDate = new Date(input.today);
+  todayDate.setHours(0, 0, 0, 0);
+  const todayIso = toIso(todayDate);
+  const startIso = toIso(input.monthStart);
+  const endIso = toIso(input.monthEnd);
+  if (startIso > todayIso) return null;
+  return sum(
+    input.paidMovements.filter((m) => {
+      const effective = m.date < todayIso ? m.date : todayIso;
+      return effective >= startIso && effective <= endIso;
+    }),
+  );
+};

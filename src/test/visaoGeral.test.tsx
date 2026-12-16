@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 
 import { CaixaPanel } from "@/modules/financas/components/visao-geral/CaixaPanel";
+import { CartoesPanel, type CardOverview } from "@/modules/financas/components/visao-geral/CartoesPanel";
 import { CategoriasPanel } from "@/modules/financas/components/visao-geral/CategoriasPanel";
 import { ResultadoPanel } from "@/modules/financas/components/visao-geral/ResultadoPanel";
-import { buildCashSeries } from "@/modules/financas/lib/cashSeries";
+import { buildCashSeries, monthNetChange } from "@/modules/financas/lib/cashSeries";
 import type { MonthExtras } from "@/modules/financas/lib/monthResult";
 import type { ProjectedCashResult } from "@/modules/financas/lib/projectedCash";
 
@@ -33,15 +34,15 @@ const projecao: ProjectedCashResult = {
   investmentInflow: 0,
 };
 
-const serie = (monthStart: Date, monthEnd: Date, comMovimento = true) =>
-  buildCashSeries({
-    monthStart,
-    monthEnd,
-    today: hoje,
-    totalBankBalance: 12480.35,
-    paidMovements: comMovimento ? [{ date: "2026-11-28", amount: -100, label: "Farmácia" }, { date: "2026-12-10", amount: -50, label: "Mercado" }] : [],
-    projectedEvents: comMovimento ? [{ date: "2026-12-21", amount: -1840, label: "Fatura Nubank", kind: "invoice" }] : [],
-  });
+const entradaSerie = (monthStart: Date, monthEnd: Date, comMovimento = true) => ({
+  monthStart,
+  monthEnd,
+  today: hoje,
+  totalBankBalance: 12480.35,
+  paidMovements: comMovimento ? [{ date: "2026-11-28", amount: -100, label: "Farmácia" }, { date: "2026-12-10", amount: -50, label: "Mercado" }] : [],
+  projectedEvents: comMovimento ? [{ date: "2026-12-21", amount: -1840, label: "Fatura Nubank", kind: "invoice" as const }] : [],
+});
+const serie = (monthStart: Date, monthEnd: Date, comMovimento = true) => buildCashSeries(entradaSerie(monthStart, monthEnd, comMovimento));
 
 const caixa = (monthStart: Date, monthEnd: Date, comMovimento = true) =>
   render(
@@ -54,12 +55,23 @@ const caixa = (monthStart: Date, monthEnd: Date, comMovimento = true) =>
         accountCount={4}
         projection={projecao}
         series={serie(monthStart, monthEnd, comMovimento)}
+        monthNet={monthNetChange(entradaSerie(monthStart, monthEnd, comMovimento))}
         loading={false}
       />
     </MemoryRouter>,
   );
 
 describe("CaixaPanel (DFC)", () => {
+  it("mês atual: quanto o caixa andou no mês até hoje", () => {
+    caixa(new Date(2026, 11, 1), new Date(2026, 11, 31));
+    expect(screen.getByText(/no mês, até hoje/).textContent).toMatch(/-R\$\s50,00 no mês, até hoje/);
+  });
+
+  it("mês passado: quanto o caixa andou naquele mês", () => {
+    caixa(new Date(2026, 10, 1), new Date(2026, 10, 30));
+    expect(screen.getByText(/No fim daquele mês/).textContent).toMatch(/-R\$\s100,00 no mês/);
+  });
+
   it("mês atual: saldo atual e previsto para o último dia, com o que entra e sai", () => {
     caixa(new Date(2026, 11, 1), new Date(2026, 11, 31));
     expect(screen.getByText("Saldo atual")).toBeInTheDocument();
@@ -156,5 +168,21 @@ describe("Dashboard.tsx", () => {
     const ordem = ["<CaixaPanel", "<ResultadoPanel", "<ProximosDiasPanel", "<CategoriasPanel", "<CartoesPanel", "<InvestimentosPanel"].map((b) => src.indexOf(b));
     expect(ordem.every((i) => i > 0)).toBe(true);
     expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
+  });
+});
+
+describe("CartoesPanel", () => {
+  const cartao = (count: number): CardOverview => ({
+    id: "c1", name: "Nubank", brand: "mastercard", color: null, spent: 300, futureCycles: 0, futureCount: 0,
+    overdue: 0, overdueCount: 0, limit: 1000, available: 700, ratio: 30,
+    openInvoice: { total: 300, count, invoiceEnd: new Date(2026, 11, 20), dueDate: new Date(2026, 11, 28), daysToClose: 4, daysToDue: 12 },
+  });
+  it("a fatura aberta mostra quantas compras tem (como o antigo \"Aberta: R$ X (N)\")", () => {
+    render(<MemoryRouter><CartoesPanel cards={[cartao(3)]} totalOverdue={{ amount: 0, count: 0 }} /></MemoryRouter>);
+    expect(screen.getByText("3 compras")).toBeInTheDocument();
+  });
+  it("uma compra no singular", () => {
+    render(<MemoryRouter><CartoesPanel cards={[cartao(1)]} totalOverdue={{ amount: 0, count: 0 }} /></MemoryRouter>);
+    expect(screen.getByText("1 compra")).toBeInTheDocument();
   });
 });

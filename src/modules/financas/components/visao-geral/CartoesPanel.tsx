@@ -8,7 +8,7 @@ import { cardGradient } from "@/modules/financas/lib/cardColors";
 import { brl, dayMonth, plural } from "./format";
 import { Panel } from "./Panel";
 
-export type OpenInvoice = { total: number; invoiceEnd: Date; dueDate: Date; daysToClose: number; daysToDue: number };
+export type OpenInvoice = { total: number; count: number; invoiceEnd: Date; dueDate: Date; daysToClose: number; daysToDue: number };
 
 export type CardOverview = {
   id: string;
@@ -72,6 +72,7 @@ export const CartoesPanel = ({ cards, totalOverdue }: CartoesPanelProps) => (
                 <div className="text-right">
                   <p className="text-[11px] text-muted-foreground">Fatura aberta</p>
                   <p className="text-base font-semibold tabular-nums text-foreground">{brl(invoice?.total ?? 0)}</p>
+                  {invoice && invoice.count > 0 && <p className="text-[11px] text-muted-foreground">{plural(invoice.count, "compra", "compras")}</p>}
                 </div>
               </div>
 

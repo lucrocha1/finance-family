@@ -1,4 +1,4 @@
-import { buildCashSeries, type PaidMovement } from "@/modules/financas/lib/cashSeries";
+import { buildCashSeries, monthNetChange, type PaidMovement } from "@/modules/financas/lib/cashSeries";
 import { computeProjectedCash, listProjectedCashEvents, type ProjectedCashInput } from "@/modules/financas/lib/projectedCash";
 
 // Saldo do caixa dia a dia: linha cheia até hoje (o que aconteceu), tracejada de hoje
@@ -127,5 +127,53 @@ describe("buildCashSeries", () => {
       projectedEvents: [],
     });
     expect(s.every((x) => (x.realized ?? x.projected) === 0 && x.items.length === 0)).toBe(true);
+  });
+});
+
+describe("monthNetChange: o quanto o caixa andou no mês (o antigo \"±R$ X no mês\")", () => {
+  const base = { totalBankBalance: 1000, projectedEvents: [], today: new Date(2026, 11, 16) };
+  it("mês atual: o que foi pago do dia 1 até hoje (o pago adiantado conta hoje)", () => {
+    const net = monthNetChange({
+      ...base,
+      monthStart: new Date(2026, 11, 1),
+      monthEnd: new Date(2026, 11, 31),
+      paidMovements: [
+        { date: "2026-12-03", amount: -100, label: "a" },
+        { date: "2026-12-10", amount: 50, label: "b" },
+        { date: "2026-12-20", amount: -30, label: "adiantado" },
+      ],
+    });
+    expect(net).toBe(-80);
+  });
+  it("mês passado: só o que foi pago dentro daquele mês", () => {
+    const net = monthNetChange({
+      ...base,
+      monthStart: new Date(2026, 10, 1),
+      monthEnd: new Date(2026, 10, 30),
+      paidMovements: [
+        { date: "2026-11-05", amount: -200, label: "a" },
+        { date: "2026-11-20", amount: 500, label: "b" },
+        { date: "2026-12-02", amount: -40, label: "dezembro" },
+      ],
+    });
+    expect(net).toBe(300);
+  });
+  it("mês passado: bate com o fim da linha menos o saldo da véspera do dia 1", () => {
+    const input = {
+      ...base,
+      monthStart: new Date(2026, 10, 1),
+      monthEnd: new Date(2026, 10, 30),
+      paidMovements: [
+        { date: "2026-11-01", amount: -70, label: "dia 1" },
+        { date: "2026-11-30", amount: 20, label: "dia 30" },
+        { date: "2026-12-05", amount: -10, label: "dezembro" },
+      ],
+    };
+    const series = buildCashSeries(input);
+    const opening = series[0].realized! - (-70);
+    expect(monthNetChange(input)).toBe(series[series.length - 1].realized! - opening);
+  });
+  it("mês futuro: não há o que mostrar", () => {
+    expect(monthNetChange({ ...base, monthStart: new Date(2027, 0, 1), monthEnd: new Date(2027, 0, 31), paidMovements: [] })).toBeNull();
   });
 });
