@@ -3,12 +3,9 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
   CalendarIcon,
-  ClipboardList,
   Download,
   Loader2,
-  Pencil,
   Plus,
-  Trash2,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
@@ -20,14 +17,12 @@ import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { TagsInput } from "@/modules/financas/components/TagsInput";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
@@ -37,12 +32,13 @@ import { requireUser } from "@/lib/authGuard";
 import { generateRecurrencesForUser } from "@/modules/financas/lib/generateRecurrences";
 import { useEnsureRecurrencesUpTo, invalidateRecurrenceHorizon } from "@/modules/financas/hooks/useEnsureRecurrencesUpTo";
 import { computeProjectedCash, type DebtForProjection } from "@/modules/financas/lib/projectedCash";
-import { priorityLabel, type PlannedItemRow } from "@/modules/financas/lib/plannedItems";
+import type { PlannedItemRow } from "@/modules/financas/lib/plannedItems";
 import { PlannedItemDialog } from "@/modules/financas/components/PlannedItemDialog";
 import { SchedulePlannedDialog } from "@/modules/financas/components/SchedulePlannedDialog";
 import { cn } from "@/lib/utils";
 import { computeMonthResult } from "@/modules/financas/lib/monthResult";
 import { asSingle, computedStatus, saldoDoFim, splitInstallments, type TransactionRow } from "@/modules/financas/lib/transacoes";
+import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { TransacoesFiltros, type SituacaoFiltro } from "@/modules/financas/components/transacoes/TransacoesFiltros";
 import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
 import { TransacoesTabela } from "@/modules/financas/components/transacoes/TransacoesTabela";
@@ -133,8 +129,6 @@ const TransactionsPage = () => {
 
   const [listView, setListView] = useState<"transactions" | "planned">("transactions");
   const [plannedItems, setPlannedItems] = useState<PlannedItemRow[]>([]);
-  const [plannedKindFilter, setPlannedKindFilter] = useState<"all" | "expense" | "income">("all");
-  const [plannedSort, setPlannedSort] = useState<"created" | "date" | "value" | "priority">("created");
   const [plannedDialogOpen, setPlannedDialogOpen] = useState(false);
   const [plannedKind, setPlannedKind] = useState<"expense" | "income">("expense");
   const [plannedEditing, setPlannedEditing] = useState<PlannedItemRow | null>(null);
@@ -338,46 +332,6 @@ const TransactionsPage = () => {
     [totalBankBalance, cumulativePendingTxs, cumulativeDebts, cardsForCycle, cardTxsForCycle, monthEnd],
   );
   const saldo = saldoDoFim({ monthEnd, today: new Date(), projected: projected.projected, bankBalance: totalBankBalance });
-
-  const plannedStats = useMemo(() => {
-    const expenses = plannedItems.filter((p) => p.kind === "expense");
-    const incomes = plannedItems.filter((p) => p.kind === "income");
-    const totalExpense = expenses.reduce((s, p) => s + Number(p.amount || 0), 0);
-    const totalIncome = incomes.reduce((s, p) => s + Number(p.amount || 0), 0);
-    const byPriority = { high: 0, medium: 0, low: 0 } as Record<"high" | "medium" | "low", number>;
-    plannedItems.forEach((p) => { byPriority[p.priority] += 1; });
-    const withDate = plannedItems
-      .filter((p) => p.target_date)
-      .sort((a, b) => (a.target_date! < b.target_date! ? -1 : 1));
-    const nextItem = withDate[0] ?? null;
-    return {
-      totalExpense,
-      totalIncome,
-      balance: totalIncome - totalExpense,
-      countExpense: expenses.length,
-      countIncome: incomes.length,
-      byPriority,
-      nextItem,
-      withoutDate: plannedItems.filter((p) => !p.target_date).length,
-    };
-  }, [plannedItems]);
-
-  const plannedRows = useMemo(() => {
-    const filteredP = plannedKindFilter === "all" ? plannedItems : plannedItems.filter((p) => p.kind === plannedKindFilter);
-    const priorityWeight = { high: 0, medium: 1, low: 2 } as const;
-    const sorted = [...filteredP].sort((a, b) => {
-      if (plannedSort === "date") {
-        if (!a.target_date && !b.target_date) return 0;
-        if (!a.target_date) return 1;
-        if (!b.target_date) return -1;
-        return a.target_date < b.target_date ? -1 : 1;
-      }
-      if (plannedSort === "value") return Number(b.amount || 0) - Number(a.amount || 0);
-      if (plannedSort === "priority") return priorityWeight[a.priority] - priorityWeight[b.priority];
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    });
-    return sorted;
-  }, [plannedItems, plannedKindFilter, plannedSort]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -901,159 +855,14 @@ const TransactionsPage = () => {
         )}
       </div>
 
-      {listView === "planned" ? (
-        <div className="space-y-4">
-          <div className="rounded-lg border border-info/30 bg-info/5 p-3 text-xs text-muted-foreground">
-            Despesas e receitas que você quer fazer no futuro mas <span className="font-semibold text-foreground">ainda sem data</span>. Não entram em Dashboard, Caixa Projetado, Agenda ou sino. Quando definir uma data, clique em Agendar para virar pendente.
-          </div>
-
-          {plannedItems.length > 0 && (
-            <>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Card className="glass-card rounded-xl border-border bg-card">
-                  <CardContent className="p-4">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Despesas planejadas</p>
-                    <p className="mt-1 text-xl font-bold tabular-nums text-destructive">{ptCurrency.format(plannedStats.totalExpense)}</p>
-                    <p className="text-xs text-muted-foreground">{plannedStats.countExpense} {plannedStats.countExpense === 1 ? "item" : "itens"}</p>
-                  </CardContent>
-                </Card>
-                <Card className="glass-card rounded-xl border-border bg-card">
-                  <CardContent className="p-4">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Receitas planejadas</p>
-                    <p className="mt-1 text-xl font-bold tabular-nums text-success">{ptCurrency.format(plannedStats.totalIncome)}</p>
-                    <p className="text-xs text-muted-foreground">{plannedStats.countIncome} {plannedStats.countIncome === 1 ? "item" : "itens"}</p>
-                  </CardContent>
-                </Card>
-                <Card className="glass-card rounded-xl border-border bg-card">
-                  <CardContent className="p-4">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Saldo planejado</p>
-                    <p className={cn("mt-1 text-xl font-bold tabular-nums", plannedStats.balance >= 0 ? "text-foreground" : "text-destructive")}>
-                      {plannedStats.balance >= 0 ? "+" : ""}{ptCurrency.format(plannedStats.balance)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">Receitas − despesas</p>
-                  </CardContent>
-                </Card>
-                <Card className="glass-card rounded-xl border-border bg-card">
-                  <CardContent className="p-4">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Próximo alvo</p>
-                    {plannedStats.nextItem ? (
-                      <>
-                        <p className="mt-1 truncate text-sm font-bold text-foreground">{plannedStats.nextItem.description}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(`${plannedStats.nextItem.target_date}T00:00:00`).toLocaleDateString("pt-BR")} · {ptCurrency.format(Number(plannedStats.nextItem.amount || 0))}
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="mt-1 text-sm font-bold text-foreground">Sem data definida</p>
-                        <p className="text-xs text-muted-foreground">{plannedStats.withoutDate} sem alvo</p>
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
-
-              <Card className="glass-card rounded-xl border-border bg-card">
-                <CardContent className="p-4">
-                  <div className="mb-2 flex items-center justify-between">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Por prioridade</p>
-                    <p className="text-xs text-muted-foreground">{plannedItems.length} no total</p>
-                  </div>
-                  <div className="flex h-2 overflow-hidden rounded-full bg-secondary">
-                    {(["high", "medium", "low"] as const).map((p) => {
-                      const count = plannedStats.byPriority[p];
-                      if (count === 0) return null;
-                      const width = (count / plannedItems.length) * 100;
-                      const color = p === "high" ? "bg-destructive" : p === "medium" ? "bg-warning" : "bg-info";
-                      return <div key={p} className={cn("h-full", color)} style={{ width: `${width}%` }} />;
-                    })}
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                    <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-destructive" />Alta {plannedStats.byPriority.high}</span>
-                    <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-warning" />Média {plannedStats.byPriority.medium}</span>
-                    <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-info" />Baixa {plannedStats.byPriority.low}</span>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <SegmentedControl
-                  size="sm"
-                  value={plannedKindFilter}
-                  onChange={setPlannedKindFilter}
-                  options={[
-                    { value: "all", label: "Todos" },
-                    { value: "expense", label: "Despesas" },
-                    { value: "income", label: "Receitas" },
-                  ]}
-                />
-                <Select value={plannedSort} onValueChange={(v) => setPlannedSort(v as typeof plannedSort)}>
-                  <SelectTrigger className="h-8 w-auto rounded-lg border-border bg-secondary text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent className="border-border bg-card">
-                    <SelectItem value="created">Mais recentes</SelectItem>
-                    <SelectItem value="date">Por data alvo</SelectItem>
-                    <SelectItem value="value">Por valor</SelectItem>
-                    <SelectItem value="priority">Por prioridade</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </>
-          )}
-
-          {plannedItems.length === 0 ? (
-            <EmptyState
-              icon={ClipboardList}
-              title="Nenhuma transação planejada"
-              description="Adicione algo que você quer comprar ou receber sem precisar de data agora."
-            />
-          ) : (
-            <Card className="rounded-lg border-border bg-card">
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Descrição</TableHead>
-                      <TableHead>Tipo</TableHead>
-                      <TableHead className="text-right">Valor</TableHead>
-                      <TableHead>Data alvo</TableHead>
-                      <TableHead>Prioridade</TableHead>
-                      <TableHead className="text-right">Ações</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {plannedRows.map((item) => (
-                      <TableRow key={item.id} className="border-b border-border">
-                        <TableCell className="px-4 py-3 text-sm font-medium text-foreground">{item.description}</TableCell>
-                        <TableCell className="px-4 py-3 text-sm">
-                          <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-                            item.kind === "income" ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>
-                            {item.kind === "income" ? "Receita" : "Despesa"}
-                          </span>
-                        </TableCell>
-                        <TableCell className={cn("px-4 py-3 text-right text-sm font-semibold tabular-nums",
-                          item.kind === "income" ? "text-success" : "text-destructive")}>
-                          {item.kind === "income" ? "+" : "-"}{ptCurrency.format(item.amount)}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-muted-foreground">
-                          {item.target_date ? new Date(`${item.target_date}T00:00:00`).toLocaleDateString("pt-BR") : <span className="opacity-50">—</span>}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-muted-foreground">{priorityLabel[item.priority]}</TableCell>
-                        <TableCell className="px-4 py-3 text-right">
-                          <div className="flex justify-end gap-1">
-                            <Button size="sm" onClick={() => openSchedule(item)} className="h-8">Agendar</Button>
-                            <Button size="sm" variant="ghost" onClick={() => openPlannedEdit(item)} className="h-8 w-8 p-0"><Pencil className="h-3.5 w-3.5" /></Button>
-                            <Button size="sm" variant="ghost" onClick={() => void deletePlanned(item)} className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      ) : null}
+      {listView === "planned" && (
+        <PlanejadasView
+          items={plannedItems}
+          onSchedule={openSchedule}
+          onEdit={openPlannedEdit}
+          onDelete={(item) => void deletePlanned(item)}
+        />
+      )}
 
       {listView === "transactions" && (
         <>

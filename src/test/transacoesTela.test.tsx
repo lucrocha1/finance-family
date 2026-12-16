@@ -2,9 +2,11 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 
+import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { FiltroMenu } from "@/modules/financas/components/transacoes/TransacoesFiltros";
 import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
 import { TransacoesTabela } from "@/modules/financas/components/transacoes/TransacoesTabela";
+import type { PlannedItemRow } from "@/modules/financas/lib/plannedItems";
 import type { TransactionRow } from "@/modules/financas/lib/transacoes";
 
 // A tela de Transações reorganizada: docs/superpowers/specs/2026-12-16-flow-financas-transacoes-design.md.
@@ -21,6 +23,8 @@ const tx = (over: Partial<TransactionRow>): TransactionRow => ({
   date: "2026-12-16",
   ...over,
 });
+
+const row = (name: RegExp) => screen.getByRole("row", { name });
 
 describe("TransacoesResumo", () => {
   it("mostra os quatro números do mês", () => {
@@ -63,6 +67,49 @@ describe("TransacoesResumo", () => {
   });
 });
 
+describe("PlanejadasView", () => {
+  const item = (over: Partial<PlannedItemRow>): PlannedItemRow => ({
+    id: "p",
+    user_id: "u",
+    kind: "expense",
+    description: "Item",
+    amount: 100,
+    category_id: null,
+    account_id: null,
+    notes: null,
+    target_date: null,
+    priority: "medium",
+    created_at: "2026-12-01T10:00:00Z",
+    ...over,
+  });
+  const itens = [
+    item({ id: "1", description: "Notebook novo", amount: 7500, target_date: "2027-03-15", priority: "high", created_at: "2026-12-04T10:00:00Z" }),
+    item({ id: "2", description: "Viagem de fim de ano", amount: 4200, target_date: "2027-12-20", created_at: "2026-12-03T10:00:00Z" }),
+    item({ id: "3", description: "Curso de francês", amount: 2400, created_at: "2026-12-02T10:00:00Z" }),
+    item({ id: "4", description: "Venda da bicicleta", amount: 1800, kind: "income", priority: "low", created_at: "2026-12-01T10:00:00Z" }),
+  ];
+
+  it("resume, lista e filtra as planejadas", () => {
+    const onSchedule = vi.fn();
+    render(<PlanejadasView items={itens} onSchedule={onSchedule} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByText("Despesas planejadas")).toBeInTheDocument();
+    expect(screen.getByText("R$ 14.100,00")).toBeInTheDocument();
+    expect(screen.getByText("-R$ 12.300,00")).toHaveClass("text-destructive");
+    expect(screen.getByText("Próximo alvo")).toBeInTheDocument();
+    expect(within(row(/Curso de francês/)).getByText("Sem data")).toBeInTheDocument();
+    fireEvent.click(within(row(/Notebook novo/)).getByRole("button", { name: "Agendar Notebook novo" }));
+    expect(onSchedule).toHaveBeenCalledWith(itens[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Receitas" }));
+    expect(screen.queryByRole("row", { name: /Notebook novo/ })).not.toBeInTheDocument();
+    expect(row(/Venda da bicicleta/)).toBeInTheDocument();
+  });
+
+  it("sem planejadas, o aviso de vazio", () => {
+    render(<PlanejadasView items={[]} onSchedule={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByText("Nenhuma transação planejada")).toBeInTheDocument();
+  });
+});
+
 describe("FiltroMenu", () => {
   const opcoes = [
     { value: "paid", label: "Pago" },
@@ -97,7 +144,6 @@ describe("TransacoesTabela", () => {
     );
     return handlers;
   };
-  const row = (name: RegExp) => screen.getByRole("row", { name });
 
   it("compra no cartão fica pendente e sem o botão de pagar", () => {
     renderTabela();
