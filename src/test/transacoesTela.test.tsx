@@ -104,6 +104,8 @@ describe("PlanejadasView", () => {
     expect(screen.getByText("R$ 14.100,00")).toHaveClass("whitespace-nowrap");
     expect(screen.getByText("Próximo alvo")).toBeInTheDocument();
     expect(within(row(/Curso de francês/)).getByText("Sem data")).toBeInTheDocument();
+    // Descrição longa aparece inteira (quebra a linha), como na tela antiga.
+    expect(screen.getByRole("rowheader", { name: "Viagem de fim de ano" })).not.toHaveClass("truncate");
     fireEvent.click(within(row(/Notebook novo/)).getByRole("button", { name: "Agendar Notebook novo" }));
     expect(onSchedule).toHaveBeenCalledWith(itens[0]);
     fireEvent.click(screen.getByRole("button", { name: "Receitas" }));

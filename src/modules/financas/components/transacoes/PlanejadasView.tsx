@@ -235,7 +235,7 @@ export const PlanejadasView = ({ items, onSchedule, onEdit, onDelete }: Planejad
                       const income = item.kind === "income";
                       return (
                         <tr key={item.id} className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.035]">
-                          <th scope="row" className="truncate px-2.5 py-2.5 text-left font-medium text-foreground">{item.description}</th>
+                          <th scope="row" className="break-words px-2.5 py-2.5 text-left font-medium text-foreground">{item.description}</th>
                           <td className="px-2.5 py-2.5 text-muted-foreground">
                             <span className="flex items-center gap-1.5">
                               {income ? (

@@ -37,7 +37,19 @@ import { PlannedItemDialog } from "@/modules/financas/components/PlannedItemDial
 import { SchedulePlannedDialog } from "@/modules/financas/components/SchedulePlannedDialog";
 import { cn } from "@/lib/utils";
 import { computeMonthResult } from "@/modules/financas/lib/monthResult";
-import { asSingle, computedStatus, installmentHint, recurrenceHint, saldoDoFim, splitInstallments, type TransactionRow } from "@/modules/financas/lib/transacoes";
+import {
+  asSingle,
+  computedStatus,
+  installmentHint,
+  pagarComDe,
+  quandoDe,
+  recurrenceHint,
+  saldoDoFim,
+  splitInstallments,
+  statusGravado,
+  type Quando,
+  type TransactionRow,
+} from "@/modules/financas/lib/transacoes";
 import { ParcelasInput } from "@/modules/financas/components/transacoes/ParcelasInput";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { TransacoesFiltros, type SituacaoFiltro } from "@/modules/financas/components/transacoes/TransacoesFiltros";
@@ -477,16 +489,14 @@ const TransactionsPage = () => {
     setSaving(true);
     setFormError(null);
 
-    // Compras no cartão sempre nascem com status="pending" — o limite só é
-    // liberado quando a fatura é paga (via "Pagar Fatura" em /cards/:id).
-    // Se o user marcou como "Pago" no form e selecionou cartão, ignoramos
-    // pra manter a lógica de limite/fluxo coerente.
-    const isCardExpense = parsed.data.type === "expense" && Boolean(parsed.data.cardId);
-    // Transação com data FUTURA não pode nascer "paga": o dinheiro ainda não saiu
-    // e o trigger de saldo (soma toda paga, sem olhar a data) derrubaria o Saldo
-    // atual HOJE. Força pendente — ela vira paga só quando for realmente marcada.
-    const isFutureDate = parsed.data.date > toISODate(new Date());
-    const baseStatus = isCardExpense || isFutureDate ? "pending" : parsed.data.status;
+    // Compra no cartão e data futura gravam pendente (a regra e o porquê em statusGravado).
+    const baseStatus = statusGravado({
+      type: parsed.data.type,
+      cardId: parsed.data.cardId,
+      date: parsed.data.date,
+      status: parsed.data.status,
+      todayIso: toISODate(new Date()),
+    });
 
     const base = {
       description: parsed.data.description.trim(),
@@ -819,13 +829,12 @@ const TransactionsPage = () => {
   };
 
   // Formulário: o "Quando" e o "Pagar com" saem do estado que já é gravado.
-  type Quando = "once" | "repeat" | "installments";
-  const quando: Quando = formType === "expense" && isInstallment ? "installments" : formType !== "transfer" && isRecurring ? "repeat" : "once";
+  const quando = quandoDe(formType, isRecurring, isInstallment);
   const escolherQuando = (value: Quando) => {
     setIsRecurring(value === "repeat");
     setIsInstallment(value === "installments");
   };
-  const pagarCom: "account" | "card" = formType === "expense" && cardId !== "none" ? "card" : "account";
+  const pagarCom = pagarComDe(formType, cardId);
   const escolherPagarCom = (value: "account" | "card") => {
     if (value === "account") setCardId("none");
     else if (cardId === "none" && cards[0]) setCardId(cards[0].id);

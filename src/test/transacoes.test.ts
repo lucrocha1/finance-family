@@ -1,10 +1,13 @@
 // @vitest-environment node
 import {
   installmentHint,
+  pagarComDe,
+  quandoDe,
   recurrenceHint,
   saldoDoFim,
   splitInstallments,
   splitInstallmentSuffix,
+  statusGravado,
 } from "@/modules/financas/lib/transacoes";
 
 // Regras da tela de Transações: docs/superpowers/specs/2026-12-16-flow-financas-transacoes-design.md.
@@ -67,5 +70,33 @@ describe("saldoDoFim", () => {
   it("num mês passado, o saldo de hoje", () => {
     expect(saldoDoFim({ monthEnd: new Date(2026, 10, 30), today, projected: 1, bankBalance: 12480.35 }))
       .toEqual({ label: "Saldo atual", value: 12480.35, showToday: false });
+  });
+});
+
+describe("formulário: Quando, Pagar com e a situação gravada", () => {
+  it("Quando sai dos dois campos gravados; Parcelado só na despesa", () => {
+    expect(quandoDe("expense", false, true)).toBe("installments");
+    expect(quandoDe("expense", true, false)).toBe("repeat");
+    expect(quandoDe("expense", false, false)).toBe("once");
+    // Parcelado escolhido na despesa e depois trocado para receita: vira "Uma vez".
+    expect(quandoDe("income", false, true)).toBe("once");
+    expect(quandoDe("income", true, false)).toBe("repeat");
+    expect(quandoDe("transfer", true, false)).toBe("once");
+  });
+
+  it("Pagar com é Cartão só na despesa com cartão escolhido", () => {
+    expect(pagarComDe("expense", "c1")).toBe("card");
+    expect(pagarComDe("expense", "none")).toBe("account");
+    expect(pagarComDe("income", "c1")).toBe("account");
+  });
+
+  it("compra no cartão e data futura gravam pendente; o resto grava o escolhido", () => {
+    const hoje = "2026-12-16";
+    expect(statusGravado({ type: "expense", cardId: "c1", date: hoje, status: "paid", todayIso: hoje })).toBe("pending");
+    expect(statusGravado({ type: "expense", cardId: null, date: "2026-12-17", status: "paid", todayIso: hoje })).toBe("pending");
+    expect(statusGravado({ type: "income", cardId: null, date: "2026-12-20", status: "paid", todayIso: hoje })).toBe("pending");
+    expect(statusGravado({ type: "expense", cardId: null, date: hoje, status: "paid", todayIso: hoje })).toBe("paid");
+    expect(statusGravado({ type: "income", cardId: "c1", date: "2026-12-10", status: "paid", todayIso: hoje })).toBe("paid");
+    expect(statusGravado({ type: "transfer", cardId: null, date: "2026-12-10", status: "pending", todayIso: hoje })).toBe("pending");
   });
 });

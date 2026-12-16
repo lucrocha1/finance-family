@@ -107,3 +107,31 @@ export const saldoDoFim = (input: { monthEnd: Date; today: Date; projected: numb
   if (input.monthEnd < todayStart) return { label: "Saldo atual", value: input.bankBalance, showToday: false };
   return { label: `Saldo previsto em ${dayMonth(input.monthEnd)}`, value: input.projected, showToday: true };
 };
+
+// Formulário de transação: o "Quando" e o "Pagar com" saem do que já é gravado, sem estado novo.
+export type FormTipo = "income" | "expense" | "transfer";
+export type Quando = "once" | "repeat" | "installments";
+
+/** Parcelado só na despesa; transferência não repete. */
+export const quandoDe = (type: FormTipo, isRecurring: boolean, isInstallment: boolean): Quando =>
+  type === "expense" && isInstallment ? "installments" : type !== "transfer" && isRecurring ? "repeat" : "once";
+
+/** Cartão só na despesa com um cartão escolhido ("none" = sem cartão). */
+export const pagarComDe = (type: FormTipo, cardId: string): "account" | "card" =>
+  type === "expense" && cardId !== "none" ? "card" : "account";
+
+/**
+ * A situação que vai para o banco. Compra no cartão nasce pendente (o limite só libera quando a fatura
+ * é paga). Data futura também: o dinheiro ainda não saiu e o saldo (soma tudo o que está pago, sem
+ * olhar a data) cairia hoje.
+ */
+export const statusGravado = (input: {
+  type: FormTipo;
+  cardId: string | null;
+  date: string;
+  status: "paid" | "pending";
+  todayIso: string;
+}): "paid" | "pending" => {
+  const compraNoCartao = input.type === "expense" && Boolean(input.cardId) && input.cardId !== "none";
+  return compraNoCartao || input.date > input.todayIso ? "pending" : input.status;
+};
