@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { walk } from "./fsWalk";
 
-// Todo o app: páginas e componentes. Ficam de fora a tela de família (sai na parte 2)
-// e o logo (que tem o próprio teste).
-const FILES = [...walk("src/pages"), ...walk("src/components")].filter(
-  (f) => !f.includes(join("src", "components", "brand")),
-);
+// Todo o app: páginas, componentes e módulos. Ficam de fora o logo (que tem o próprio teste)
+// e as pastas lib dos módulos, onde mora o hex de cor (como em src/lib).
+const FILES = [
+  ...walk("src/pages"),
+  ...walk("src/components"),
+  ...walk("src/modules").filter((f) => !f.split(/[\\/]/).includes("lib")),
+].filter((f) => !f.includes(join("src", "components", "brand")));
 const HEX = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/;
 // Seletores do chart.tsx que limpam as cores padrão do Recharts ([stroke='#ccc']) não pintam nada.
 const RECHARTS_RESET = /\[(?:stroke|fill)='#[0-9a-fA-F]+'\]/g;

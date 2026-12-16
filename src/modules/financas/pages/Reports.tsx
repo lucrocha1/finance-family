@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { isInvoicePayment } from "@/lib/invoicePayment";
+import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
 import { DATA_OTHER, rampColor } from "@/lib/chartColors";
 import { toCategorySlices } from "@/lib/categorySlices";
 

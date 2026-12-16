@@ -39,11 +39,11 @@ import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { isInvoicePayment } from "@/lib/invoicePayment";
+import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
 import { usageBarClass } from "@/lib/usageBar";
 import { CHART_COLORS } from "@/lib/chartColors";
 import { DEFAULT_ENTITY_COLOR } from "@/lib/entityColors";
-import { activeStickyAmount } from "@/lib/budgetSticky";
+import { activeStickyAmount } from "@/modules/financas/lib/budgetSticky";
 
 type Tab = "budget" | "goals";
 type GoalStatus = "active" | "paused" | "completed";

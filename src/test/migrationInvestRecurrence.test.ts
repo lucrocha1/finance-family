@@ -19,7 +19,7 @@ const sqlParams = (name: string) => {
 };
 
 const clientParams = (name: string) => {
-  const src = readFileSync("src/lib/invest.ts", "utf8");
+  const src = readFileSync("src/modules/financas/lib/invest.ts", "utf8");
   const m = src.match(new RegExp(`rpc\\("${name}",\\s*\\{([\\s\\S]*?)\\}\\)`));
   return m ? [...m[1].matchAll(/(p_\w+)\s*:/g)].map((x) => x[1]) : [];
 };
@@ -48,7 +48,7 @@ it("invest_create_recurrence recebe os mesmos parâmetros que o app manda", () =
 
 it("invest_run_recurrences não recebe parâmetro, como o app chama", () => {
   expect(sql()).toMatch(/create or replace function public\.invest_run_recurrences\(\)/i);
-  expect(readFileSync("src/lib/invest.ts", "utf8")).toMatch(/rpc\("invest_run_recurrences"\)/);
+  expect(readFileSync("src/modules/financas/lib/invest.ts", "utf8")).toMatch(/rpc\("invest_run_recurrences"\)/);
 });
 
 it("as duas rodam como dono, com search_path fixo e exigem login", () => {

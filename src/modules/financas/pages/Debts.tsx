@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { counterpartLabel, editableCounterpartType, type EditableCounterpartType } from "@/lib/debtCounterpart";
+import { counterpartLabel, editableCounterpartType, type EditableCounterpartType } from "@/modules/financas/lib/debtCounterpart";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 

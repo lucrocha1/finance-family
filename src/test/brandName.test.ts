@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 
 const FILES = [
-  "index.html", "vite.config.ts", "src/sw.ts", "src/pages/Login.tsx", "src/pages/ImportCsv.tsx", "src/index.css",
+  "index.html", "vite.config.ts", "src/sw.ts", "src/pages/Login.tsx", "src/modules/financas/pages/ImportCsv.tsx", "src/index.css",
   "src/components/layout/AppLayout.tsx",
 ];
 

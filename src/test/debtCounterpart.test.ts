@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 
-import { counterpartLabel, editableCounterpartType } from "@/lib/debtCounterpart";
+import { counterpartLabel, editableCounterpartType } from "@/modules/financas/lib/debtCounterpart";
 
 // Dívidas antigas de "Membro da família" continuam no banco com o nome gravado;
 // a tela mostra esse nome e, ao editar, trata a dívida como "Pessoa".
@@ -23,6 +23,6 @@ it.each([
   expect(editableCounterpartType(type)).toBe(expected);
 });
 
-it.each(["src/pages/Debts.tsx", "src/pages/DebtDetail.tsx"])("%s não oferece membro da família", (f) => {
+it.each(["src/modules/financas/pages/Debts.tsx", "src/modules/financas/pages/DebtDetail.tsx"])("%s não oferece membro da família", (f) => {
   expect(readFileSync(f, "utf8")).not.toMatch(/family_member|Membro da família|counterpartMemberId/);
 });

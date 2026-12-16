@@ -30,7 +30,7 @@ import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { getInvoiceCycleForMonth } from "@/lib/cardCycle";
+import { getInvoiceCycleForMonth } from "@/modules/financas/lib/cardCycle";
 
 type PaymentType = "payable" | "receivable";
 type RecurrenceType = "once" | "weekly" | "monthly" | "yearly";

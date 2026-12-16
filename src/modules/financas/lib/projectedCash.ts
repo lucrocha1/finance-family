@@ -1,4 +1,4 @@
-import { getInvoiceCycleForMonth } from "@/lib/cardCycle";
+import { getInvoiceCycleForMonth } from "@/modules/financas/lib/cardCycle";
 
 // computeProjectedCash — fonte da verdade pro saldo projetado em
 // Dashboard e Transactions.

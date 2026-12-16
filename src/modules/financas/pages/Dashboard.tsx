@@ -31,16 +31,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
-import { useUpcomingDueDates } from "@/hooks/useUpcomingDueDates";
-import { useEnsureRecurrencesUpTo } from "@/hooks/useEnsureRecurrencesUpTo";
+import { useUpcomingDueDates } from "@/modules/financas/hooks/useUpcomingDueDates";
+import { useEnsureRecurrencesUpTo } from "@/modules/financas/hooks/useEnsureRecurrencesUpTo";
 import { supabase } from "@/integrations/supabase/client";
-import { getInvoiceCycleForMonth, getOpenInvoiceWindow } from "@/lib/cardCycle";
-import { computeSpentByCard } from "@/lib/cardSpent";
+import { getInvoiceCycleForMonth, getOpenInvoiceWindow } from "@/modules/financas/lib/cardCycle";
+import { computeSpentByCard } from "@/modules/financas/lib/cardSpent";
 import { useChartColors } from "@/lib/chartColors";
 import { toCategorySlices, type SliceInput } from "@/lib/categorySlices";
-import { computeProjectedCash, type DebtForProjection } from "@/lib/projectedCash";
+import { computeProjectedCash, type DebtForProjection } from "@/modules/financas/lib/projectedCash";
 import { cn } from "@/lib/utils";
-import { isInvoicePayment } from "@/lib/invoicePayment";
+import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
 import { usageBarClass } from "@/lib/usageBar";
 
 type TransactionRow = {

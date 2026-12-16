@@ -31,7 +31,7 @@ vi.mock("@/integrations/supabase/client", () => {
   return { supabase: { from: () => builder(), rpc: (...a: unknown[]) => state.rpc(...a) } };
 });
 
-import { generateRecurrencesForUser } from "@/lib/generateRecurrences";
+import { generateRecurrencesForUser } from "@/modules/financas/lib/generateRecurrences";
 
 const todayIso = () => {
   const d = new Date();

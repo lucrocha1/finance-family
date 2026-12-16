@@ -17,8 +17,8 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 
-import { PageSkeleton } from "@/components/PageSkeleton";
-import { TagsInput } from "@/components/TagsInput";
+import { PageSkeleton } from "@/components/base/PageSkeleton";
+import { TagsInput } from "@/modules/financas/components/TagsInput";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent } from "@/components/ui/card";
@@ -33,16 +33,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { buildCSV, downloadCSV } from "@/lib/csvExport";
+import { buildCSV, downloadCSV } from "@/modules/financas/lib/csvExport";
 import { requireUser } from "@/lib/authGuard";
-import { generateRecurrencesForUser } from "@/lib/generateRecurrences";
-import { useEnsureRecurrencesUpTo, invalidateRecurrenceHorizon } from "@/hooks/useEnsureRecurrencesUpTo";
-import { computeProjectedCash, type DebtForProjection } from "@/lib/projectedCash";
-import { priorityLabel, type PlannedItemRow } from "@/lib/plannedItems";
-import { PlannedItemDialog } from "@/components/PlannedItemDialog";
-import { SchedulePlannedDialog } from "@/components/SchedulePlannedDialog";
+import { generateRecurrencesForUser } from "@/modules/financas/lib/generateRecurrences";
+import { useEnsureRecurrencesUpTo, invalidateRecurrenceHorizon } from "@/modules/financas/hooks/useEnsureRecurrencesUpTo";
+import { computeProjectedCash, type DebtForProjection } from "@/modules/financas/lib/projectedCash";
+import { priorityLabel, type PlannedItemRow } from "@/modules/financas/lib/plannedItems";
+import { PlannedItemDialog } from "@/modules/financas/components/PlannedItemDialog";
+import { SchedulePlannedDialog } from "@/modules/financas/components/SchedulePlannedDialog";
 import { cn } from "@/lib/utils";
-import { isInvoicePayment } from "@/lib/invoicePayment";
+import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
 
 type TxType = "income" | "expense" | "transfer" | string;
 type TxStatus = "paid" | "pending" | string | null;

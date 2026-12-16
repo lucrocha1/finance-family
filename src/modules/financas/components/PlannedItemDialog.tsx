@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
-import type { PlannedItemRow, PlannedKind, PlannedPriority } from "@/lib/plannedItems";
+import type { PlannedItemRow, PlannedKind, PlannedPriority } from "@/modules/financas/lib/plannedItems";
 
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 

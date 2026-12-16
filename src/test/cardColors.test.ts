@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { CARD_COLORS, cardDefaultColor, cardGradient, darkenHex } from "@/lib/cardColors";
+import { CARD_COLORS, cardDefaultColor, cardGradient, darkenHex } from "@/modules/financas/lib/cardColors";
 
 describe("cores de cartão (mantidas por decisão do Lucas, 15/12)", () => {
   it("oferece as 8 cores do seletor", () => {

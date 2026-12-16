@@ -1,4 +1,4 @@
-import { getOpenInvoiceWindow } from "@/lib/cardCycle";
+import { getOpenInvoiceWindow } from "@/modules/financas/lib/cardCycle";
 
 // computeSpentByCard — fonte da verdade pro "limite utilizado" em cartão.
 //

@@ -8,22 +8,22 @@ describe("ajustes do Flow depois da revisão", () => {
   it("Ajustes não oferece mais troca de tema", () => expect(read("src/pages/Settings.tsx")).not.toMatch(/Light \(Em breve\)|<Label>Tema<\/Label>/));
   it("o menu lateral rola em tela baixa", () => expect(read("src/components/layout/AppLayout.tsx")).toMatch(/<nav className="[^"]*overflow-y-auto/));
   it("o aviso de compras de ciclos passados no cartão é amarelo", () =>
-    expect(read("src/pages/Cards.tsx")).toMatch(/text-warning[^"]*">\s*⚠ \{card\.overdueCount\}/));
+    expect(read("src/modules/financas/pages/Cards.tsx")).toMatch(/text-warning[^"]*">\s*⚠ \{card\.overdueCount\}/));
   it("o número principal do Dashboard é Inter leve, como na referência", () => {
-    const hero = read("src/pages/Dashboard.tsx").match(/<p className="([^"]*)">\{ptCurrency\.format\(totalBankBalance\)\}/)?.[1] ?? "";
+    const hero = read("src/modules/financas/pages/Dashboard.tsx").match(/<p className="([^"]*)">\{ptCurrency\.format\(totalBankBalance\)\}/)?.[1] ?? "";
     expect(hero).toMatch(/font-light/);
     expect(hero).not.toMatch(/font-bold|tabular-nums/);
   });
-  it.each(["src/pages/Cards.tsx", "src/pages/CardInvoiceDetail.tsx"])("%s pinta o cartão com a cor dele", (f) =>
+  it.each(["src/modules/financas/pages/Cards.tsx", "src/modules/financas/pages/CardInvoiceDetail.tsx"])("%s pinta o cartão com a cor dele", (f) =>
     expect(read(f)).toMatch(/backgroundImage:\s*cardGradient\(/));
-  it.each(["src/pages/Schedule.tsx", "src/pages/DebtDetail.tsx", "src/pages/CardInvoiceDetail.tsx", "src/pages/Transactions.tsx"])(
+  it.each(["src/modules/financas/pages/Schedule.tsx", "src/modules/financas/pages/DebtDetail.tsx", "src/modules/financas/pages/CardInvoiceDetail.tsx", "src/modules/financas/pages/Transactions.tsx"])(
     "%s mostra Pendente em amarelo", (f) => {
       const lines = read(f).split("\n").filter((l) => /<span[^\n]*[>"]Pendente[<"]/.test(l) && !l.includes("SelectItem"));
       expect(lines.length).toBeGreaterThan(0);
       for (const l of lines) expect(l).toMatch(/text-warning/);
     });
   it("painéis de vidro criados no Flow usam o raio de painel (rounded-xl)", () => {
-    for (const f of ["src/pages/Cards.tsx", "src/pages/Debts.tsx", "src/pages/DebtDetail.tsx", "src/pages/Investments.tsx", "src/pages/Transactions.tsx", "src/components/layout/AppLayout.tsx"]) {
+    for (const f of ["src/modules/financas/pages/Cards.tsx", "src/modules/financas/pages/Debts.tsx", "src/modules/financas/pages/DebtDetail.tsx", "src/modules/financas/pages/Investments.tsx", "src/modules/financas/pages/Transactions.tsx", "src/components/layout/AppLayout.tsx"]) {
       expect(read(f), f).not.toMatch(/\bglass(?:-card)?\b[^"]*\brounded-lg\b/);
     }
   });

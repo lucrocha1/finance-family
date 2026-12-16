@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/contexts/AuthContext";
-import { generateRecurrencesForUser } from "@/lib/generateRecurrences";
+import { generateRecurrencesForUser } from "@/modules/financas/lib/generateRecurrences";
 
 // Cache em memória: pra cada usuário, guarda o horizonte máximo
 // já gerado nesta sessão. Evita re-disparar a geração ao re-renderizar

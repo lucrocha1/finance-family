@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { requireUser } from "@/lib/authGuard";
 import { supabase } from "@/integrations/supabase/client";
-import { schedulePlannedInvestment, schedulePlannedTransaction, type PlannedItemRow } from "@/lib/plannedItems";
+import { schedulePlannedInvestment, schedulePlannedTransaction, type PlannedItemRow } from "@/modules/financas/lib/plannedItems";
 
 type Props = {
   open: boolean;

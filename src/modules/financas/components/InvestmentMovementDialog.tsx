@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/sonner";
-import { contribute, createRecurrence, redeem } from "@/lib/invest";
+import { contribute, createRecurrence, redeem } from "@/modules/financas/lib/invest";
 
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const digitsToValue = (d: string) => Number(d || "0") / 100;

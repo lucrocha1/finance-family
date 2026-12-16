@@ -36,7 +36,7 @@ it("antes de apagar, confere que a nova existe com a assinatura da migration 202
 });
 
 it("o app chama a nova, sem a família", () => {
-  const src = readFileSync("src/pages/CardInvoiceDetail.tsx", "utf8");
+  const src = readFileSync("src/modules/financas/pages/CardInvoiceDetail.tsx", "utf8");
   const call = src.match(/rpc\("pay_card_invoice",\s*\{([\s\S]*?)\}\);/);
   expect(call).not.toBeNull();
   const keys = [...call![1].matchAll(/(p_\w+)\s*:/g)].map((m) => m[1]);

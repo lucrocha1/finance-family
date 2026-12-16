@@ -16,7 +16,6 @@ import { findNavItem } from "@/components/layout/navigation";
 import { SidebarNav } from "@/components/layout/SidebarNav";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEnsureNotificationsGenerated } from "@/hooks/useEnsureNotificationsGenerated";
-import { useEnsureRecurrencesGenerated } from "@/hooks/useEnsureRecurrencesGenerated";
 import { useNotifications, type NotificationSeverity } from "@/hooks/useNotifications";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,7 +27,6 @@ export const AppLayout = () => {
   const { pathname } = useLocation();
   const isMobile = useIsMobile();
 
-  useEnsureRecurrencesGenerated();
   const { items: notifications, unreadCount, markAsRead, markAllAsRead, reload: reloadNotifications } = useNotifications(user?.id);
   useEnsureNotificationsGenerated(user?.id, reloadNotifications);
 

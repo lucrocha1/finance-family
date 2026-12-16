@@ -21,7 +21,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { counterpartLabel as labelOf } from "@/lib/debtCounterpart";
+import { counterpartLabel as labelOf } from "@/modules/financas/lib/debtCounterpart";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 

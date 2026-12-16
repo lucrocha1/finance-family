@@ -4,19 +4,20 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute, PublicAuthRoute } from "@/components/auth/ProtectedRoute";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { FinancasEmSegundoPlano } from "@/modules/financas/FinancasEmSegundoPlano";
 import LoginPage from "./pages/Login.tsx";
-import DashboardPage from "./pages/Dashboard.tsx";
-import TransactionsPage from "./pages/Transactions.tsx";
-import CardsPage from "./pages/Cards.tsx";
-import CardInvoiceDetailPage from "./pages/CardInvoiceDetail.tsx";
-import InvestmentsPage from "./pages/Investments.tsx";
-import DebtsPage from "./pages/Debts.tsx";
-import DebtDetailPage from "./pages/DebtDetail.tsx";
-import SchedulePage from "./pages/Schedule.tsx";
-import ReportsPage from "./pages/Reports.tsx";
-import GoalsPage from "./pages/Goals.tsx";
-import ImportCsvPage from "./pages/ImportCsv.tsx";
-import ToolsPage from "./pages/Tools.tsx";
+import DashboardPage from "@/modules/financas/pages/Dashboard.tsx";
+import TransactionsPage from "@/modules/financas/pages/Transactions.tsx";
+import CardsPage from "@/modules/financas/pages/Cards.tsx";
+import CardInvoiceDetailPage from "@/modules/financas/pages/CardInvoiceDetail.tsx";
+import InvestmentsPage from "@/modules/financas/pages/Investments.tsx";
+import DebtsPage from "@/modules/financas/pages/Debts.tsx";
+import DebtDetailPage from "@/modules/financas/pages/DebtDetail.tsx";
+import SchedulePage from "@/modules/financas/pages/Schedule.tsx";
+import ReportsPage from "@/modules/financas/pages/Reports.tsx";
+import GoalsPage from "@/modules/financas/pages/Goals.tsx";
+import ImportCsvPage from "@/modules/financas/pages/ImportCsv.tsx";
+import ToolsPage from "@/modules/financas/pages/Tools.tsx";
 import SettingsPage from "./pages/Settings.tsx";
 import EmBrevePage from "./pages/EmBreve.tsx";
 import { emBreveItems } from "@/components/layout/navigation";
@@ -41,6 +42,7 @@ const App = () => (
             <Route
               element={
                 <ProtectedRoute>
+                  <FinancasEmSegundoPlano />
                   <AppLayout />
                 </ProtectedRoute>
               }

@@ -13,7 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { PageSkeleton } from "@/components/PageSkeleton";
+import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -22,9 +22,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { computeSpentByCard, type CardSpentResult } from "@/lib/cardSpent";
+import { computeSpentByCard, type CardSpentResult } from "@/modules/financas/lib/cardSpent";
 import { requireUser } from "@/lib/authGuard";
-import { CARD_COLORS, cardDefaultColor, cardGradient, cardOwnColor } from "@/lib/cardColors";
+import { CARD_COLORS, cardDefaultColor, cardGradient, cardOwnColor } from "@/modules/financas/lib/cardColors";
 import { usageBarClass } from "@/lib/usageBar";
 
 type CardBrand = "visa" | "mastercard" | "elo" | "amex" | "hipercard" | "outro";

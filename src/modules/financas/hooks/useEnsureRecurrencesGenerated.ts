@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { useAuth } from "@/contexts/AuthContext";
-import { generateRecurrencesForUser } from "@/lib/generateRecurrences";
+import { generateRecurrencesForUser } from "@/modules/financas/lib/generateRecurrences";
 
 // Bootstrap inicial: roda o gerador uma vez ao abrir o app, com horizonte
 // default (90 dias). Páginas que dependem de horizontes maiores (Dashboard,

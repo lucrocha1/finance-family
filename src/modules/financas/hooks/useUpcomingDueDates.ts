@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
-import { getInvoiceCycleForMonth } from "@/lib/cardCycle";
+import { getInvoiceCycleForMonth } from "@/modules/financas/lib/cardCycle";
 
 const WINDOW_DAYS = 7;
 

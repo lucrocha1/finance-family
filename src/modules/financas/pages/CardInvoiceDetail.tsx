@@ -13,8 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { cardGradient } from "@/lib/cardColors";
-import { computeSpentByCard, type CardSpentResult } from "@/lib/cardSpent";
+import { cardGradient } from "@/modules/financas/lib/cardColors";
+import { computeSpentByCard, type CardSpentResult } from "@/modules/financas/lib/cardSpent";
 import { toCategorySlices, type SliceInput } from "@/lib/categorySlices";
 import { usageBarClass } from "@/lib/usageBar";
 import { cn } from "@/lib/utils";
