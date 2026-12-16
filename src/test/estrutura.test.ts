@@ -22,14 +22,14 @@ const DO_MODULO: Record<string, { pasta: string; antes: string; arquivos: string
     pasta: `${FINANCAS}/lib`,
     antes: "src/lib",
     arquivos: [
-      "budgetSticky.ts", "cardColors.ts", "cardCycle.ts", "cardSpent.ts", "csvExport.ts", "debtCounterpart.ts",
-      "generateRecurrences.ts", "invest.ts", "invoicePayment.ts", "plannedItems.ts", "projectedCash.ts",
+      "budgetSticky.ts", "cardColors.ts", "cardCycle.ts", "cardSpent.ts", "cashSeries.ts", "csvExport.ts", "debtCounterpart.ts",
+      "generateRecurrences.ts", "invest.ts", "invoicePayment.ts", "monthResult.ts", "plannedItems.ts", "projectedCash.ts",
     ],
   },
   hooks: {
     pasta: `${FINANCAS}/hooks`,
     antes: "src/hooks",
-    arquivos: ["useEnsureRecurrencesGenerated.ts", "useEnsureRecurrencesUpTo.ts", "useUpcomingDueDates.ts"],
+    arquivos: ["useEnsureRecurrencesGenerated.ts", "useEnsureRecurrencesUpTo.ts", "useUpcomingDueDates.ts", "useVisaoGeralData.ts"],
   },
 };
 

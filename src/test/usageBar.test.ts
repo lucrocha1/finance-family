@@ -17,6 +17,6 @@ describe("barra de uso: ciano normal, amarelo atenção, vermelho estourando", (
   it("sobre o cartão colorido, o normal é branco", () => {
     expect(usageBarClass(10, { normal: "bg-white/80" })).toBe("bg-white/80");
   });
-  it.each(["src/modules/financas/pages/Dashboard.tsx", "src/modules/financas/pages/Cards.tsx", "src/modules/financas/pages/CardInvoiceDetail.tsx", "src/modules/financas/pages/Goals.tsx"])(
+  it.each(["src/modules/financas/components/visao-geral/CartoesPanel.tsx", "src/modules/financas/pages/Cards.tsx", "src/modules/financas/pages/CardInvoiceDetail.tsx", "src/modules/financas/pages/Goals.tsx"])(
     "%s usa a mesma regra", (f) => expect(readFileSync(f, "utf8")).toMatch(/\busageBarClass\(/));
 });

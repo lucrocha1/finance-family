@@ -1,0 +1,180 @@
+import { useEffect, useState } from "react";
+
+import { supabase } from "@/integrations/supabase/client";
+import { useEnsureRecurrencesUpTo } from "@/modules/financas/hooks/useEnsureRecurrencesUpTo";
+import type { PaidMovement } from "@/modules/financas/lib/cashSeries";
+import type { CardCommitment } from "@/modules/financas/lib/cardSpent";
+import type { ResultTx } from "@/modules/financas/lib/monthResult";
+import type { DebtForProjection, PendingTx } from "@/modules/financas/lib/projectedCash";
+
+// Os dados da Visão geral. A RLS (user_id = auth.uid()) já isola as linhas do usuário.
+
+export type VisaoGeralCard = {
+  id: string;
+  name: string;
+  brand: string | null;
+  color: string | null;
+  credit_limit: number | null;
+  closing_day: number | null;
+  due_day: number | null;
+};
+export type CardTx = { card_id: string | null; amount: number; date: string; status: string | null };
+export type ActiveDebt = DebtForProjection & { due_date: string };
+export type ScheduledRow = { id: string; due_date: string; amount: number | null; type: string | null; is_paid: boolean | null };
+export type InvestmentRow = { type: string; amount_invested: number; current_value: number };
+
+export type VisaoGeralData = {
+  loading: boolean;
+  transactions: ResultTx[];
+  previousTransactions: ResultTx[];
+  accounts: { id: string; balance: number }[];
+  cards: VisaoGeralCard[];
+  cardCommitments: CardCommitment[];
+  cardTransactions: CardTx[];
+  cumulativePendingTxs: (PendingTx & { date: string })[];
+  activeDebts: ActiveDebt[];
+  scheduledMonth: ScheduledRow[];
+  investments: InvestmentRow[];
+  paidMovements: PaidMovement[];
+  debtPaymentTxIds: Set<string>;
+};
+
+const EMPTY: Omit<VisaoGeralData, "loading"> = {
+  transactions: [],
+  previousTransactions: [],
+  accounts: [],
+  cards: [],
+  cardCommitments: [],
+  cardTransactions: [],
+  cumulativePendingTxs: [],
+  activeDebts: [],
+  scheduledMonth: [],
+  investments: [],
+  paidMovements: [],
+  debtPaymentTxIds: new Set(),
+};
+
+const toISODate = (date: Date) => {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+};
+
+type PaidRow = { id: string; amount: number; type: string; date: string; description: string | null; investment_id: string | null; transfer_direction: string | null };
+
+// Movimento pago fora do cartão: receita e despesa (inclui o pagamento de fatura, que tira
+// dinheiro da conta) e aporte/resgate. Transferência entre contas é neutra e fica de fora.
+const toPaidMovement = (row: PaidRow): PaidMovement | null => {
+  const amount = Number(row.amount || 0);
+  const description = row.description?.trim();
+  if (row.type === "income") return { date: row.date, amount, label: description || "Receita" };
+  if (row.type === "expense") return { date: row.date, amount: -amount, label: description || "Despesa" };
+  if (row.type === "transfer" && row.investment_id) {
+    const resgate = row.transfer_direction === "in";
+    return { date: row.date, amount: resgate ? amount : -amount, label: description || (resgate ? "Resgate" : "Aporte") };
+  }
+  return null;
+};
+
+export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, monthEnd: Date): VisaoGeralData => {
+  const [data, setData] = useState<VisaoGeralData>({ loading: true, ...EMPTY });
+
+  // Recorrências materializadas até o mês visto; quando novas linhas entram, a versão muda e recarrega.
+  const { version: recurrenceVersion } = useEnsureRecurrencesUpTo(monthEnd);
+
+  useEffect(() => {
+    if (!userId) {
+      setData({ loading: false, ...EMPTY });
+      return;
+    }
+    let cancelled = false;
+
+    const load = async () => {
+      setData((prev) => ({ ...prev, loading: true }));
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const prevMonthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1);
+      const prevMonthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth(), 0);
+      // Janela cumulativa do caixa projetado: de min(início do mês, hoje) ao fim do mês visto.
+      // Começa no início do mês para incluir o que venceu e não foi pago (ainda vai sair do caixa).
+      const cumulativeStartIso = toISODate(monthStart < today ? monthStart : today);
+      const cumulativeEndIso = toISODate(monthEnd);
+      const TX_COLUMNS =
+        "id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, investment_id, transfer_direction, is_installment, is_recurring, categories ( id, name )";
+
+      const [txCurrent, txPrev, accountsRes, cardsRes, schedMonthRes, cardCommitRes, cardTxRes, pendingRes, debtsRes, investmentsRes, paidRes, debtPaymentsRes] =
+        await Promise.all([
+          supabase.from("transactions").select(TX_COLUMNS).gte("date", toISODate(monthStart)).lte("date", toISODate(monthEnd)),
+          supabase.from("transactions").select(TX_COLUMNS).gte("date", toISODate(prevMonthStart)).lte("date", toISODate(prevMonthEnd)),
+          supabase.from("accounts").select("id, balance"),
+          supabase.from("cards").select("id, name, brand, color, credit_limit, closing_day, due_day"),
+          supabase.from("scheduled_payments").select("id, due_date, amount, type, is_paid").gte("due_date", toISODate(monthStart)).lte("due_date", toISODate(monthEnd)),
+          // Compromissos do cartão = despesas no cartão ainda não pagas (limite usado).
+          supabase
+            .from("transactions")
+            .select("card_id, amount, type, status, date, is_recurring, recurrence_parent_id, is_installment")
+            .eq("type", "expense")
+            .neq("status", "paid")
+            .not("card_id", "is", null),
+          // Despesas no cartão num intervalo que cobre o mês visto (faturas e fatura aberta).
+          supabase
+            .from("transactions")
+            .select("card_id, amount, date, status")
+            .eq("type", "expense")
+            .not("card_id", "is", null)
+            .gte("date", toISODate(new Date(Math.min(Date.now() - 60 * 86400000, monthStart.getTime() - 60 * 86400000))))
+            .lte("date", toISODate(new Date(Math.max(Date.now() + 90 * 86400000, monthEnd.getTime() + 30 * 86400000)))),
+          // Pendências fora do cartão na janela cumulativa.
+          supabase
+            .from("transactions")
+            .select("id, card_id, amount, type, status, date, description, investment_id, transfer_direction")
+            .neq("status", "paid")
+            .is("card_id", null)
+            .gte("date", cumulativeStartIso)
+            .lte("date", cumulativeEndIso),
+          // Dívidas ativas com vencimento na janela cumulativa.
+          supabase
+            .from("debts")
+            .select("name, status, direction, due_date, total_with_interest, original_amount, amount_paid, has_installments, installment_amount")
+            .eq("status", "active")
+            .not("due_date", "is", null)
+            .gte("due_date", cumulativeStartIso)
+            .lte("due_date", cumulativeEndIso),
+          supabase.from("investments").select("type, amount_invested, current_value"),
+          // Movimento pago fora do cartão do início do mês em diante (sem teto): a linha cheia do caixa.
+          supabase
+            .from("transactions")
+            .select("id, amount, type, date, description, investment_id, transfer_direction")
+            .eq("status", "paid")
+            .is("card_id", null)
+            .in("type", ["income", "expense", "transfer"])
+            .gte("date", toISODate(monthStart)),
+          // Transações criadas ao pagar uma dívida: ficam fora da DRE (dívida é só caixa).
+          supabase.from("debt_payments").select("transaction_id").not("transaction_id", "is", null),
+        ]);
+
+      if (cancelled) return;
+      setData({
+        loading: false,
+        transactions: (txCurrent.data as ResultTx[] | null) ?? [],
+        previousTransactions: (txPrev.data as ResultTx[] | null) ?? [],
+        accounts: (accountsRes.data as { id: string; balance: number }[] | null) ?? [],
+        cards: (cardsRes.data as VisaoGeralCard[] | null) ?? [],
+        cardCommitments: (cardCommitRes.data as CardCommitment[] | null) ?? [],
+        cardTransactions: (cardTxRes.data as CardTx[] | null) ?? [],
+        cumulativePendingTxs: (pendingRes.data as (PendingTx & { date: string })[] | null) ?? [],
+        activeDebts: (debtsRes.data as ActiveDebt[] | null) ?? [],
+        scheduledMonth: (schedMonthRes.data as ScheduledRow[] | null) ?? [],
+        investments: (investmentsRes.data as InvestmentRow[] | null) ?? [],
+        paidMovements: ((paidRes.data as PaidRow[] | null) ?? []).map(toPaidMovement).filter((m): m is PaidMovement => m !== null),
+        debtPaymentTxIds: new Set(((debtPaymentsRes.data as { transaction_id: string }[] | null) ?? []).map((row) => row.transaction_id)),
+      });
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, monthStart, monthEnd, recurrenceVersion]);
+
+  return data;
+};
