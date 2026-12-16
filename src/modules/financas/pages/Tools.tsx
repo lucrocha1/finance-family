@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Calculator, Coins, Percent, TrendingUp } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/base/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ptCurrency } from "@/lib/formatting";
@@ -26,10 +27,7 @@ const parseMonths = (v: string) => Math.min(Math.max(0, Math.floor(parseBRNumber
 const ToolsPage = () => {
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Ferramentas</h1>
-        <p className="text-sm text-muted-foreground">Calculadoras financeiras pra simular cenários antes de decidir.</p>
-      </div>
+      <PageHeader description="Calculadoras financeiras pra simular cenários antes de decidir." />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <CompoundInterest />

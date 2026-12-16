@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/base/EmptyState";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -762,14 +763,20 @@ const DebtsPage = () => {
       {loading ? (
         <div className="rounded-xl border border-border p-8 text-center text-muted-foreground">Carregando...</div>
       ) : filteredDebts.length === 0 ? (
-        <div className="rounded-xl border border-border px-6 py-12 text-center">
-          <Handshake className="mx-auto h-12 w-12 text-muted-foreground" />
-          <p className="mt-4 text-lg font-semibold text-foreground">{debts.length === 0 ? "Nenhuma dívida ou empréstimo cadastrado" : "Nenhuma dívida com esse filtro"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{debts.length === 0 ? "Quando tiver uma dívida ou receber um pagamento, cadastre aqui" : "Ajuste os filtros acima para ver outras dívidas"}</p>
-          <Button className="mt-5 rounded-lg" onClick={openCreate}>
-            + Nova Dívida
-          </Button>
-        </div>
+        <EmptyState
+          icon={Handshake}
+          title={debts.length === 0 ? "Nenhuma dívida ou empréstimo cadastrado" : "Nenhuma dívida com esse filtro"}
+          description={
+            debts.length === 0
+              ? "Quando tiver uma dívida ou receber um pagamento, cadastre aqui"
+              : "Ajuste os filtros acima para ver outras dívidas"
+          }
+          action={
+            <Button className="rounded-lg" onClick={openCreate}>
+              + Nova Dívida
+            </Button>
+          }
+        />
       ) : (
         <div className="space-y-3">
           {filteredDebts.map((debt) => {

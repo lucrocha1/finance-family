@@ -5,6 +5,7 @@ import {
   ArrowUp,
   CalendarIcon,
   CheckCircle,
+  ClipboardList,
   ChevronLeft,
   ChevronRight,
   CreditCard,
@@ -18,6 +19,8 @@ import {
 import { z } from "zod";
 
 import { PageSkeleton } from "@/components/base/PageSkeleton";
+import { EmptyState } from "@/components/base/EmptyState";
+import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { TagsInput } from "@/modules/financas/components/TagsInput";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -897,22 +900,17 @@ const TransactionsPage = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-full bg-white/[0.04] p-1">
-          <button
-            type="button"
-            onClick={() => setListView("transactions")}
-            className={cn("rounded-full transition-colors px-4 py-1.5 text-sm font-medium", listView === "transactions" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
-          >
-            Transações
-          </button>
-          <button
-            type="button"
-            onClick={() => setListView("planned")}
-            className={cn("rounded-full transition-colors px-4 py-1.5 text-sm font-medium", listView === "planned" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
-          >
-            Planejadas {plannedItems.length > 0 && <span className="ml-1 opacity-70">({plannedItems.length})</span>}
-          </button>
-        </div>
+        <SegmentedControl
+          value={listView}
+          onChange={setListView}
+          options={[
+            { value: "transactions", label: "Transações" },
+            {
+              value: "planned",
+              label: <>Planejadas {plannedItems.length > 0 && <span className="ml-1 opacity-70">({plannedItems.length})</span>}</>,
+            },
+          ]}
+        />
 
         {listView === "transactions" ? (
           <div className="flex gap-2">
@@ -1005,18 +1003,16 @@ const TransactionsPage = () => {
               </Card>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex rounded-full bg-white/[0.04] p-1">
-                  {(["all", "expense", "income"] as const).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setPlannedKindFilter(k)}
-                      className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", plannedKindFilter === k ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
-                    >
-                      {k === "all" ? "Todos" : k === "expense" ? "Despesas" : "Receitas"}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  size="sm"
+                  value={plannedKindFilter}
+                  onChange={setPlannedKindFilter}
+                  options={[
+                    { value: "all", label: "Todos" },
+                    { value: "expense", label: "Despesas" },
+                    { value: "income", label: "Receitas" },
+                  ]}
+                />
                 <Select value={plannedSort} onValueChange={(v) => setPlannedSort(v as typeof plannedSort)}>
                   <SelectTrigger className="h-8 w-auto rounded-lg border-border bg-secondary text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent className="border-border bg-card">
@@ -1031,10 +1027,11 @@ const TransactionsPage = () => {
           )}
 
           {plannedItems.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-secondary/20 p-10 text-center">
-              <p className="text-base font-semibold text-foreground">Nenhuma transação planejada</p>
-              <p className="mt-1 text-sm text-muted-foreground">Adicione algo que você quer comprar ou receber sem precisar de data agora.</p>
-            </div>
+            <EmptyState
+              icon={ClipboardList}
+              title="Nenhuma transação planejada"
+              description="Adicione algo que você quer comprar ou receber sem precisar de data agora."
+            />
           ) : (
             <Card className="rounded-lg border-border bg-card">
               <CardContent className="p-0">
@@ -1130,7 +1127,13 @@ const TransactionsPage = () => {
           {loading ? (
             <PageSkeleton rows={6} withHeader={false} />
           ) : filtered.length === 0 ? (
-            <div className="flex min-h-[300px] flex-col items-center justify-center gap-2 text-center"><ArrowLeftRight className="h-10 w-10 text-[hsl(var(--placeholder-icon))]" /><p className="text-base font-semibold text-foreground">Nenhuma transação encontrada</p><p className="text-sm text-muted-foreground">Adicione sua primeira transação</p><Button className="mt-2" onClick={openCreate}>+ Nova Transação</Button></div>
+            <EmptyState
+              icon={ArrowLeftRight}
+              title="Nenhuma transação encontrada"
+              description="Adicione sua primeira transação"
+              action={<Button onClick={openCreate}>+ Nova Transação</Button>}
+              className="rounded-none border-0 bg-transparent"
+            />
           ) : (
             <>
               <Table>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 
@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
+import { EmptyState } from "@/components/base/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -355,7 +356,7 @@ const CardsPage = () => {
       {loading ? (
         <PageSkeleton rows={3} />
       ) : cardsWithUsage.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-secondary/20 p-8 text-sm text-muted-foreground">Nenhum cartão cadastrado ainda.</div>
+        <EmptyState icon={CreditCard} title="Nenhum cartão cadastrado ainda." />
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {cardsWithUsage.map((card) => {

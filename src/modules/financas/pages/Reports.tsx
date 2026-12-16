@@ -19,6 +19,9 @@ import {
 } from "recharts";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/base/EmptyState";
+import { PageHeader } from "@/components/base/PageHeader";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -242,13 +245,9 @@ const ReportsPage = () => {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Relatórios</h1>
-            <p className="text-sm text-muted-foreground">Visão analítica das suas finanças por período.</p>
-          </div>
-
+      <PageHeader
+        description="Visão analítica das suas finanças por período."
+        actions={
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>Período</Label>
@@ -279,8 +278,8 @@ const ReportsPage = () => {
               </div>
             ) : null}
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <Card className="rounded-xl border-border bg-card">
         <CardHeader>
@@ -519,11 +518,12 @@ const ReportsPage = () => {
   );
 };
 
-const EmptySection = ({ loading }: { loading?: boolean }) => (
-  <div className="flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-muted/15 p-6 text-center">
-    <BarChart3 className="h-10 w-10 text-muted-foreground" />
-    <p className="text-sm text-muted-foreground">{loading ? "Carregando dados..." : "Sem dados no período selecionado"}</p>
-  </div>
-);
+// Seção sem gráfico: carregando, ou vazia no período.
+const EmptySection = ({ loading }: { loading?: boolean }) =>
+  loading ? (
+    <Skeleton className="min-h-[180px] rounded-lg" />
+  ) : (
+    <EmptyState compact icon={BarChart3} title="Sem dados no período selecionado" className="min-h-[180px]" />
+  );
 
 export default ReportsPage;

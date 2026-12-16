@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/base/EmptyState";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -978,10 +979,7 @@ const SchedulePage = () => {
             {loading ? (
               <p className="text-sm text-muted-foreground">Carregando...</p>
             ) : sortedDayRows.length === 0 ? (
-              <div className="py-7 text-center">
-                <CalendarCheck2 className="mx-auto h-10 w-10 text-muted-foreground" />
-                <p className="mt-2 text-sm text-muted-foreground">Nenhum compromisso neste dia</p>
-              </div>
+              <EmptyState compact icon={CalendarCheck2} title="Nenhum compromisso neste dia" />
             ) : (
               <div className="space-y-2">
                 {sortedDayRows.map((row) => {

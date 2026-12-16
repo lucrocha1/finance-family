@@ -40,6 +40,8 @@ import { useChartColors } from "@/lib/chartColors";
 import { toCategorySlices, type SliceInput } from "@/lib/categorySlices";
 import { computeProjectedCash, type DebtForProjection } from "@/modules/financas/lib/projectedCash";
 import { cn } from "@/lib/utils";
+import { SegmentedControl } from "@/components/base/SegmentedControl";
+import { EmptyState } from "@/components/base/EmptyState";
 import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
 import { usageBarClass } from "@/lib/usageBar";
 
@@ -782,10 +784,15 @@ const DashboardPage = () => {
           <CardHeader className="space-y-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg font-semibold">Categorias</CardTitle>
-              <div className="flex rounded-full bg-white/[0.04] p-1">
-                <button type="button" onClick={() => setCategoriesTab("paid")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", categoriesTab === "paid" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>Pago</button>
-                <button type="button" onClick={() => setCategoriesTab("pending")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", categoriesTab === "pending" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>A Pagar</button>
-              </div>
+              <SegmentedControl
+                size="sm"
+                value={categoriesTab}
+                onChange={setCategoriesTab}
+                options={[
+                  { value: "paid", label: "Pago" },
+                  { value: "pending", label: "A Pagar" },
+                ]}
+              />
             </div>
           </CardHeader>
           <CardContent className="flex flex-col items-center gap-4">
@@ -836,10 +843,15 @@ const DashboardPage = () => {
           <CardHeader className="space-y-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg font-semibold">Receitas por Categoria</CardTitle>
-              <div className="flex rounded-full bg-white/[0.04] p-1">
-                <button type="button" onClick={() => setIncomeTab("paid")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", incomeTab === "paid" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>Recebido</button>
-                <button type="button" onClick={() => setIncomeTab("pending")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", incomeTab === "pending" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>A Receber</button>
-              </div>
+              <SegmentedControl
+                size="sm"
+                value={incomeTab}
+                onChange={setIncomeTab}
+                options={[
+                  { value: "paid", label: "Recebido" },
+                  { value: "pending", label: "A Receber" },
+                ]}
+              />
             </div>
           </CardHeader>
           <CardContent className="flex flex-col items-center gap-4">
@@ -900,10 +912,15 @@ const DashboardPage = () => {
                   no mês
                 </p>
               </div>
-              <div className="flex rounded-full bg-white/[0.04] p-1">
-                <button type="button" onClick={() => setFlowTab("realized")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", flowTab === "realized" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>Realizado</button>
-                <button type="button" onClick={() => setFlowTab("projected")} className={cn("rounded-full transition-colors px-3 py-1 text-xs font-medium", flowTab === "projected" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>Projetado</button>
-              </div>
+              <SegmentedControl
+                size="sm"
+                value={flowTab}
+                onChange={setFlowTab}
+                options={[
+                  { value: "realized", label: "Realizado" },
+                  { value: "projected", label: "Projetado" },
+                ]}
+              />
             </div>
           </CardHeader>
           <CardContent>
@@ -997,11 +1014,12 @@ const DashboardPage = () => {
           </CardHeader>
           <CardContent>
             {investmentTotals.count === 0 ? (
-              <div className="flex min-h-[120px] flex-col items-center justify-center gap-2 text-center">
-                <TrendingUp className="h-8 w-8 text-muted-foreground opacity-50" />
-                <p className="text-sm text-muted-foreground">Nenhum investimento cadastrado</p>
-                <Link to="/investments" className="text-sm font-medium text-primary hover:opacity-80">+ Cadastrar</Link>
-              </div>
+              <EmptyState
+                compact
+                icon={TrendingUp}
+                title="Nenhum investimento cadastrado"
+                action={<Link to="/investments" className="text-sm font-medium text-primary hover:opacity-80">+ Cadastrar</Link>}
+              />
             ) : (
               <div className="space-y-3">
                 <div>
@@ -1043,7 +1061,12 @@ const DashboardPage = () => {
           </CardHeader>
           <CardContent className="space-y-4">
             {expensesByCard.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-secondary/20 p-4 text-sm text-muted-foreground"><p>Nenhum cartão cadastrado.</p><Link to="/cards" className="mt-2 inline-block font-medium text-primary hover:opacity-80">Ir para cartões →</Link></div>
+              <EmptyState
+                compact
+                icon={CreditCard}
+                title="Nenhum cartão cadastrado."
+                action={<Link to="/cards" className="text-sm font-medium text-primary hover:opacity-80">Ir para cartões →</Link>}
+              />
             ) : (
               <>
                 {expensesByCard.map((card) => {
@@ -1099,9 +1122,7 @@ const DashboardPage = () => {
           </CardHeader>
           <CardContent className="space-y-3">
             {openInvoices.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-secondary/20 p-4 text-sm text-muted-foreground">
-                Nenhuma fatura aberta com lançamentos.
-              </div>
+              <EmptyState compact icon={CreditCard} title="Nenhuma fatura aberta com lançamentos." />
             ) : (
               openInvoices.map((inv) => {
                 const urgent = inv.daysToDue <= 7;

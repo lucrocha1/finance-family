@@ -28,6 +28,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/base/EmptyState";
+import { PageHeader } from "@/components/base/PageHeader";
+import { PageSkeleton } from "@/components/base/PageSkeleton";
+import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -865,35 +869,16 @@ const GoalsPage = () => {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Metas & Orçamento</h1>
-          <p className="text-sm text-muted-foreground">Planeje limites por categoria e acompanhe objetivos financeiros com aportes.</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-secondary p-1">
-          <button
-            type="button"
-            className={cn(
-              "rounded-lg px-6 py-2 text-sm font-semibold",
-              tab === "budget" ? "bg-accent text-accent-foreground" : "bg-secondary text-muted-foreground hover:text-foreground",
-            )}
-            onClick={() => setTab("budget")}
-          >
-            Orçamento
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "rounded-lg px-6 py-2 text-sm font-semibold",
-              tab === "goals" ? "bg-accent text-accent-foreground" : "bg-secondary text-muted-foreground hover:text-foreground",
-            )}
-            onClick={() => setTab("goals")}
-          >
-            Metas
-          </button>
-        </div>
-      </header>
+      <PageHeader description="Planeje limites por categoria e acompanhe objetivos financeiros com aportes.">
+        <SegmentedControl
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "budget", label: "Orçamento" },
+            { value: "goals", label: "Metas" },
+          ]}
+        />
+      </PageHeader>
 
       {tab === "budget" ? (
         <div className="space-y-6">
@@ -1040,9 +1025,9 @@ const GoalsPage = () => {
               <h2 className="text-lg font-bold text-foreground">Limites por categoria</h2>
             </div>
             {loading ? (
-              <SectionEmpty text="Carregando orçamento..." />
+              <PageSkeleton rows={3} withHeader={false} />
             ) : budgetCards.length === 0 ? (
-              <SectionEmpty text="Sem categorias de despesa para orçar" />
+              <EmptyState compact icon={Target} title="Sem categorias de despesa para orçar" className="min-h-[180px]" />
             ) : (
               budgetCards.map((row) => {
                 const isEditing = editingBudgetCategoryId === row.category.id;
@@ -1137,7 +1122,7 @@ const GoalsPage = () => {
             </CardHeader>
             <CardContent>
               {budgetChartData.length === 0 ? (
-                <SectionEmpty text="Sem dados no período selecionado" />
+                <EmptyState compact icon={Target} title="Sem dados no período selecionado" className="min-h-[180px]" />
               ) : (
                 <div className="h-[320px] w-full">
                   <ResponsiveContainer>
@@ -1191,9 +1176,9 @@ const GoalsPage = () => {
           </div>
 
           {loading ? (
-            <SectionEmpty text="Carregando metas..." />
+            <PageSkeleton rows={3} withHeader={false} />
           ) : goals.length === 0 ? (
-            <SectionEmpty text="Nenhuma meta cadastrada" />
+            <EmptyState compact icon={Target} title="Nenhuma meta cadastrada" className="min-h-[180px]" />
           ) : (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {goals.map((goal) => {
@@ -1613,12 +1598,5 @@ const GoalsPage = () => {
     </div>
   );
 };
-
-const SectionEmpty = ({ text }: { text: string }) => (
-  <div className="flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center">
-    <Target className="h-10 w-10 text-muted-foreground" />
-    <p className="text-sm text-muted-foreground">{text}</p>
-  </div>
-);
 
 export default GoalsPage;

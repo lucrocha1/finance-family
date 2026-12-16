@@ -39,6 +39,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
+import { EmptyState } from "@/components/base/EmptyState";
+import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { PlannedItemDialog } from "@/modules/financas/components/PlannedItemDialog";
 import { SchedulePlannedDialog } from "@/modules/financas/components/SchedulePlannedDialog";
 import { InvestmentMovementDialog } from "@/modules/financas/components/InvestmentMovementDialog";
@@ -471,22 +473,17 @@ const InvestmentsPage = () => {
 
   return (
     <div className="space-y-5">
-      <div className="inline-flex rounded-full bg-white/[0.04] p-1">
-        <button
-          type="button"
-          onClick={() => setView("current")}
-          className={cn("rounded-full transition-colors px-4 py-1.5 text-sm font-medium", view === "current" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
-        >
-          Atuais
-        </button>
-        <button
-          type="button"
-          onClick={() => setView("planned")}
-          className={cn("rounded-full transition-colors px-4 py-1.5 text-sm font-medium", view === "planned" ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
-        >
-          Planejados {plannedItems.length > 0 && <span className="ml-1 opacity-70">({plannedItems.length})</span>}
-        </button>
-      </div>
+      <SegmentedControl
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "current", label: "Atuais" },
+          {
+            value: "planned",
+            label: <>Planejados {plannedItems.length > 0 && <span className="ml-1 opacity-70">({plannedItems.length})</span>}</>,
+          },
+        ]}
+      />
 
       {view === "planned" ? (
         <div className="space-y-4">
@@ -496,11 +493,11 @@ const InvestmentsPage = () => {
           </div>
 
           {plannedItems.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-secondary/20 p-10 text-center">
-              <PiggyBank className="mx-auto h-12 w-12 text-muted-foreground/60" />
-              <p className="mt-3 text-base font-semibold text-foreground">Nenhum investimento planejado</p>
-              <p className="mt-1 text-sm text-muted-foreground">Adicione metas de investimento sem precisar definir data ainda.</p>
-            </div>
+            <EmptyState
+              icon={PiggyBank}
+              title="Nenhum investimento planejado"
+              description="Adicione metas de investimento sem precisar definir data ainda."
+            />
           ) : (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {plannedItems.map((item) => (
@@ -632,26 +629,29 @@ const InvestmentsPage = () => {
       {loading ? (
         <PageSkeleton rows={3} />
       ) : filteredAndSorted.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-secondary/20 p-10 text-center">
-          <TrendingUp className="mx-auto h-14 w-14 text-[hsl(var(--placeholder-icon))]" />
-          {investments.length === 0 ? (
-            <>
-              <p className="mt-4 text-lg font-semibold text-foreground">Nenhum investimento cadastrado</p>
-              <p className="mt-1 text-sm text-muted-foreground">Comece a acompanhar seus investimentos</p>
-              <Button onClick={openCreate} className="mt-5 h-10 rounded-lg font-semibold">
+        investments.length === 0 ? (
+          <EmptyState
+            icon={TrendingUp}
+            title="Nenhum investimento cadastrado"
+            description="Comece a acompanhar seus investimentos"
+            action={
+              <Button onClick={openCreate} className="h-10 rounded-lg font-semibold">
                 + Novo Investimento
               </Button>
-            </>
-          ) : (
-            <>
-              <p className="mt-4 text-lg font-semibold text-foreground">Nenhum investimento deste tipo</p>
-              <p className="mt-1 text-sm text-muted-foreground">Ajuste o filtro para ver os outros</p>
-              <Button variant="outline" onClick={() => setTypeFilter("all")} className="mt-5 h-10 rounded-lg font-semibold">
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={TrendingUp}
+            title="Nenhum investimento deste tipo"
+            description="Ajuste o filtro para ver os outros"
+            action={
+              <Button variant="outline" onClick={() => setTypeFilter("all")} className="h-10 rounded-lg font-semibold">
                 Limpar filtro
               </Button>
-            </>
-          )}
-        </div>
+            }
+          />
+        )
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filteredAndSorted.map((item) => {

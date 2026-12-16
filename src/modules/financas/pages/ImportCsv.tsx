@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/base/PageHeader";
+import { EmptyState } from "@/components/base/EmptyState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -744,10 +746,7 @@ const ImportCsvPage = () => {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-foreground">Importar CSV</h1>
-        <p className="text-sm text-muted-foreground">Importe extratos bancários em 4 etapas com preview antes de criar transações.</p>
-      </header>
+      <PageHeader description="Importe extratos bancários em 4 etapas com preview antes de criar transações." />
 
       <div className="rounded-xl border border-border bg-card p-4">
         <ol className="flex flex-wrap items-center gap-2 md:gap-0">
@@ -1086,7 +1085,7 @@ const ImportCsvPage = () => {
           {loading ? (
             <p className="text-sm text-muted-foreground">Carregando...</p>
           ) : history.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhuma importação registrada</p>
+            <EmptyState compact icon={FileUp} title="Nenhuma importação registrada" />
           ) : (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full text-sm">

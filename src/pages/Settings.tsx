@@ -5,6 +5,7 @@ import {
   Link2,
   PiggyBank,
   Plus,
+  Tags,
   Trash2,
   TrendingUp,
   UserCircle2,
@@ -24,6 +25,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/base/PageHeader";
+import { EmptyState } from "@/components/base/EmptyState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -484,10 +487,7 @@ const SettingsPage = () => {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-foreground">Configurações</h1>
-        <p className="text-sm text-muted-foreground">Gerencie perfil, contas, categorias e preferências do app.</p>
-      </header>
+      <PageHeader description="Gerencie perfil, contas, categorias e preferências do app." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[200px_1fr]">
         <aside className="rounded-xl border border-border bg-secondary/30 p-2 lg:p-0 lg:pr-0">
@@ -586,7 +586,7 @@ const SettingsPage = () => {
                 {loading ? (
                   <p className="text-sm text-muted-foreground">Carregando contas...</p>
                 ) : accounts.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Nenhuma conta cadastrada</p>
+                  <EmptyState compact icon={Wallet} title="Nenhuma conta cadastrada" />
                 ) : (
                   accounts.map((account) => {
                     const meta = ACCOUNT_TYPE_META[account.type] ?? ACCOUNT_TYPE_META.checking;
@@ -657,7 +657,7 @@ const SettingsPage = () => {
                 </div>
 
                 {filteredCategories.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Nenhuma categoria neste tipo</p>
+                  <EmptyState compact icon={Tags} title="Nenhuma categoria neste tipo" />
                 ) : (
                   <div className="space-y-2">
                     {filteredCategories.map((category) => (

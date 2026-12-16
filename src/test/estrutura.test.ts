@@ -62,3 +62,27 @@ it("recorrências rodam pelo módulo, não pelo layout", () => {
 it("o teste de cores olha os módulos", () => {
   expect(read("src/test/noHardcodedColors.test.ts")).toMatch(/walk\("src\/modules"\)/);
 });
+
+// Componentes base (src/components/base) no lugar do jeito avulso.
+const TELAS_DE_MODULO = walk("src/modules").filter((f) => f.split(/[\\/]/).includes("pages"));
+
+it("telas não repetem o h1 do cabeçalho do app", () => {
+  for (const file of [...TELAS_DE_MODULO, "src/pages/Settings.tsx", "src/pages/EmBreve.tsx"]) {
+    expect(read(file), file).not.toMatch(/<h1\b/);
+  }
+});
+
+it("abas em pílula só pelo SegmentedControl", () => {
+  for (const file of [...walk("src/modules"), ...walk("src/pages")]) {
+    expect(read(file), file).not.toMatch(/bg-white\/\[0\.04\] p-1/);
+  }
+});
+
+it("lista vazia pelo EmptyState", () => {
+  for (const file of walk("src/modules")) {
+    expect(read(file), file).not.toMatch(/placeholder-icon|SectionEmpty/);
+  }
+  for (const tela of ["Transactions", "Investments", "Cards", "Debts", "Goals"]) {
+    expect(read(`${FINANCAS}/pages/${tela}.tsx`), tela).toMatch(/from "@\/components\/base\/EmptyState"/);
+  }
+});

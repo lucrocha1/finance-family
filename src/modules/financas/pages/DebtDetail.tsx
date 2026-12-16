@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, Receipt, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
 
@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/base/EmptyState";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -434,7 +435,7 @@ const DebtDetailPage = () => {
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold text-foreground">{debt.name}</h1>
+        <h2 className="text-2xl font-bold text-foreground">{debt.name}</h2>
         <span
           className={cn(
             "inline-flex rounded-md px-2 py-1 text-xs font-semibold",
@@ -566,7 +567,7 @@ const DebtDetailPage = () => {
         </div>
 
         {payments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum pagamento registrado.</p>
+          <EmptyState compact icon={Receipt} title="Nenhum pagamento registrado." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px] text-sm">

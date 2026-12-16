@@ -21,7 +21,7 @@ const EmBrevePage = () => {
           )}
           <div className="min-w-0">
             {match?.space && <p className="text-xs text-muted-foreground">{match.space.label}</p>}
-            <h1 className="truncate text-2xl font-semibold text-foreground">{item?.label ?? "Em breve"}</h1>
+            <h2 className="truncate text-2xl font-semibold text-foreground">{item?.label ?? "Em breve"}</h2>
           </div>
           {item && (
             <span className="ml-auto shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-foreground">

@@ -5,6 +5,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/base/EmptyState";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -559,10 +560,7 @@ const CardInvoiceDetailPage = () => {
 
       <div className="rounded-xl border border-border bg-card">
         {transactions.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-14 text-muted-foreground">
-            <CreditCard className="h-12 w-12 text-muted-foreground/50" />
-            <p className="text-sm">Nenhum gasto nesta fatura</p>
-          </div>
+          <EmptyState compact icon={CreditCard} title="Nenhum gasto nesta fatura" className="border-0 py-14" />
         ) : (
           <>
             <Table>
