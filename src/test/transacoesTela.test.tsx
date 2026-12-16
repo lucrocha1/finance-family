@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 
+import { ParcelasInput } from "@/modules/financas/components/transacoes/ParcelasInput";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { FiltroMenu } from "@/modules/financas/components/transacoes/TransacoesFiltros";
 import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
@@ -97,6 +99,9 @@ describe("PlanejadasView", () => {
     expect(screen.getByText("Despesas planejadas")).toBeInTheDocument();
     expect(screen.getByText("R$ 14.100,00")).toBeInTheDocument();
     expect(screen.getByText("-R$ 12.300,00")).toHaveClass("text-destructive");
+    // No celular o "-" não pode ficar numa linha e o valor na outra.
+    expect(screen.getByText("-R$ 12.300,00")).toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("R$ 14.100,00")).toHaveClass("whitespace-nowrap");
     expect(screen.getByText("Próximo alvo")).toBeInTheDocument();
     expect(within(row(/Curso de francês/)).getByText("Sem data")).toBeInTheDocument();
     fireEvent.click(within(row(/Notebook novo/)).getByRole("button", { name: "Agendar Notebook novo" }));
@@ -207,5 +212,45 @@ describe("formulário de transação", () => {
     for (const texto of ["Pagar com", "Uma vez", "Repete", "Parcelado", "Na fatura."]) expect(fonte).toContain(texto);
     expect(fonte).not.toMatch(/Switch\s+checked=\{isRecurring\}/);
     expect(fonte).not.toMatch(/Switch\s+checked=\{isInstallment\}/);
+  });
+
+  it("a conta das parcelas embaixo do valor só aparece ao criar (na edição o valor é de uma parcela)", () => {
+    expect(fonte).toMatch(/!editing && quando === "installments" && amountCents > 0 &&/);
+  });
+
+  it("menu sem escolha mostra o placeholder (valor vazio, não \"none\")", () => {
+    expect(fonte).not.toMatch(/value=\{\w+ \|\| "none"\}/);
+  });
+});
+
+describe("ParcelasInput", () => {
+  const Campo = ({ onChange }: { onChange: (n: number) => void }) => {
+    const [n, setN] = useState(2);
+    return <ParcelasInput value={n} onChange={(v) => { onChange(v); setN(v); }} />;
+  };
+
+  it("deixa digitar 10: o 1 sozinho não vira 2 no meio", () => {
+    const onChange = vi.fn();
+    render(<Campo onChange={onChange} />);
+    const campo = screen.getByRole("spinbutton", { name: "Número de parcelas" });
+    fireEvent.change(campo, { target: { value: "1" } });
+    expect(campo).toHaveValue(1);
+    fireEvent.change(campo, { target: { value: "10" } });
+    expect(onChange).toHaveBeenLastCalledWith(10);
+    expect(campo).toHaveValue(10);
+  });
+
+  it("fora de 2 a 48, ajusta ao sair do campo", () => {
+    const onChange = vi.fn();
+    render(<Campo onChange={onChange} />);
+    const campo = screen.getByRole("spinbutton", { name: "Número de parcelas" });
+    fireEvent.change(campo, { target: { value: "100" } });
+    fireEvent.blur(campo);
+    expect(onChange).toHaveBeenLastCalledWith(48);
+    expect(campo).toHaveValue(48);
+    fireEvent.change(campo, { target: { value: "1" } });
+    fireEvent.blur(campo);
+    expect(onChange).toHaveBeenLastCalledWith(2);
+    expect(campo).toHaveValue(2);
   });
 });

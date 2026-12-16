@@ -38,6 +38,7 @@ import { SchedulePlannedDialog } from "@/modules/financas/components/SchedulePla
 import { cn } from "@/lib/utils";
 import { computeMonthResult } from "@/modules/financas/lib/monthResult";
 import { asSingle, computedStatus, installmentHint, recurrenceHint, saldoDoFim, splitInstallments, type TransactionRow } from "@/modules/financas/lib/transacoes";
+import { ParcelasInput } from "@/modules/financas/components/transacoes/ParcelasInput";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { TransacoesFiltros, type SituacaoFiltro } from "@/modules/financas/components/transacoes/TransacoesFiltros";
 import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
@@ -974,7 +975,7 @@ const TransactionsPage = () => {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-[520px] overflow-y-auto rounded-2xl p-6">
           <DialogHeader><DialogTitle className="text-lg font-semibold text-foreground">{editing ? "Editar transação" : "Nova transação"}</DialogTitle></DialogHeader>
-          <div className="space-y-4.5">
+          <div className="min-w-0 space-y-4.5">
             <SegmentedControl
               aria-label="Tipo"
               disabled={Boolean(editing)}
@@ -982,10 +983,10 @@ const TransactionsPage = () => {
               value={formType}
               onChange={setFormType}
               options={[
-                { value: "expense", label: <span className="inline-flex items-center gap-1.5"><span className="h-[7px] w-[7px] rounded-full bg-destructive" />Despesa</span> },
-                { value: "income", label: <span className="inline-flex items-center gap-1.5"><span className="h-[7px] w-[7px] rounded-full bg-success" />Receita</span> },
+                { value: "expense", label: <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm"><span className="hidden h-[7px] w-[7px] rounded-full bg-destructive sm:block" />Despesa</span> },
+                { value: "income", label: <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm"><span className="hidden h-[7px] w-[7px] rounded-full bg-success sm:block" />Receita</span> },
                 ...(showTransfer
-                  ? [{ value: "transfer" as const, label: <span className="inline-flex items-center gap-1.5"><span className="h-[7px] w-[7px] rounded-full bg-muted-foreground" />Transferência</span> }]
+                  ? [{ value: "transfer" as const, label: <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm"><span className="hidden h-[7px] w-[7px] rounded-full bg-muted-foreground sm:block" />Transferência</span> }]
                   : []),
               ]}
             />
@@ -1038,7 +1039,7 @@ const TransactionsPage = () => {
                   className="min-w-0 flex-1 bg-transparent text-[28px] font-light tracking-tight text-foreground tabular-nums outline-none"
                 />
               </div>
-              {quando === "installments" && amountCents > 0 && (
+              {!editing && quando === "installments" && amountCents > 0 && (
                 <p className={dica}>{installmentHint(amountCents, installments, toISODate(date))}</p>
               )}
             </div>
@@ -1053,7 +1054,7 @@ const TransactionsPage = () => {
                 <div className={cn(campoBloco, "min-w-0")}>
                   <Label htmlFor="tx-categoria" className={rotulo}>Categoria</Label>
                   {filteredCategories.length ? (
-                    <Select value={categoryId || "none"} onValueChange={(value) => setCategoryId(value === "none" ? "" : value)}>
+                    <Select value={categoryId} onValueChange={setCategoryId}>
                       <SelectTrigger id="tx-categoria" className={campo}><SelectValue placeholder="Selecione" /></SelectTrigger>
                       <SelectContent className="border-border bg-card text-card-foreground">
                         {filteredCategories.map((category) => (
@@ -1088,7 +1089,7 @@ const TransactionsPage = () => {
               <div className="grid grid-cols-[minmax(0,1fr)_24px_minmax(0,1fr)] items-end gap-2.5">
                 <div className={cn(campoBloco, "min-w-0")}>
                   <Label htmlFor="tx-origem" className={rotulo}>De</Label>
-                  <Select value={fromAccountId || "none"} onValueChange={(value) => setFromAccountId(value === "none" ? "" : value)}>
+                  <Select value={fromAccountId} onValueChange={setFromAccountId}>
                     <SelectTrigger id="tx-origem" className={campo}><SelectValue placeholder="Selecione" /></SelectTrigger>
                     <SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent>
                   </Select>
@@ -1096,7 +1097,7 @@ const TransactionsPage = () => {
                 <ArrowRight className="mb-[13px] h-4 w-4 justify-self-center text-muted-foreground" aria-hidden="true" />
                 <div className={cn(campoBloco, "min-w-0")}>
                   <Label htmlFor="tx-destino" className={rotulo}>Para</Label>
-                  <Select value={toAccountId || "none"} onValueChange={(value) => setToAccountId(value === "none" ? "" : value)}>
+                  <Select value={toAccountId} onValueChange={setToAccountId}>
                     <SelectTrigger id="tx-destino" className={campo}><SelectValue placeholder="Selecione" /></SelectTrigger>
                     <SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent>
                   </Select>
@@ -1125,7 +1126,7 @@ const TransactionsPage = () => {
                     <SelectContent className="border-border bg-card text-card-foreground">{cards.map((card) => <SelectItem key={card.id} value={card.id}>{card.name}</SelectItem>)}</SelectContent>
                   </Select>
                 ) : (
-                  <Select value={accountId || "none"} onValueChange={(value) => setAccountId(value === "none" ? "" : value)}>
+                  <Select value={accountId} onValueChange={setAccountId}>
                     <SelectTrigger aria-label="Conta" className={campo}><SelectValue placeholder="Selecione a conta" /></SelectTrigger>
                     <SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent>
                   </Select>
@@ -1142,7 +1143,7 @@ const TransactionsPage = () => {
             {formType === "income" && (
               <div className={campoBloco}>
                 <Label htmlFor="tx-conta" className={rotulo}>Conta</Label>
-                <Select value={accountId || "none"} onValueChange={(value) => setAccountId(value === "none" ? "" : value)}>
+                <Select value={accountId} onValueChange={setAccountId}>
                   <SelectTrigger id="tx-conta" className={campo}><SelectValue placeholder="Selecione" /></SelectTrigger>
                   <SelectContent className="border-border bg-card text-card-foreground">{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent>
                 </Select>
@@ -1203,18 +1204,7 @@ const TransactionsPage = () => {
                 )}
                 {quando === "installments" && (
                   <div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-3">
-                    <div className="flex h-[42px] items-center gap-2 rounded-lg border border-white/9 bg-white/4 px-3.5 focus-within:border-white/30">
-                      <input
-                        aria-label="Número de parcelas"
-                        type="number"
-                        min={2}
-                        max={48}
-                        value={installments}
-                        onChange={(e) => setInstallments(Math.min(48, Math.max(2, Number(e.target.value) || 2)))}
-                        className="w-12 min-w-0 bg-transparent text-[13.5px] text-foreground tabular-nums outline-none"
-                      />
-                      <span className="text-[12.5px] text-muted-foreground">parcelas</span>
-                    </div>
+                    <ParcelasInput value={installments} onChange={setInstallments} />
                     <p className={dica}>De 2 a 48. Cada parcela cai no mesmo dia dos meses seguintes.</p>
                   </div>
                 )}

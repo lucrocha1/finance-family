@@ -113,7 +113,7 @@ export const PlanejadasView = ({ items, onSchedule, onEdit, onDelete }: Planejad
                   </span>
                   Despesas planejadas
                 </Rotulo>
-                <p className="mt-2 text-xl tabular-nums text-foreground">{brl(stats.totalExpense)}</p>
+                <p className="mt-2 whitespace-nowrap text-lg tabular-nums sm:text-xl text-foreground">{brl(stats.totalExpense)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{plural(stats.countExpense, "item", "itens")}</p>
               </div>
               <div>
@@ -123,12 +123,12 @@ export const PlanejadasView = ({ items, onSchedule, onEdit, onDelete }: Planejad
                   </span>
                   Receitas planejadas
                 </Rotulo>
-                <p className="mt-2 text-xl tabular-nums text-foreground">{brl(stats.totalIncome)}</p>
+                <p className="mt-2 whitespace-nowrap text-lg tabular-nums sm:text-xl text-foreground">{brl(stats.totalIncome)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{plural(stats.countIncome, "item", "itens")}</p>
               </div>
               <div>
                 <Rotulo>Saldo planejado</Rotulo>
-                <p className={cn("mt-2 text-xl tabular-nums", stats.balance >= 0 ? "text-foreground" : "text-destructive")}>
+                <p className={cn("mt-2 whitespace-nowrap text-lg tabular-nums sm:text-xl", stats.balance >= 0 ? "text-foreground" : "text-destructive")}>
                   {stats.balance > 0 ? "+" : ""}
                   {brl(stats.balance)}
                 </p>
