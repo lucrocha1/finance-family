@@ -6,6 +6,7 @@ import {
   BookOpen,
   BookText,
   Brain,
+  Building2,
   Calculator,
   Car,
   CalendarClock,
@@ -15,7 +16,6 @@ import {
   ClipboardCheck,
   CreditCard,
   Dumbbell,
-  Eye,
   FileDown,
   FileText,
   Flag,
@@ -232,10 +232,6 @@ export const NAV_SPACES: NavSpace[] = [
       pronto("Transações", "/transactions", ArrowLeftRight),
       pronto("Cartões", "/cards", CreditCard),
       pronto("Investimentos", "/investments", TrendingUp),
-      emBreve("Watchlist", "/investments/watchlist", Eye, 4, [
-        "Ativos que você acompanha sem ter: ações, FIIs e cripto",
-        "A cotação e a variação de cada um",
-      ]),
       pronto("Dívidas & Empréstimos", "/debts", Handshake),
       pronto("Agenda de pagamentos", "/schedule", CalendarClock),
       pronto("Metas & Orçamento", "/goals", Target),
@@ -254,13 +250,8 @@ export const NAV_SPACES: NavSpace[] = [
         "Nota e comentário de cada filme e série",
       ]),
       emBreve("Wishlist", "/colecoes/wishlist", Gift, 7, [
-        "O que você quer comprar",
+        "O que você quer comprar: de tudo, menos carros, imóveis e investimentos",
         "\"Posso comprar?\": compara o preço com o orçamento",
-      ]),
-      emBreve("Carros", "/colecoes/carros", Car, 7, [
-        "Os carros que você quer, com o preço da tabela FIPE",
-        "A ficha técnica de cada um",
-        "Comparar um carro com outro, lado a lado",
       ]),
       emBreve("Guarda-roupa", "/colecoes/guarda-roupa", Shirt, 7, [
         "Roupas e acessórios que você tem",
@@ -296,6 +287,15 @@ export const NAV_SPACES: NavSpace[] = [
       emBreve("Logins", "/vida/logins", KeyRound, 8, [
         "Suas contas: o serviço, o usuário e o link de cada uma",
         "A senha fica no gerenciador (ex.: Bitwarden); aqui, só a referência",
+      ]),
+      emBreve("Carros", "/vida/carros", Car, 8, [
+        "Os carros que você quer, com o preço da tabela FIPE",
+        "A ficha técnica de cada um",
+        "Comparar um carro com outro, lado a lado",
+      ]),
+      emBreve("Imóveis", "/vida/imoveis", Building2, 8, [
+        "Os imóveis que você quer, com preço, local e tamanho",
+        "Comparar um imóvel com outro, lado a lado",
       ]),
     ],
   },

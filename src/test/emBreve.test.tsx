@@ -36,15 +36,15 @@ it("cada rota em breve mostra a sua própria tela", () => {
   }
 });
 
-it("Watchlist em breve dentro de Finanças, na Fase 4", () => {
+it("Imóveis em breve dentro de Vida, na Fase 8", () => {
   render(
-    <MemoryRouter initialEntries={["/investments/watchlist"]}>
+    <MemoryRouter initialEntries={["/vida/imoveis"]}>
       <EmBrevePage />
     </MemoryRouter>,
   );
-  expect(screen.getByText("Finanças")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Watchlist" })).toBeInTheDocument();
-  expect(screen.getByText("Fase 4 do roteiro")).toBeInTheDocument();
+  expect(screen.getByText("Vida")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Imóveis" })).toBeInTheDocument();
+  expect(screen.getByText("Fase 8 do roteiro")).toBeInTheDocument();
 });
 
 it("rotas em breve saem do mapa e as prontas continuam no App", () => {

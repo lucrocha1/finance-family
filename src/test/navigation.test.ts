@@ -58,7 +58,6 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Transações", "/transactions"],
       ["Cartões", "/cards"],
       ["Investimentos", "/investments"],
-      ["Watchlist", "/investments/watchlist"],
       ["Dívidas & Empréstimos", "/debts"],
       ["Agenda de pagamentos", "/schedule"],
       ["Metas & Orçamento", "/goals"],
@@ -66,14 +65,12 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Ferramentas", "/tools"],
       ["Importar CSV", "/import"],
     ],
-    excecoes: { Watchlist: 4 },
   },
   Coleções: {
     fase: 7,
     telas: [
       ["Filmes & Séries", "/colecoes/filmes-series"],
       ["Wishlist", "/colecoes/wishlist"],
-      ["Carros", "/colecoes/carros"],
       ["Guarda-roupa", "/colecoes/guarda-roupa"],
       ["Receitas", "/colecoes/receitas"],
       ["Lazer", "/colecoes/lazer"],
@@ -88,6 +85,8 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Pessoas", "/vida/pessoas"],
       ["Documentos", "/vida/documentos"],
       ["Logins", "/vida/logins"],
+      ["Carros", "/vida/carros"],
+      ["Imóveis", "/vida/imoveis"],
     ],
   },
   Metas: {
@@ -116,18 +115,20 @@ it("telas de cada espaço", () => {
   expect([SETTINGS_ITEM.label, SETTINGS_ITEM.path, SETTINGS_ITEM.status]).toEqual(["Configurações", "/settings", "pronto"]);
 });
 
-it("Livros em Conhecimento, Filmes & Séries em Coleções, peso fora de Vida", () => {
+it("Livros em Conhecimento, Filmes & Séries e Wishlist em Coleções, Carros e Imóveis em Vida, peso fora de Vida", () => {
   const onde = (tela: string) => NAV_SPACES.filter((s) => s.items.some((i) => i.label === tela)).map((s) => s.label);
   expect(onde("Livros")).toEqual(["Conhecimento"]);
   expect(onde("Filmes & Séries")).toEqual(["Coleções"]);
   expect(onde("Corpo")).toEqual(["Esportes"]);
-  expect(onde("Carros")).toEqual(["Coleções"]);
-  expect(onde("Watchlist")).toEqual(["Finanças"]);
+  expect(onde("Carros")).toEqual(["Vida"]);
+  expect(onde("Imóveis")).toEqual(["Vida"]);
+  expect(onde("Wishlist")).toEqual(["Coleções"]);
+  expect(onde("Watchlist")).toEqual([]);
   const vida = space("Vida").items.flatMap((i) => [i.label, ...(i.planned ?? [])]).join(" ");
   expect(vida).not.toMatch(/peso|academia|jiu/i);
 });
 
-it("Finanças pronta (menos a Watchlist), o resto em breve com fase e o que vem", () => {
+it("Finanças pronta, o resto em breve com fase e o que vem", () => {
   for (const [label, { fase: faseDoEspaco, excecoes }] of Object.entries(MAPA)) {
     for (const item of space(label).items) {
       const fase = excecoes?.[item.label] ?? faseDoEspaco;
@@ -149,6 +150,11 @@ it("Logins guarda só a referência: a senha fica no gerenciador (roteiro, Senha
   expect(logins?.planned?.join(" ")).toMatch(/gerenciador/);
 });
 
+it("Wishlist é de tudo, menos carros, imóveis e investimentos (que têm tela própria)", () => {
+  const wishlist = space("Coleções").items.find((i) => i.label === "Wishlist");
+  expect(wishlist?.planned?.join(" ")).toMatch(/menos carros, imóveis e investimentos/);
+});
+
 it("endereços únicos", () => {
   const paths = [...NAV_SPACES.flatMap((s) => s.items.map((i) => i.path)), SETTINGS_ITEM.path];
   expect(new Set(paths).size).toBe(paths.length);
@@ -166,7 +172,8 @@ it("findNavItem acha a tela pelo endereço, inclusive o detalhe", () => {
   expect(at("/metas")).toEqual(["Metas do ano", "Metas"]);
   expect(at("/settings")).toEqual(["Configurações", null]);
   expect(at("/investments")).toEqual(["Investimentos", "Finanças"]);
-  expect(at("/investments/watchlist")).toEqual(["Watchlist", "Finanças"]);
+  expect(at("/vida/carros")).toEqual(["Carros", "Vida"]);
+  expect(at("/vida/imoveis")).toEqual(["Imóveis", "Vida"]);
   // O React Router não diferencia maiúscula no endereço; o título também não pode.
   expect(at("/Transactions")).toEqual(["Transações", "Finanças"]);
   expect(at("/CARDS/abc")).toEqual(["Cartões", "Finanças"]);

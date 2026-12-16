@@ -17,6 +17,8 @@ it("sem lovable-tagger, com o nome do Flow", () => {
   expect(pkg.devDependencies?.["lovable-tagger"]).toBeUndefined();
   expect(pkg.dependencies?.["lovable-tagger"]).toBeUndefined();
   expect(pkg.name).toBe("flow");
+  const lock = JSON.parse(read("package-lock.json"));
+  expect([lock.name, lock.packages[""].name]).toEqual(["flow", "flow"]);
   expect(pkg.scripts["build:dev"]).toBeUndefined();
   const vite = read("vite.config.ts");
   expect(vite).not.toMatch(/componentTagger|lovable/);
