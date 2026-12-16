@@ -26,7 +26,8 @@ describe("componentes no padrão Flow", () => {
     const { container } = render(<Progress value={40} />);
     expect(container.querySelector("[style*='translateX']")?.className).toMatch(/bg-data/);
   });
-  it("toast de erro usa o token, não o vermelho da paleta", () => {
-    expect(readFileSync("src/components/ui/toast.tsx", "utf8")).not.toMatch(/red-\d/);
+  it("aviso (sonner) usa os tokens, não o vermelho da paleta", () => {
+    // O app avisa só pelo sonner; o toast do Radix saiu com a limpeza do Lovable.
+    expect(readFileSync("src/components/ui/sonner.tsx", "utf8")).not.toMatch(/red-\d/);
   });
 });

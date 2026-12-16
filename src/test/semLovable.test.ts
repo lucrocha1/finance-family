@@ -1,0 +1,73 @@
+// @vitest-environment node
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+import { walk } from "./fsWalk";
+
+// O app nasceu no Lovable, que deixou pacote, arquivos e componentes que ninguém usa.
+// Desenho: docs/superpowers/specs/2026-12-16-flow-fundacao-codigo-design.md.
+
+const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+const read = (path: string) => readFileSync(path, "utf8");
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+// Código do app, sem os testes.
+const APP = walk("src").filter((f) => !f.includes(join("src", "test")));
+
+it("sem lovable-tagger, com o nome do Flow", () => {
+  expect(pkg.devDependencies?.["lovable-tagger"]).toBeUndefined();
+  expect(pkg.dependencies?.["lovable-tagger"]).toBeUndefined();
+  expect(pkg.name).toBe("flow");
+  expect(pkg.scripts["build:dev"]).toBeUndefined();
+  const vite = read("vite.config.ts");
+  expect(vite).not.toMatch(/componentTagger|lovable/);
+  // O erro de build volta a aparecer na tela em desenvolvimento.
+  expect(vite).not.toMatch(/overlay:\s*false/);
+  expect(vite).not.toMatch(/react-query/);
+});
+
+it("arquivos do gerador e código morto saíram", () => {
+  for (const path of [
+    "bun.lockb",
+    "src/App.css",
+    "src/components/NavLink.tsx",
+    "src/test/example.test.ts",
+    "src/lib/dateUtils.ts",
+    "src/lib/errors.ts",
+    "src/lib/limits.ts",
+    "src/hooks/use-toast.ts",
+  ]) {
+    expect(existsSync(path), path).toBe(false);
+  }
+});
+
+it("todo componente de ui é usado fora de ui", () => {
+  const outside = APP.filter((f) => !f.includes(join("src", "components", "ui"))).map((f) => read(f));
+  for (const file of readdirSync("src/components/ui")) {
+    const name = basename(file).replace(/\.tsx?$/, "");
+    const used = new RegExp(`components/ui/${escape(name)}["']`);
+    expect(outside.some((src) => used.test(src)), `ui/${name} sem uso`).toBe(true);
+  }
+});
+
+it("toda dependência é importada", () => {
+  // date-fns: o calendário (react-day-picker) depende dele.
+  const EXCECOES = new Set(["date-fns"]);
+  const sources = [...APP, "tailwind.config.ts", "vite.config.ts"].map((f) => read(f));
+  for (const dep of Object.keys(pkg.dependencies)) {
+    if (EXCECOES.has(dep)) continue;
+    const imported = new RegExp(`["']${escape(dep)}(?:/[^"']*)?["']`);
+    expect(sources.some((src) => imported.test(src)), `${dep} sem uso`).toBe(true);
+  }
+});
+
+it("Tailwind só olha src", () => {
+  const tailwind = read("tailwind.config.ts");
+  expect(tailwind).toMatch(/content:\s*\["\.\/src\/\*\*\/\*\.\{ts,tsx\}"\]/);
+  expect(tailwind).not.toMatch(/accordion/);
+});
+
+it("README fala do Flow", () => {
+  const readme = read("README.md");
+  expect(readme.startsWith("# Flow")).toBe(true);
+  expect(readme).not.toMatch(/Finance Family/);
+});
