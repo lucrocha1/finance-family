@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import { toast } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { notificationLink } from "@/lib/notificationLink";
 
 export type NotificationSeverity = "info" | "warning" | "danger" | "celebrate";
 
@@ -80,9 +81,10 @@ export const useNotifications = (userId: string | null | undefined) => {
           const row = payload.new as NotificationRow;
           setItems((prev) => (prev.some((i) => i.id === row.id) ? prev : [row, ...prev]));
           if (!row.read_at) setUnreadCount((c) => c + 1);
+          const link = notificationLink(row);
           toastForSeverity(row.severity)(row.title, {
             description: row.body ?? undefined,
-            action: row.link_to ? { label: "Ver", onClick: () => navigate(row.link_to as string) } : undefined,
+            action: link ? { label: "Ver", onClick: () => navigate(link) } : undefined,
           });
         },
       )

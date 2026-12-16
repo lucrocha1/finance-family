@@ -1,29 +1,25 @@
 import { useMemo, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, ChevronLeft, ChevronRight, Menu } from "lucide-react";
+import { Outlet, useLocation } from "react-router-dom";
+import { ChevronLeft, ChevronRight, Menu } from "lucide-react";
 
 import { FlowMark, FlowWordmark } from "@/components/brand/FlowLogo";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { GlobalSearch } from "@/components/GlobalSearch";
+import { AccountMenu } from "@/components/layout/AccountMenu";
+import { NotificationsMenu } from "@/components/layout/NotificationsMenu";
 import { findNavItem } from "@/components/layout/navigation";
 import { SidebarNav } from "@/components/layout/SidebarNav";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEnsureNotificationsGenerated } from "@/hooks/useEnsureNotificationsGenerated";
-import { useNotifications, type NotificationSeverity } from "@/hooks/useNotifications";
+import { useNotifications } from "@/hooks/useNotifications";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
+// Casca do app. No computador não há barra de cima: o sino fica no topo do menu lateral e a
+// conta no pé dele; o título da tela é um h1 só para o leitor de tela. No celular a barra de
+// cima continua, com o botão do menu, o título e o sino.
 export const AppLayout = () => {
-  const { profile, user } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const isMobile = useIsMobile();
 
@@ -39,27 +35,15 @@ export const AppLayout = () => {
 
   const pageTitle = useMemo(() => findNavItem(pathname)?.item.label ?? "Flow", [pathname]);
 
-  const metadataName =
-    typeof user?.user_metadata?.full_name === "string"
-      ? user.user_metadata.full_name
-      : typeof user?.user_metadata?.name === "string"
-        ? user.user_metadata.name
-        : "";
-
-  const displayName = profile?.full_name?.trim() || metadataName.trim() || "Usuário";
-
-  const initials = displayName
-    .toString()
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "U";
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate("/login", { replace: true });
-  };
+  const bell = (side: "right" | "bottom") => (
+    <NotificationsMenu
+      items={notifications}
+      unreadCount={unreadCount}
+      onRead={(id) => void markAsRead(id)}
+      onReadAll={() => void markAllAsRead()}
+      side={side}
+    />
+  );
 
   return (
     <div className="min-h-screen">
@@ -81,39 +65,47 @@ export const AppLayout = () => {
         style={{ width: isMobile ? "260px" : `${sidebarWidth}px` }}
       >
         <div
-          className={cn("relative flex items-center px-4", isCollapsed && "flex-col justify-center gap-1 px-0")}
-          style={{ paddingTop: "env(safe-area-inset-top)", height: "calc(4rem + env(safe-area-inset-top))" }}
+          className={cn("relative flex shrink-0 items-center gap-1 px-4", isCollapsed && "flex-col justify-center px-0 pb-3")}
+          style={
+            isCollapsed
+              ? { paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }
+              : { paddingTop: "env(safe-area-inset-top)", height: "calc(4rem + env(safe-area-inset-top))" }
+          }
         >
           {isCollapsed ? <FlowMark className="h-6 w-auto shrink-0 text-foreground" /> : <FlowWordmark className="h-7 w-auto shrink-0 text-foreground" />}
           {!isMobile && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setCollapsed((prev) => !prev)}
-              className={cn(
-                "h-8 w-8 rounded-full text-sidebar-foreground/70 hover:bg-white/6 hover:text-foreground",
-                !isCollapsed && "absolute right-3",
-              )}
-              aria-label={isCollapsed ? "Expandir sidebar" : "Recolher sidebar"}
-            >
-              {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-            </Button>
+            <div className={cn("flex items-center gap-1", isCollapsed ? "mt-1 flex-col" : "ml-auto -mr-1")}>
+              {bell("right")}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setCollapsed((prev) => !prev)}
+                className="h-8 w-8 rounded-full text-sidebar-foreground/70 hover:bg-white/6 hover:text-foreground"
+                aria-label={isCollapsed ? "Expandir sidebar" : "Recolher sidebar"}
+              >
+                {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+              </Button>
+            </div>
           )}
         </div>
 
-        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-3">
+        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-1">
           <SidebarNav collapsed={isCollapsed} onNavigate={() => setMobileOpen(false)} />
         </nav>
+
+        <div className="shrink-0 pb-3 pt-1" style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}>
+          <AccountMenu collapsed={isCollapsed} onNavigate={() => setMobileOpen(false)} />
+        </div>
       </aside>
 
       <div className="transition-all duration-300" style={{ marginLeft: isMobile ? "0px" : `${sidebarWidth + 24}px` }}>
-        <header
-          className="sticky top-0 z-20 flex h-16 items-center justify-between bg-background/60 px-3 backdrop-blur-md sm:px-6"
-          style={{ paddingTop: "env(safe-area-inset-top)", height: "calc(4rem + env(safe-area-inset-top))" }}
-        >
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            {isMobile && (
+        {isMobile ? (
+          <header
+            className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 bg-background/60 px-3 backdrop-blur-md"
+            style={{ paddingTop: "env(safe-area-inset-top)", height: "calc(4rem + env(safe-area-inset-top))" }}
+          >
+            <div className="flex min-w-0 items-center gap-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -124,90 +116,17 @@ export const AppLayout = () => {
               >
                 <Menu className="h-5 w-5" />
               </Button>
-            )}
-            <h1 className="truncate text-lg font-medium text-foreground sm:text-xl">{pageTitle}</h1>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-3 sm:gap-4">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" className="relative text-muted-foreground transition-colors hover:text-foreground" aria-label="Notificações">
-                  <Bell className="h-5 w-5" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
-                      {unreadCount > 9 ? "9+" : unreadCount}
-                    </span>
-                  )}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-96 rounded-xl border-border bg-card p-2 text-card-foreground shadow-2xl">
-                <div className="flex items-center justify-between px-2 py-1.5">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Notificações</span>
-                  {unreadCount > 0 && (
-                    <button type="button" onClick={() => void markAllAsRead()} className="text-xs font-semibold text-primary hover:underline">
-                      Marcar todas
-                    </button>
-                  )}
-                </div>
-                {notifications.length === 0 ? (
-                  <div className="px-3 py-8 text-center text-sm text-muted-foreground">Sem notificações por enquanto</div>
-                ) : (
-                  <div className="max-h-96 space-y-1 overflow-y-auto">
-                    {notifications.slice(0, 12).map((item) => {
-                      const sev: NotificationSeverity = item.severity;
-                      const dotColor =
-                        sev === "danger" ? "bg-destructive" :
-                        sev === "warning" ? "bg-warning" :
-                        sev === "celebrate" ? "bg-success" :
-                        "bg-info";
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            void markAsRead(item.id);
-                            if (item.link_to) navigate(item.link_to);
-                          }}
-                          className={cn("flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left hover:bg-secondary", item.read_at && "opacity-60")}
-                        >
-                          <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", dotColor)} />
-                          <div className="min-w-0 flex-1">
-                            <p className={cn("truncate text-sm", item.read_at ? "font-normal" : "font-semibold", "text-foreground")}>{item.title}</p>
-                            {item.body && <p className="line-clamp-2 text-xs text-muted-foreground">{item.body}</p>}
-                            <p className="mt-1 text-[10px] text-muted-foreground">{new Date(item.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <div className="h-6 w-px bg-border" />
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" className="flex items-center gap-3 rounded-lg px-1 py-1 text-left transition-colors hover:bg-secondary">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{initials}</span>
-                  <span className="hidden text-sm font-semibold text-foreground sm:block">{displayName}</span>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 rounded-xl border-border bg-card text-card-foreground shadow-2xl">
-                <DropdownMenuItem onClick={() => navigate("/settings")}>Perfil</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate("/settings")}>Configurações</DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-border" />
-                <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                  Sair
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </header>
+              <h1 className="truncate text-lg font-medium text-foreground">{pageTitle}</h1>
+            </div>
+            {bell("bottom")}
+          </header>
+        ) : (
+          <h1 className="sr-only">{pageTitle}</h1>
+        )}
 
         <main
           className="overflow-y-auto px-4 py-6 sm:px-6"
-          style={{ height: "calc(100vh - 4rem - env(safe-area-inset-top))" }}
+          style={{ height: isMobile ? "calc(100vh - 4rem - env(safe-area-inset-top))" : "100vh" }}
         >
           <div className="mx-auto w-full max-w-[1400px]">
             <Outlet />
