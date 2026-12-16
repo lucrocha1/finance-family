@@ -111,7 +111,7 @@ const debtDueAmount = (d: any) => {
 const isInvoicePayment = (tx: { card_id?: string | null; description?: string | null }) =>
   !tx.card_id && (tx.description ?? "").startsWith("Pagamento Fatura");
 
-// ---- Ciclo de fatura (portado de src/lib/cardCycle.ts, fonte única) ----
+// ---- Ciclo de fatura (portado de src/modules/financas/lib/cardCycle.ts, fonte única) ----
 const clampDay = (year: number, month: number, day: number) => {
   const last = new Date(year, month + 1, 0).getDate();
   return new Date(year, month, Math.min(day, last));
@@ -257,7 +257,7 @@ const checkBudgets = async (sb: SupabaseClient, userId: string): Promise<Notif[]
 
   const cap = year * 12 + month;
 
-  // Regra "sticky" (mesma do app em src/lib/budgetSticky.ts): teto vigente = o
+  // Regra "sticky" (mesma do app em src/modules/financas/lib/budgetSticky.ts): teto vigente = o
   // registro mais recente com (year*12+month) <= cap; amount<=0 encerra vigência.
   const stickyAmount = (rows: Array<{ amount: number; year: number; month: number }>): number | null => {
     let best: { amount: number; order: number } | null = null;

@@ -25,13 +25,37 @@ Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app 
 - Variáveis: VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no .env
 
 ## Arquitetura
-- `src/contexts/AuthContext.tsx` — autenticação (user, session, profile)
-- `src/components/auth/ProtectedRoute.tsx` — `ProtectedRoute` (exige login) e `PublicAuthRoute` (logado vai ao Dashboard)
+O código é dividido por módulo (Finanças, e depois Tarefas, Notas, Hábitos...). Desenho: `docs/superpowers/specs/2026-12-16-flow-fundacao-codigo-design.md`. O teste `src/test/estrutura.test.ts` segura as regras abaixo.
+
+**Pastas:**
+- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje só existe `src/modules/financas/`.
+- `src/modules/financas/FinancasEmSegundoPlano.tsx` — o que Finanças faz sozinha ao entrar no app, sem tela (gerar as transações recorrentes). O `App.tsx` monta dentro da rota protegida.
+- `src/components/ui/` — primitivos do shadcn, só os usados. Precisou de outro: `npx shadcn add`.
+- `src/components/base/` — componentes base do Flow (abaixo).
 - `src/components/layout/` — AppLayout (menu, cabeçalho)
 - `src/components/layout/navigation.ts` — o mapa do Flow: espaços, telas, endereços e situação (`pronto` ou `em-breve`, com a fase e o que vai ter). O menu (`SidebarNav`), o título do cabeçalho, as rotas em breve, a tela `src/pages/EmBreve.tsx` e o Ctrl+K leem daqui. Tela nova: mudar a linha dela para `pronto` e ligar a rota no `App.tsx`.
-- `src/pages/` — uma página por rota
+- `src/lib/`, `src/hooks/` — o que é de todos: cores e gráficos, formatação, `authGuard`, PWA, notificações.
+- `src/pages/` — telas do app, fora dos módulos: Login, Configurações (`Settings`), Em breve, 404 e `Index`.
+- `src/contexts/AuthContext.tsx` — autenticação (user, session, profile)
+- `src/components/auth/ProtectedRoute.tsx` — `ProtectedRoute` (exige login) e `PublicAuthRoute` (logado vai ao Dashboard)
 - `src/integrations/supabase/client.ts` — cliente Supabase
 - `src/lib/authGuard.ts` — `requireUser` antes de salvar
+- As rotas ficam no `App.tsx`, que importa as telas de `@/modules/<módulo>/pages`.
+
+**Regra de dependência:** `src/components`, `src/lib`, `src/hooks`, `src/contexts` e `src/integrations` não importam de `@/modules/`. Quem junta os módulos é o `App.tsx` e as telas de `src/pages`. Um módulo importa o compartilhado e o que é dele; módulo não importa outro módulo (a ligação entre módulos passa pelo compartilhado ou pelo banco).
+
+**Como nasce um módulo:**
+1. Criar `src/modules/<módulo>/` com `pages/` (e `components/`, `lib/`, `hooks/` quando precisar).
+2. Ligar as rotas no `App.tsx` e mudar as telas no mapa (`navigation.ts`) para `pronto`.
+3. Trabalho sem tela ao entrar no app vai num `<Módulo>EmSegundoPlano`, montado pelo `App.tsx`.
+4. Tabela nova: `user_id` com RLS `user_id = auth.uid()`, sem `family_id`.
+5. Telas com os componentes base; cor só pelas regras do design system.
+
+**Componentes base (`src/components/base/`):**
+- `PageHeader` — topo da tela: descrição, ações (botões) e, embaixo, abas ou filtros. O título da tela já está no cabeçalho do app (`h1`); a tela não repete. O `title` opcional é só para tela de detalhe (o nome da dívida) e vira `h2`.
+- `EmptyState` — lista ou seção vazia: ícone, título, texto e ação opcionais; `compact` para seção dentro de um painel.
+- `SegmentedControl` — abas em pílula (trilho e aba ativa do design system), tamanhos `sm` (dentro de painel) e `md`. Não escreva o trilho à mão.
+- `PageSkeleton` — o "carregando" de uma tela.
 
 ## Design System
 Referência visual: `docs/design/flow-referencia.html`. Tokens em `src/index.css` (um só `:root`) e `tailwind.config.ts`.
@@ -51,13 +75,13 @@ Referência visual: `docs/design/flow-referencia.html`. Tokens em `src/index.css
 - Selos `warning` e `pending` são amarelos. Barras de uso (limite, orçamento) usam `usageBarClass` (`src/lib/usageBar.ts`): ciano normal, amarelo em atenção, vermelho estourando.
 - `accent` é cor de superfície (cinza): nunca use `text-accent`.
 - Cor de categoria, conta e meta não é usada na tela; inserts gravam `DEFAULT_ENTITY_COLOR` (`src/lib/entityColors.ts`) e edições não mandam `color`.
-- Cartões são a exceção: mantêm a cor escolhida no seletor e aparecem com o degradê dela (`src/lib/cardColors.ts`). Cartão sem cor própria (ou com o cinza neutro) usa o degradê da bandeira.
+- Cartões são a exceção: mantêm a cor escolhida no seletor e aparecem com o degradê dela (`src/modules/financas/lib/cardColors.ts`). Cartão sem cor própria (ou com o cinza neutro) usa o degradê da bandeira.
 - Gráficos: cores de `src/lib/chartColors.ts`. Séries por posição usam a rampa ciano (`rampColor`); pizzas/rosca usam `toCategorySlices` (`src/lib/categorySlices.ts`), top 5 + "Outros" cinza.
-- `src/test/noHardcodedColors.test.ts` barra hex, paletas do Tailwind, cor escrita à mão em hsl()/rgb(), `primary`/`accent` como cor de dado e cor de entidade em `src/pages` e `src/components`. Hex de cor fica em `src/lib`.
+- `src/test/noHardcodedColors.test.ts` barra hex, paletas do Tailwind, cor escrita à mão em hsl()/rgb(), `primary`/`accent` como cor de dado e cor de entidade em `src/pages`, `src/components` e `src/modules` (menos as pastas `lib/`). Hex de cor fica em `src/lib` ou no `lib/` do módulo.
 
 **Fontes:** Inter (300–700) no texto; números em JetBrains Mono (`.tabular-nums`, `.metric-value`).
 
-**Formas:** painel 18px (`rounded-xl` / `rounded-2xl`), item interno 12px (`rounded-lg` / `rounded-md`), detalhe 9px (`rounded-sm`); pílula (`rounded-full`) em botões, abas e itens do menu. Aba ativa: `bg-white/10 text-foreground` dentro de um trilho `rounded-full bg-white/[0.04] p-1`.
+**Formas:** painel 18px (`rounded-xl` / `rounded-2xl`), item interno 12px (`rounded-lg` / `rounded-md`), detalhe 9px (`rounded-sm`); pílula (`rounded-full`) em botões, abas e itens do menu. Aba ativa: `bg-white/10 text-foreground` dentro de um trilho `rounded-full bg-white/[0.04] p-1` (use o `SegmentedControl`).
 
 **Marca:** `FlowWordmark` e `FlowMark` em `src/components/brand/FlowLogo.tsx` (SVG em `currentColor`).
 

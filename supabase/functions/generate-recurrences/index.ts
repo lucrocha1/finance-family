@@ -3,7 +3,7 @@
 // Roda a geração de ocorrências recorrentes no servidor (todos os usuários),
 // agendada via pg_cron (job finance-family-recurrences, 06:00 UTC), garantindo
 // materialização mesmo sem ninguém abrir o app. O cliente também gera (via
-// src/lib/generateRecurrences.ts, horizonte dinâmico); ambos são idempotentes.
+// src/modules/financas/lib/generateRecurrences.ts, horizonte dinâmico); ambos são idempotentes.
 // Lookahead alinhado com o cliente: 90 dias.
 
 // deno-lint-ignore-file no-explicit-any

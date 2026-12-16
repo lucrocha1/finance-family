@@ -86,3 +86,20 @@ it("lista vazia pelo EmptyState", () => {
     expect(read(`${FINANCAS}/pages/${tela}.tsx`), tela).toMatch(/from "@\/components\/base\/EmptyState"/);
   }
 });
+
+it("CLAUDE.md explica os módulos", () => {
+  const doc = read("CLAUDE.md");
+  for (const trecho of [
+    "src/modules/",
+    "src/components/base/",
+    "PageHeader",
+    "EmptyState",
+    "SegmentedControl",
+    "@/modules/",
+    "src/modules/financas/lib/cardColors.ts",
+  ]) {
+    expect(doc, trecho).toContain(trecho);
+  }
+  expect(doc).not.toContain("`src/lib/cardColors.ts`");
+  expect(doc).not.toContain("`src/pages/` — uma página por rota");
+});

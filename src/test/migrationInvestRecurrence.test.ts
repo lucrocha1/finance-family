@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
 // Aporte recorrente: as RPCs invest_create_recurrence e invest_run_recurrences nunca entraram no banco
-// (a migration 20260826100000 não foi aplicada), e o app chama as duas (src/lib/invest.ts).
+// (a migration 20260826100000 não foi aplicada), e o app chama as duas (src/modules/financas/lib/invest.ts).
 // Esta migration cria as duas sem família, para sobreviver à etapa 2 (que apaga family_id).
 const FILE = "supabase/migrations/20261215130000_invest_recurrence_sem_familia.sql";
 

@@ -116,8 +116,9 @@ como hoje.
 
 ## Próximas entregas da parte 3 (cada uma com plano próprio)
 
-2. **Fundação do código:** pastas por módulo, componentes base (cabeçalho de página, estado vazio,
-   lista, quadro, painel de detalhes), limpeza do que sobrou do Lovable, CLAUDE.md.
+2. **Fundação do código** (feita: `docs/superpowers/specs/2026-12-16-flow-fundacao-codigo-design.md`):
+   pastas por módulo, componentes base (cabeçalho de página, estado vazio, abas), limpeza do que sobrou
+   do Lovable, CLAUDE.md. Lista, quadro e painel de detalhes ficaram para a Fase 1.
 3. **Tailwind 4.**
 
 Depois, tela por tela, na ordem do roteiro. A etapa 2 de "sair da família" segue separada.

@@ -41,7 +41,7 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | # | Fase | O que entra | Tamanho |
 |---|------|-------------|---------|
 | 0 | Fundação | nome, logo, paleta, tipografia e design system; família removida; navegação por espaços e Ctrl+K; código por módulo; componentes base; Tailwind 4; limpeza do que sobrou do Lovable; CLAUDE.md atualizado; financeiro com a nova identidade | G |
-| 1 | Tarefas & Projetos | áreas, projetos, tarefas (lista, quadro e calendário), recorrência, checklist, Inbox e tela Hoje, com a % de tarefas feitas no dia | G |
+| 1 | Tarefas & Projetos | componentes base de lista, quadro e painel de detalhes; áreas, projetos, tarefas (lista, quadro e calendário), recorrência, checklist, Inbox e tela Hoje, com a % de tarefas feitas no dia | G |
 | 2 | MCP v1 | captura no Inbox, tarefas e consultas ao financeiro | M |
 | 3 | Hábitos, Métricas & Esportes | hábitos com sequência de dias; métricas do dia: horas de trabalho e de estudo, dieta (sim/não), meditação, leitura; esportes: academia (treino e carga de cada máquina), jiu-jitsu, corpo (peso e % de gordura do dia) e performance; histórico e gráficos; ferramentas no MCP | M |
 | 4 | Financeiro (ajuste) | quebrar as telas gigantes (Metas 1.672 linhas, Transações 1.508, Dashboard 1.201), polir o visual, ferramentas no MCP; watchlist de ativos (ações, FIIs, cripto que você acompanha sem ter, com a cotação) | M |
@@ -72,9 +72,10 @@ A Fase 0 é grande e tem partes independentes; cada uma passa pelo seu próprio 
    (`SetupFamilyRoute`); `FamilyContext` e `useFamily` aparecem em 26 arquivos; as rotinas
    `generate-notifications` e `generate-recurrences` usam a família; há as telas Família e SetupFamily e
    as RPCs `create_family`/`join_family`.
-3. **Estrutura:** código por módulo, componentes base (cabeçalho de página, estado vazio, lista, quadro
-   kanban, painel de detalhes), navegação por espaços com o Ctrl+K como jeito principal de ir a qualquer
-   lugar, Tailwind 4, limpeza do Lovable, CLAUDE.md. O mapa dos espaços (Hoje, Inbox, Agenda, Tarefas &
+3. **Estrutura:** código por módulo, componentes base (cabeçalho de página, estado vazio, abas),
+   navegação por espaços com o Ctrl+K como jeito principal de ir a qualquer lugar, Tailwind 4, limpeza do
+   Lovable, CLAUDE.md. Lista, quadro kanban e painel de detalhes nascem na Fase 1, com as telas de
+   tarefas que vão usá-los. O mapa dos espaços (Hoje, Inbox, Agenda, Tarefas &
    Projetos, Conhecimento, Hábitos & Métricas, Esportes, Finanças, Coleções, Vida, Metas) está em
    `docs/superpowers/specs/2026-12-16-flow-mapa-design.md`.
 4. **Financeiro com a nova identidade.**
