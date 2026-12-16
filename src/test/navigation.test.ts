@@ -87,6 +87,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Viagens", "/vida/viagens"],
       ["Pessoas", "/vida/pessoas"],
       ["Documentos", "/vida/documentos"],
+      ["Logins", "/vida/logins"],
     ],
   },
   Metas: {
@@ -141,6 +142,11 @@ it("Finanças pronta (menos a Watchlist), o resto em breve com fase e o que vem"
       for (const line of item.planned ?? []) expect(line.trim()).not.toBe("");
     }
   }
+});
+
+it("Logins guarda só a referência: a senha fica no gerenciador (roteiro, Senhas fora)", () => {
+  const logins = space("Vida").items.find((i) => i.label === "Logins");
+  expect(logins?.planned?.join(" ")).toMatch(/gerenciador/);
 });
 
 it("endereços únicos", () => {

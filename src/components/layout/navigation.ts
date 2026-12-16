@@ -26,6 +26,7 @@ import {
   HeartPulse,
   House,
   Inbox,
+  KeyRound,
   LayoutDashboard,
   LayoutGrid,
   Lightbulb,
@@ -291,6 +292,10 @@ export const NAV_SPACES: NavSpace[] = [
       ]),
       emBreve("Documentos", "/vida/documentos", FileText, 8, [
         "Documentos com vencimento e onde estão guardados",
+      ]),
+      emBreve("Logins", "/vida/logins", KeyRound, 8, [
+        "Suas contas: o serviço, o usuário e o link de cada uma",
+        "A senha fica no gerenciador (ex.: Bitwarden); aqui, só a referência",
       ]),
     ],
   },

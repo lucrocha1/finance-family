@@ -44,7 +44,7 @@ Os espaços, nesta ordem. Espaço com uma tela só vira link direto.
 | Esportes | Academia `/esportes/academia`, Jiu-jitsu `/esportes/jiu-jitsu`, Corpo `/esportes/corpo`, Performance `/esportes/performance` | 3 |
 | Finanças | Visão geral `/dashboard`, Transações `/transactions`, Cartões `/cards`, Investimentos `/investments`, Watchlist `/investments/watchlist` (em breve, Fase 4), Dívidas & Empréstimos `/debts`, Agenda de pagamentos `/schedule`, Metas & Orçamento `/goals`, Relatórios `/reports`, Ferramentas `/tools`, Importar CSV `/import` | pronto |
 | Coleções | Filmes & Séries `/colecoes/filmes-series`, Wishlist `/colecoes/wishlist`, Carros `/colecoes/carros`, Guarda-roupa `/colecoes/guarda-roupa`, Receitas `/colecoes/receitas`, Lazer `/colecoes/lazer` | 7 |
-| Vida | Saúde `/vida/saude`, Casa `/vida/casa`, Viagens `/vida/viagens`, Pessoas `/vida/pessoas`, Documentos `/vida/documentos` | 8 |
+| Vida | Saúde `/vida/saude`, Casa `/vida/casa`, Viagens `/vida/viagens`, Pessoas `/vida/pessoas`, Documentos `/vida/documentos`, Logins `/vida/logins` | 8 |
 | Metas | Metas do ano `/metas`, Revisões `/metas/revisoes` | 9 |
 
 Configurações (`/settings`) fica no pé do menu, fora dos espaços.

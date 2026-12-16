@@ -48,7 +48,7 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | 5 | Conhecimento | notas com links, tags e busca; diário (uma nota por dia, ligada à tela Hoje); livros; aprendizado (o que estuda fora da faculdade: cursos e assuntos); faculdade (FEA USP: matérias, aulas, provas e trabalhos); caderno de frases marcantes, com uma frase do dia na tela Hoje | G |
 | 6 | Agenda | uma agenda só com tarefas, contas a pagar e compromissos; integração com o Google Agenda | M |
 | 7 | Coleções | filmes e séries (quero ver, vendo, vistos); wishlist com "posso comprar?" (compara o preço com o orçamento); carros (preço da tabela FIPE, ficha técnica e comparação lado a lado); guarda-roupa, receitas, lazer | M |
-| 8 | Vida | saúde (consultas, exames, medicamentos, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento | M |
+| 8 | Vida | saúde (consultas, exames, medicamentos, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento, logins (só a referência; a senha fica no gerenciador) | M |
 | 9 | Metas & Revisões | metas do ano e pessoais (juntar X mil reais, chegar a X kg, levantar X kg) ligadas a projetos, hábitos, treinos e dinheiro; revisão semanal e mensal com as métricas, gastos, leituras e treinos | M |
 
 **Por que essa ordem:** cada fase entrega algo que se usa no dia seguinte; o maior risco é virar um
