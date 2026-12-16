@@ -28,6 +28,7 @@ import {
   Inbox,
   LayoutDashboard,
   LayoutGrid,
+  Lightbulb,
   Library,
   LineChart,
   ListTodo,
@@ -84,13 +85,21 @@ const pronto = (label: string, path: string, icon: LucideIcon, keywords?: string
   ...(keywords ? { keywords } : {}),
 });
 
-const emBreve = (label: string, path: string, icon: LucideIcon, phase: number, planned: string[]): NavItem => ({
+const emBreve = (
+  label: string,
+  path: string,
+  icon: LucideIcon,
+  phase: number,
+  planned: string[],
+  keywords?: string[],
+): NavItem => ({
   label,
   path,
   icon,
   status: "em-breve",
   phase,
   planned,
+  ...(keywords ? { keywords } : {}),
 });
 
 export const NAV_SPACES: NavSpace[] = [
@@ -160,9 +169,18 @@ export const NAV_SPACES: NavSpace[] = [
         "Quero ler, lendo e lidos",
         "Notas e frases de cada livro",
       ]),
-      emBreve("Aprendizado", "/conhecimento/aprendizado", GraduationCap, 5, [
-        "Cursos e faculdade: matérias, aulas e o que ficou de cada uma",
+      emBreve("Aprendizado", "/conhecimento/aprendizado", Lightbulb, 5, [
+        "Tudo o que você estuda fora da faculdade: cursos e assuntos",
+        "O que ficou de cada um",
       ]),
+      emBreve(
+        "FEA USP",
+        "/conhecimento/faculdade",
+        GraduationCap,
+        5,
+        ["Matérias do semestre, aulas e provas", "Trabalhos e entregas, ligados a Tarefas & Projetos", "Anotações de cada matéria"],
+        ["Faculdade"],
+      ),
       emBreve("Frases", "/conhecimento/frases", Quote, 5, [
         "Caderno de frases marcantes",
         "Uma frase do dia na tela Hoje",

@@ -45,7 +45,7 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | 2 | MCP v1 | captura no Inbox, tarefas e consultas ao financeiro | M |
 | 3 | Hábitos, Métricas & Esportes | hábitos com sequência de dias; métricas do dia: horas de trabalho e de estudo, dieta (sim/não), meditação, leitura; esportes: academia (treino e carga de cada máquina), jiu-jitsu, corpo (peso e % de gordura do dia) e performance; histórico e gráficos; ferramentas no MCP | M |
 | 4 | Financeiro (ajuste) | quebrar as telas gigantes (Metas 1.672 linhas, Transações 1.508, Dashboard 1.201), polir o visual, ferramentas no MCP; watchlist de ativos (ações, FIIs, cripto que você acompanha sem ter, com a cotação) | M |
-| 5 | Conhecimento | notas com links, tags e busca; diário (uma nota por dia, ligada à tela Hoje); livros; aprendizado (cursos e faculdade); caderno de frases marcantes, com uma frase do dia na tela Hoje | G |
+| 5 | Conhecimento | notas com links, tags e busca; diário (uma nota por dia, ligada à tela Hoje); livros; aprendizado (o que estuda fora da faculdade: cursos e assuntos); faculdade (FEA USP: matérias, aulas, provas e trabalhos); caderno de frases marcantes, com uma frase do dia na tela Hoje | G |
 | 6 | Agenda | uma agenda só com tarefas, contas a pagar e compromissos; integração com o Google Agenda | M |
 | 7 | Coleções | filmes e séries (quero ver, vendo, vistos); wishlist com "posso comprar?" (compara o preço com o orçamento); carros (preço da tabela FIPE, ficha técnica e comparação lado a lado); guarda-roupa, receitas, lazer | M |
 | 8 | Vida | saúde (consultas, exames, medicamentos, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento | M |

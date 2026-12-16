@@ -39,7 +39,7 @@ Os espaços, nesta ordem. Espaço com uma tela só vira link direto.
 | Inbox | `/inbox` | 1 |
 | Agenda | `/agenda` | 6 |
 | Tarefas & Projetos | Tarefas `/tarefas`, Projetos `/tarefas/projetos`, Áreas `/tarefas/areas` | 1 |
-| Conhecimento | Notas `/conhecimento/notas`, Diário `/conhecimento/diario`, Livros `/conhecimento/livros`, Aprendizado `/conhecimento/aprendizado`, Frases `/conhecimento/frases` | 5 |
+| Conhecimento | Notas `/conhecimento/notas`, Diário `/conhecimento/diario`, Livros `/conhecimento/livros`, Aprendizado `/conhecimento/aprendizado`, FEA USP `/conhecimento/faculdade`, Frases `/conhecimento/frases` | 5 |
 | Hábitos & Métricas | Hábitos `/habitos`, Métricas `/habitos/metricas` | 3 |
 | Esportes | Academia `/esportes/academia`, Jiu-jitsu `/esportes/jiu-jitsu`, Corpo `/esportes/corpo`, Performance `/esportes/performance` | 3 |
 | Finanças | Visão geral `/dashboard`, Transações `/transactions`, Cartões `/cards`, Investimentos `/investments`, Watchlist `/investments/watchlist` (em breve, Fase 4), Dívidas & Empréstimos `/debts`, Agenda de pagamentos `/schedule`, Metas & Orçamento `/goals`, Relatórios `/reports`, Ferramentas `/tools`, Importar CSV `/import` | pronto |
@@ -62,7 +62,9 @@ Decisões do Lucas:
 - **Watchlist** (pedido de 16/12): uma lista para acompanhar.
 
 Chamadas minhas:
-- **Aprendizado** em Conhecimento (cursos e faculdade): foi como entendi "jogar por aprendizado" no áudio.
+- **Aprendizado** em Conhecimento: foi como entendi "jogar por aprendizado" no áudio. Em 16/12 o Lucas
+  confirmou e separou: Aprendizado é o que ele estuda fora da faculdade; a faculdade tem a tela própria
+  **FEA USP**, logo abaixo (endereço `/conhecimento/faculdade`; o Ctrl+K acha por "faculdade").
 - **Esportes na Fase 3**, junto com Hábitos & Métricas: os dois são registro do dia e o roteiro já punha
   academia e jiu-jitsu ali. Peso sai de Vida > Saúde e vai para Esportes > Corpo.
 - **Nada sai de Finanças.** Se alguma tela não for mais útil, sai depois, com o Lucas apontando qual.

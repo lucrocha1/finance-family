@@ -31,6 +31,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Diário", "/conhecimento/diario"],
       ["Livros", "/conhecimento/livros"],
       ["Aprendizado", "/conhecimento/aprendizado"],
+      ["FEA USP", "/conhecimento/faculdade"],
       ["Frases", "/conhecimento/frases"],
     ],
   },
@@ -174,6 +175,17 @@ it("searchNavItems ignora acento e maiúscula", () => {
   expect(labels("filmes")[0]).toBe("Filmes & Séries");
   expect(labels("esportes")).toEqual(expect.arrayContaining(["Academia", "Jiu-jitsu", "Corpo", "Performance"]));
   expect(labels("  ")).toEqual([]);
+});
+
+it("faculdade separada do Aprendizado: FEA USP logo abaixo", () => {
+  const conhecimento = space("Conhecimento").items.map((i) => i.label);
+  expect(conhecimento.indexOf("FEA USP")).toBe(conhecimento.indexOf("Aprendizado") + 1);
+  // Aprendizado é o que se estuda fora da faculdade.
+  const aprendizado = space("Conhecimento").items.find((i) => i.label === "Aprendizado")!;
+  expect(aprendizado.planned?.join(" ")).toMatch(/fora da faculdade/);
+  expect(aprendizado.planned?.join(" ")).not.toMatch(/cursos e faculdade/i);
+  expect(searchNavItems("faculdade")[0]?.item.label).toBe("FEA USP");
+  expect(searchNavItems("usp")[0]?.item.label).toBe("FEA USP");
 });
 
 it("o nome antigo de uma tela ainda acha ela", () => {
