@@ -76,8 +76,10 @@ it("o nome antigo acha a tela: dashboard leva à Visão geral", () => {
 it("o nome de um espaço mostra todas as telas dele", () => {
   openAndType("financas");
   const financas = NAV_SPACES.find((s) => s.label === "Finanças")!;
+  // Lê os botões uma vez: getByRole com nome, por tela, recalcula o nome de todos e passa de 5 s com a máquina ocupada.
+  const nomes = screen.getAllByRole("button").map((b) => b.textContent ?? "");
   for (const item of financas.items) {
-    expect(screen.getByRole("button", { name: new RegExp(item.label) })).toBeInTheDocument();
+    expect(nomes).toEqual(expect.arrayContaining([expect.stringContaining(item.label)]));
   }
 });
 
