@@ -28,6 +28,7 @@ Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app 
 - `src/contexts/AuthContext.tsx` — autenticação (user, session, profile)
 - `src/components/auth/ProtectedRoute.tsx` — `ProtectedRoute` (exige login) e `PublicAuthRoute` (logado vai ao Dashboard)
 - `src/components/layout/` — AppLayout (menu, cabeçalho)
+- `src/components/layout/navigation.ts` — o mapa do Flow: espaços, telas, endereços e situação (`pronto` ou `em-breve`, com a fase e o que vai ter). O menu (`SidebarNav`), o título do cabeçalho, as rotas em breve, a tela `src/pages/EmBreve.tsx` e o Ctrl+K leem daqui. Tela nova: mudar a linha dela para `pronto` e ligar a rota no `App.tsx`.
 - `src/pages/` — uma página por rota
 - `src/integrations/supabase/client.ts` — cliente Supabase
 - `src/lib/authGuard.ts` — `requireUser` antes de salvar

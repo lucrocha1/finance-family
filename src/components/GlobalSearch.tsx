@@ -4,6 +4,7 @@ import { ArrowLeftRight, CreditCard, Handshake, Search, Target, TrendingUp, Wall
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { searchNavItems } from "@/components/layout/navigation";
 import { supabase } from "@/integrations/supabase/client";
 import { ptCurrency } from "@/lib/formatting";
 import { cn } from "@/lib/utils";
@@ -140,6 +141,16 @@ export const GlobalSearch = () => {
     return [...map.entries()];
   }, [results]);
 
+  // Telas do mapa: a partir de 1 letra, sem esperar o banco.
+  const pages = useMemo(() => searchNavItems(query).slice(0, 8), [query]);
+  const q = query.trim();
+
+  const go = (link: string) => {
+    navigate(link);
+    setOpen(false);
+    setQuery("");
+  };
+
   const open_ = open;
 
   return (
@@ -151,19 +162,43 @@ export const GlobalSearch = () => {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar transações, cartões, dívidas, metas..."
+            placeholder="Buscar telas, transações, cartões, dívidas, metas..."
             className="h-9 border-none bg-transparent focus-visible:ring-0"
           />
           <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">ESC</kbd>
         </div>
 
         <div className="max-h-96 overflow-y-auto p-2">
-          {query.trim().length < 2 ? (
-            <p className="px-3 py-8 text-center text-sm text-muted-foreground">Digite ao menos 2 caracteres</p>
+          {pages.length > 0 && (
+            <div className="mb-2">
+              <p className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Telas</p>
+              {pages.map(({ space, item }) => {
+                const Icon = item.icon;
+                const subtitle = [space?.label, item.status === "em-breve" ? "em breve" : null].filter(Boolean).join(" · ");
+                return (
+                  <button
+                    key={item.path}
+                    type="button"
+                    onClick={() => go(item.path)}
+                    className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-secondary"
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">{item.label}</p>
+                      {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {q.length < 2 ? (
+            pages.length === 0 && <p className="px-3 py-8 text-center text-sm text-muted-foreground">Digite ao menos 2 caracteres</p>
           ) : loading ? (
             <p className="px-3 py-8 text-center text-sm text-muted-foreground">Buscando...</p>
           ) : results.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-muted-foreground">Nada encontrado</p>
+            pages.length === 0 && <p className="px-3 py-8 text-center text-sm text-muted-foreground">Nada encontrado</p>
           ) : (
             grouped.map(([kind, list]) => {
               const meta = KIND_META[kind];
@@ -175,11 +210,7 @@ export const GlobalSearch = () => {
                     <button
                       key={r.id}
                       type="button"
-                      onClick={() => {
-                        navigate(r.link);
-                        setOpen(false);
-                        setQuery("");
-                      }}
+                      onClick={() => go(r.link)}
                       className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-secondary")}
                     >
                       <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
