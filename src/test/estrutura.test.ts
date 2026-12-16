@@ -10,7 +10,7 @@ const read = (path: string) => readFileSync(path, "utf8");
 
 const TELAS = [
   "Dashboard", "Transactions", "Cards", "CardInvoiceDetail", "Investments", "Debts",
-  "DebtDetail", "Schedule", "Goals", "Reports", "Tools", "ImportCsv",
+  "DebtDetail", "Schedule", "Budget", "Reports", "Tools", "ImportCsv",
 ];
 const DO_MODULO: Record<string, { pasta: string; antes: string; arquivos: string[] }> = {
   components: {
@@ -82,7 +82,7 @@ it("lista vazia pelo EmptyState", () => {
   for (const file of walk("src/modules")) {
     expect(read(file), file).not.toMatch(/placeholder-icon|SectionEmpty/);
   }
-  for (const tela of ["Transactions", "Investments", "Cards", "Debts", "Goals"]) {
+  for (const tela of ["Transactions", "Investments", "Cards", "Debts", "Budget"]) {
     expect(read(`${FINANCAS}/pages/${tela}.tsx`), tela).toMatch(/from "@\/components\/base\/EmptyState"/);
   }
 });

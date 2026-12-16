@@ -100,7 +100,7 @@ export const GlobalSearch = () => {
           kind: "goal" as const,
           title: g.name,
           subtitle: ptCurrency.format(Number(g.target_amount || 0)),
-          link: "/goals",
+          link: "/metas",
         })),
         ...((accounts.data ?? []) as any[]).map((a) => ({
           id: `acc-${a.id}`,

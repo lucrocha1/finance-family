@@ -12,7 +12,7 @@ import {
 
 // O mapa do Flow: docs/superpowers/specs/2026-12-16-flow-mapa-design.md.
 // excecoes: telas em breve num espaço pronto, com a fase de cada uma.
-const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][]; excecoes?: Record<string, number> }> = {
+const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][]; excecoes?: Record<string, number | "pronto"> }> = {
   Hoje: { fase: 1, telas: [["Hoje", "/hoje"]] },
   Inbox: { fase: 1, telas: [["Inbox", "/inbox"]] },
   Agenda: { fase: 6, telas: [["Agenda", "/agenda"]] },
@@ -60,7 +60,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Investimentos", "/investments"],
       ["Dívidas & Empréstimos", "/debts"],
       ["Agenda de pagamentos", "/schedule"],
-      ["Metas & Orçamento", "/goals"],
+      ["Orçamento", "/goals"],
       ["Relatórios", "/reports"],
       ["Ferramentas", "/tools"],
       ["Importar CSV", "/import"],
@@ -91,6 +91,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   },
   Metas: {
     fase: 9,
+    excecoes: { "Metas do ano": "pronto" },
     telas: [
       ["Metas do ano", "/metas"],
       ["Revisões", "/metas/revisoes"],
@@ -203,6 +204,7 @@ it("faculdade separada do Aprendizado: FEA USP logo abaixo", () => {
 
 it("o nome antigo de uma tela ainda acha ela", () => {
   expect(searchNavItems("dashboard")[0]?.item.label).toBe("Visão geral");
+  expect(searchNavItems("Metas & Orçamento")[0]?.item.path).toBe("/goals");
 });
 
 it("a busca não depende de caractere invisível no código", () => {

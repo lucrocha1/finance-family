@@ -42,7 +42,7 @@ import {
   Shirt,
   Stethoscope,
   Sun,
-  Target,
+  PiggyBank,
   Ticket,
   TrendingUp,
   Users,
@@ -234,7 +234,7 @@ export const NAV_SPACES: NavSpace[] = [
       pronto("Investimentos", "/investments", TrendingUp),
       pronto("Dívidas & Empréstimos", "/debts", Handshake),
       pronto("Agenda de pagamentos", "/schedule", CalendarClock),
-      pronto("Metas & Orçamento", "/goals", Target),
+      pronto("Orçamento", "/goals", PiggyBank, ["Metas & Orçamento"]),
       pronto("Relatórios", "/reports", BarChart3),
       pronto("Ferramentas", "/tools", Calculator),
       pronto("Importar CSV", "/import", FileDown),
@@ -304,10 +304,7 @@ export const NAV_SPACES: NavSpace[] = [
     label: "Metas",
     icon: Flag,
     items: [
-      emBreve("Metas do ano", "/metas", Flag, 9, [
-        "Metas do ano e pessoais: juntar X mil reais, chegar a X kg, levantar X kg",
-        "Ligadas a projetos, hábitos, treinos e dinheiro",
-      ]),
+      pronto("Metas do ano", "/metas", Flag),
       emBreve("Revisões", "/metas/revisoes", ClipboardCheck, 9, [
         "Revisão semanal e mensal com métricas, gastos, leituras e treinos",
       ]),

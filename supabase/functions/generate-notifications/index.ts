@@ -545,11 +545,11 @@ const checkGoalMilestones = async (sb: SupabaseClient, userId: string): Promise<
     if (target <= 0) continue;
     const pct = (current / target) * 100;
     if (pct >= 100) {
-      items.push({ user_id: userId, kind: "goal_done", severity: "celebrate", title: `Meta atingida — ${g.name} 🎉`, body: `${ptCurrency(current)} / ${ptCurrency(target)}.`, link_to: "/goals", metadata: { goal_id: g.id }, dedup_key: `goal_done:${g.id}` });
+      items.push({ user_id: userId, kind: "goal_done", severity: "celebrate", title: `Meta atingida — ${g.name} 🎉`, body: `${ptCurrency(current)} / ${ptCurrency(target)}.`, link_to: "/metas", metadata: { goal_id: g.id }, dedup_key: `goal_done:${g.id}` });
     } else if (pct >= 90) {
-      items.push({ user_id: userId, kind: "goal_90", severity: "info", title: `Quase lá — ${g.name}`, body: `${pct.toFixed(0)}% — falta ${ptCurrency(target - current)}.`, link_to: "/goals", metadata: { goal_id: g.id }, dedup_key: `goal_90:${g.id}` });
+      items.push({ user_id: userId, kind: "goal_90", severity: "info", title: `Quase lá — ${g.name}`, body: `${pct.toFixed(0)}% — falta ${ptCurrency(target - current)}.`, link_to: "/metas", metadata: { goal_id: g.id }, dedup_key: `goal_90:${g.id}` });
     } else if (pct >= 50) {
-      items.push({ user_id: userId, kind: "goal_50", severity: "info", title: `Metade do caminho — ${g.name}`, body: `${pct.toFixed(0)}% concluído.`, link_to: "/goals", metadata: { goal_id: g.id }, dedup_key: `goal_50:${g.id}` });
+      items.push({ user_id: userId, kind: "goal_50", severity: "info", title: `Metade do caminho — ${g.name}`, body: `${pct.toFixed(0)}% concluído.`, link_to: "/metas", metadata: { goal_id: g.id }, dedup_key: `goal_50:${g.id}` });
     }
   }
   return items;

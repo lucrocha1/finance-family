@@ -23,7 +23,7 @@ const GOALS_NO_BANCO = [
 ];
 
 const sql = () => (existsSync(FILE) ? readFileSync(FILE, "utf8").replace(/--.*$/gm, "") : "");
-const goalsPage = () => readFileSync("src/modules/financas/pages/Goals.tsx", "utf8");
+const goalsPage = () => readFileSync("src/modules/metas/pages/Goals.tsx", "utf8");
 
 const keysOf = (objectBody: string) => [...objectBody.matchAll(/(\w+)\s*:/g)].map((m) => m[1]);
 

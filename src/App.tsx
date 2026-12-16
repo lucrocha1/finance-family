@@ -15,7 +15,8 @@ import DebtsPage from "@/modules/financas/pages/Debts.tsx";
 import DebtDetailPage from "@/modules/financas/pages/DebtDetail.tsx";
 import SchedulePage from "@/modules/financas/pages/Schedule.tsx";
 import ReportsPage from "@/modules/financas/pages/Reports.tsx";
-import GoalsPage from "@/modules/financas/pages/Goals.tsx";
+import BudgetPage from "@/modules/financas/pages/Budget.tsx";
+import GoalsPage from "@/modules/metas/pages/Goals.tsx";
 import ImportCsvPage from "@/modules/financas/pages/ImportCsv.tsx";
 import ToolsPage from "@/modules/financas/pages/Tools.tsx";
 import SettingsPage from "./pages/Settings.tsx";
@@ -56,7 +57,8 @@ const App = () => (
               <Route path="/debts/:id" element={<DebtDetailPage />} />
               <Route path="/schedule" element={<SchedulePage />} />
               <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/goals" element={<GoalsPage />} />
+              <Route path="/goals" element={<BudgetPage />} />
+              <Route path="/metas" element={<GoalsPage />} />
               <Route path="/import" element={<ImportCsvPage />} />
               <Route path="/tools" element={<ToolsPage />} />
               <Route path="/settings" element={<SettingsPage />} />

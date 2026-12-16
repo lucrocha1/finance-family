@@ -1,5 +1,5 @@
 // Regra "sticky" de teto por mês, compartilhada entre orçamento de categoria e
-// grupo de orçamento (Goals.tsx) e a Edge Function generate-notifications
+// grupo de orçamento (Budget.tsx) e a Edge Function generate-notifications
 // (que tem uma cópia IDÊNTICA em Deno — mantenha as duas em sincronia).
 //
 // O teto definido num (year, month) vale pros meses seguintes até um novo ser
