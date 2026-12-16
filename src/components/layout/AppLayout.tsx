@@ -1,22 +1,6 @@
 import { useMemo, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import {
-  ArrowLeftRight,
-  BarChart3,
-  Bell,
-  CalendarDays,
-  Calculator,
-  ChevronLeft,
-  ChevronRight,
-  CreditCard,
-  FileDown,
-  Handshake,
-  LayoutDashboard,
-  Menu,
-  Settings,
-  Target,
-  TrendingUp,
-} from "lucide-react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Bell, ChevronLeft, ChevronRight, Menu } from "lucide-react";
 
 import { FlowMark, FlowWordmark } from "@/components/brand/FlowLogo";
 import { Button } from "@/components/ui/button";
@@ -27,8 +11,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { GlobalSearch } from "@/components/GlobalSearch";
+import { findNavItem } from "@/components/layout/navigation";
+import { SidebarNav } from "@/components/layout/SidebarNav";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEnsureNotificationsGenerated } from "@/hooks/useEnsureNotificationsGenerated";
 import { useEnsureRecurrencesGenerated } from "@/hooks/useEnsureRecurrencesGenerated";
@@ -36,28 +21,6 @@ import { useNotifications, type NotificationSeverity } from "@/hooks/useNotifica
 import { useIsMobile } from "@/hooks/use-mobile";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-
-const MAIN_ITEMS = [
-  { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
-  { label: "Transações", path: "/transactions", icon: ArrowLeftRight },
-  { label: "Cartões", path: "/cards", icon: CreditCard },
-  { label: "Investimentos", path: "/investments", icon: TrendingUp },
-  { label: "Dívidas & Empréstimos", path: "/debts", icon: Handshake },
-  { label: "Agenda", path: "/schedule", icon: CalendarDays },
-] as const;
-
-const EXTRA_ITEMS = [
-  { label: "Relatórios", path: "/reports", icon: BarChart3 },
-  { label: "Metas & Orçamento", path: "/goals", icon: Target },
-  { label: "Ferramentas", path: "/tools", icon: Calculator },
-  { label: "Importar CSV", path: "/import", icon: FileDown },
-] as const;
-
-const BOTTOM_ITEMS = [
-  { label: "Configurações", path: "/settings", icon: Settings },
-] as const;
-
-const ALL_ITEMS = [...MAIN_ITEMS, ...EXTRA_ITEMS, ...BOTTOM_ITEMS];
 
 export const AppLayout = () => {
   const { profile, user } = useAuth();
@@ -76,9 +39,7 @@ export const AppLayout = () => {
   // Barra flutuante: 12px da borda da tela; o conteúdo começa 12px depois dela.
   const sidebarWidth = isCollapsed ? 72 : 240;
 
-  const pageTitle = useMemo(() => {
-    return ALL_ITEMS.find((item) => item.path === pathname)?.label ?? "Dashboard";
-  }, [pathname]);
+  const pageTitle = useMemo(() => findNavItem(pathname)?.item.label ?? "Flow", [pathname]);
 
   const metadataName =
     typeof user?.user_metadata?.full_name === "string"
@@ -100,45 +61,6 @@ export const AppLayout = () => {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate("/login", { replace: true });
-  };
-
-  const renderMenuItem = (item: (typeof ALL_ITEMS)[number]) => {
-    const content = (
-      <NavLink
-        key={item.path}
-        to={item.path}
-        onClick={() => setMobileOpen(false)}
-        className={({ isActive }) =>
-          cn(
-            "group relative mx-2 flex items-center gap-3 rounded-full px-3 py-2 text-[13px] transition-all duration-200",
-            isCollapsed && "justify-center",
-            isActive
-              ? "bg-primary font-medium text-primary-foreground"
-              : "text-sidebar-foreground/80 hover:bg-white/[0.06] hover:text-foreground",
-          )
-        }
-      >
-        {({ isActive }) => (
-          <>
-            <item.icon strokeWidth={1.6} className={cn("h-4 w-4 shrink-0 transition-colors duration-200", isActive ? "text-primary-foreground" : "text-sidebar-foreground/80 group-hover:text-foreground")} />
-            {!isCollapsed && <span className="truncate">{item.label}</span>}
-          </>
-        )}
-      </NavLink>
-    );
-
-    if (isCollapsed && !isMobile) {
-      return (
-        <Tooltip key={item.path}>
-          <TooltipTrigger asChild>{content}</TooltipTrigger>
-          <TooltipContent side="right" className="border-border bg-card text-card-foreground">
-            {item.label}
-          </TooltipContent>
-        </Tooltip>
-      );
-    }
-
-    return content;
   };
 
   return (
@@ -183,18 +105,7 @@ export const AppLayout = () => {
         </div>
 
         <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-3">
-          <div className="space-y-1">{MAIN_ITEMS.map(renderMenuItem)}</div>
-
-          <div className="mx-3 my-3 h-px bg-white/[0.06]" />
-
-          <div className="space-y-1">
-            {!isCollapsed && <p className="px-5 pb-1 text-[11px] text-faint">Extras</p>}
-            {EXTRA_ITEMS.map(renderMenuItem)}
-          </div>
-
-          <div className="mx-3 my-3 h-px bg-white/[0.06]" />
-
-          <div className="mt-auto space-y-1">{BOTTOM_ITEMS.map(renderMenuItem)}</div>
+          <SidebarNav collapsed={isCollapsed} onNavigate={() => setMobileOpen(false)} />
         </nav>
       </aside>
 
