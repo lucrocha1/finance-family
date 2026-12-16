@@ -54,8 +54,8 @@ O Tailwind 4 pede Safari/iOS 16.4+, Chrome 111+ e Firefox 128+. O Lucas autorizo
 - **Cantos:** a escala do Flow continua com os mesmos nomes e tamanhos (`rounded-sm` 9 px, `md`/`lg` 12
   px, `xl`/`2xl` 18 px). Sombra e desfoque seguem a renomeação do 4, que mantém o tamanho.
 - **Comportamentos do 4:** botão volta a ter a mãozinha do mouse (regra de base); o placeholder dos
-  campos mantém a cor de antes; o efeito de passar o mouse só vale em aparelho com mouse (no celular
-  deixa de "grudar" depois do toque): aceito, é melhor no celular.
+  campos mantém a cor de antes; o efeito de passar o mouse só valeria em aparelho com mouse: recusado
+  na execução (abaixo), o hover fica como no 3.
 - **`@tailwindcss/typography`** sai se nada usar (`prose` não aparece no código).
 - **`components.json`** do shadcn aponta para o Tailwind 4 (sem arquivo de config).
 
@@ -98,3 +98,34 @@ A ferramenta oficial fez o grosso; a comparação do estilo calculado achou o re
   fonte, borda, canto ou cursor mudou. Sobram só formas equivalentes: `rotate-180` e `translate-*` viram
   as propriedades `rotate` e `translate` (posição medida idêntica), sombras de tamanho zero e contorno
   transparente (`outline-hidden`). O detalhe de uma dívida não entrou (não há dívida cadastrada).
+
+- **Revisão final** (um revisor de fora leu a branch inteira) achou cinco coisas que a comparação de
+  estilo parado não pega, todas corrigidas com teste:
+  - **Diálogo entrando torto.** No 4, `translate-x-[-50%]` vira a propriedade `translate`, que se
+    soma à animação de entrada (que mexe em `transform`): o diálogo começava meia tela para a esquerda
+    e para cima. O centro passa a ser `[transform:translate(-50%,-50%)]`, que a animação substitui como
+    no 3 (medido: começa centrado, 2% abaixo e em 95% do tamanho). Um teste barra `translate-*` junto
+    de `animate-in`/`slide-*`/`zoom-*` na mesma classe.
+  - **Toast sem as cores do Flow.** O CSS do sonner fica fora de camada e, no 4, ganha de toda classe
+    do Tailwind (no 3 as classes ganhavam por especificidade, porque o sonner usa `:where()`). As
+    classes do toast ganham `!`; o `bg-muted` do botão cancelar fica sem, porque já é `!important` e
+    com `!` a cor do tema, gerada depois, passaria na frente do vidro.
+  - **Ações da linha de Transações sumidas no celular.** Elas só aparecem com `group-hover`, e o hover
+    do 4 não vale no toque. `@custom-variant hover (&:hover)` devolve o hover do 3 (a receita do guia
+    oficial); o `group-hover` segue junto.
+  - **Cartão de investimento pulando no hover.** O `glass-card` animava só `transform`; o
+    `hover:-translate-y-0.5` do 4 mexe em `translate`. A transição passa a incluir `translate`,
+    `scale` e `rotate`.
+  - **`cn()` desatualizado.** O tailwind-merge 2 não entende a escrita do 4 (`h-(--x)` não cedia a
+    `h-8`; `outline-hidden` sumia diante de `outline-white`). Sobe para o 3.
+  - Guarda: `space-x`/`space-y` só com número (a regra do 3 refeita não cobre `px`, `[valor]`,
+    negativo nem `reverse`; nada no app usa).
+- **Feixe da tela de login.** No 3 a animação `spin` apagava o `-translate-1/2` e o feixe deslizava na
+  diagonal sem girar; no 4 os dois se somam e ele gira centrado, que é o que o código descreve ("feixe
+  girando"). Fica como no 4. Para voltar ao de antes: `[transform:translate(-50%,-50%)]` no lugar do
+  `-translate-x-1/2 -translate-y-1/2`.
+- **Ficaram de fora, por ora:** a transição de botões e links passou de 150 para 200ms (o
+  `duration-200` da base agora vale também para os `transition-*` das classes); o menu do `Select`
+  entra 4px mais longe (o `translate-y-1` soma à animação, como no diálogo, mas em escala pequena);
+  classe própria (`glass-card`, `bg-card`) ganha de uma variante responsiva no mesmo elemento (nenhum
+  caso hoje); o `source("../src")` também lê `src/test` e gera algumas classes à toa.

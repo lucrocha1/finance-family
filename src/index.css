@@ -5,6 +5,8 @@
 
 /* O Flow é só escuro (`<html class="dark">` fixo); `dark:` segue a classe, como no Tailwind 3. */
 @custom-variant dark (&:is(.dark *));
+/* hover como no Tailwind 3: vale também no toque (o 4 só aplica com mouse). */
+@custom-variant hover (&:hover);
 
 /* Tema do Flow para o Tailwind: o nome de cada classe e de onde ela tira o valor.
    Os valores ficam no :root mais abaixo, em HSL sem hsl(). `inline` faz a classe
@@ -296,7 +298,7 @@
     backdrop-filter: blur(var(--glass-blur)) saturate(140%);
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
     box-shadow: var(--glass-shadow);
-    transition: border-color 0.3s, transform 0.2s ease;
+    transition: border-color 0.3s, transform 0.2s ease, translate 0.2s ease, scale 0.2s ease, rotate 0.2s ease;
   }
   :where(.glass-card > *) {
     position: relative;

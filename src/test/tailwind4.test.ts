@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { cn } from "@/lib/utils";
 import { walk } from "./fsWalk";
 
 // Desenho: docs/superpowers/specs/2026-12-16-flow-tailwind4-design.md
@@ -108,4 +110,58 @@ it("space-x/space-y com a regra do Tailwind 3 (margem no item seguinte, que func
   const camada = css.match(/@layer utilities \{[\s\S]*?\n\}/)?.[0] ?? "";
   expect(camada).toMatch(/:where\(\[class\*="space-y-"\] > :not\(:last-child\)\) \{\s*margin-block-end: 0;/);
   expect(camada).toMatch(/:where\(\[class\*="space-x-"\] > :not\(:last-child\)\) \{\s*margin-inline-end: 0;/);
+});
+
+// Compila o src/index.css de verdade com as classes pedidas.
+const compilar = async (classes: string[]) => {
+  const compilador = await compile(css, { base: join(process.cwd(), "src"), onDependency: () => {} });
+  return compilador.build(classes);
+};
+const fontes = () => walk("src").filter((f) => /\.tsx?$/.test(f) && !f.includes(join("src", "test")));
+const classesDe = (texto: string) => texto.match(/(["'`])(?:(?!\1)[^\n])*\1/g) ?? [];
+
+it("hover como no Tailwind 3: vale também no toque (as ações da linha de Transações só aparecem no hover)", async () => {
+  const saida = await compilar(["hover:opacity-100", "group-hover:opacity-100"]);
+  expect(saida).toMatch(/\.hover\\:opacity-100:hover/);
+  expect(saida).toMatch(/\.group-hover\\:opacity-100/);
+  expect(saida).not.toMatch(/@media \(hover: hover\)/);
+});
+
+it("nenhum elemento com translate-* e animação de entrada/saída juntos (no Tailwind 4 a animação soma ao translate)", () => {
+  const achados = fontes().flatMap((f) =>
+    classesDe(read(f))
+      .filter((c) => /(^|[\s"'`:])-?translate-[xy]-/.test(c) && /\b(animate-(in|out)|slide-(in|out)-|zoom-(in|out)-)/.test(c))
+      .map((c) => `${f}: ${c.slice(0, 80)}`),
+  );
+  expect(achados).toEqual([]);
+});
+
+it("toast do sonner com as classes em !important (o CSS do sonner fica fora de camada e ganharia delas)", () => {
+  const sonner = read("src/components/ui/sonner.tsx");
+  const bloco = sonner.match(/classNames: \{([\s\S]*?)\n\s*\}/)?.[1] ?? "";
+  const classes = (bloco.match(/"([^"]*)"/g) ?? []).flatMap((c) => c.slice(1, -1).split(/\s+/));
+  const tailwind = classes.filter((c) => !["group", "toast"].includes(c));
+  expect(tailwind.length).toBeGreaterThan(5);
+  // bg-secondary/input/muted (vidro) já são !important; com ! a cor do tema, gerada depois, ganharia do vidro.
+  const vidro = /:bg-(secondary|input|muted)!?$/;
+  for (const c of tailwind) expect(c, c).toMatch(vidro.test(c) ? /[^!]$/ : /!$/);
+});
+
+it("glass-card anima translate, scale e rotate (no Tailwind 4 o hover:-translate-y mexe em translate, não em transform)", () => {
+  const regra = css.match(/\n {2}\.glass-card \{[\s\S]*?\n {2}\}/)?.[0] ?? "";
+  expect(regra).toMatch(/transition:[^;]*\btranslate 0\.2s ease/);
+  expect(regra).toMatch(/transition:[^;]*\bscale 0\.2s ease/);
+  expect(regra).toMatch(/transition:[^;]*\brotate 0\.2s ease/);
+});
+
+it("cn (tailwind-merge) entende a sintaxe do Tailwind 4", () => {
+  expect(cn("h-(--radix-select-trigger-height)", "h-8")).toBe("h-8");
+  expect(cn("outline-hidden", "outline-white")).toBe("outline-hidden outline-white");
+  expect(deps["tailwind-merge"]).toMatch(/^\^3\./);
+});
+
+it("space-x/space-y só em número (a regra do Tailwind 3 refeita não cobre px, [valor], negativo nem reverse)", () => {
+  const formas = /(^|[\s"'`:])(-space-[xy]-|space-[xy]-(px|\[|reverse))/;
+  const achados = fontes().flatMap((f) => classesDe(read(f)).filter((c) => formas.test(c)).map((c) => `${f}: ${c.slice(0, 80)}`));
+  expect(achados).toEqual([]);
 });
