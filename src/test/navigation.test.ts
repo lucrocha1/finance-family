@@ -63,7 +63,6 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Orçamento", "/goals"],
       ["Relatórios", "/reports"],
       ["Ferramentas", "/tools"],
-      ["Importar CSV", "/import"],
     ],
   },
   Coleções: {

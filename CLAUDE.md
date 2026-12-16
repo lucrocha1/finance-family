@@ -1,7 +1,7 @@
 # Flow — sistema pessoal
 
 ## O que é
-Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app de finanças "Finance Family". O roteiro das fases está em `docs/roteiro.md`. Hoje só o módulo de finanças existe.
+Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app de finanças "Finance Family". O roteiro das fases está em `docs/roteiro.md`. Hoje existem os módulos Finanças e Metas (só a tela Metas do ano).
 
 É um sistema de uma pessoa só: não há família, membros nem cadastro aberto (novas contas ficam desligadas no Supabase). Os dados são isolados **por usuário** (RLS `user_id = auth.uid()`).
 
@@ -28,13 +28,13 @@ Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app 
 O código é dividido por módulo (Finanças, e depois Tarefas, Notas, Hábitos...). Desenho: `docs/superpowers/specs/2026-12-16-flow-fundacao-codigo-design.md`. O teste `src/test/estrutura.test.ts` segura as regras abaixo.
 
 **Pastas:**
-- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje só existe `src/modules/financas/`.
+- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje existem `src/modules/financas/` e `src/modules/metas/` (a tela Metas do ano, em `/metas`; o Orçamento ficou em Finanças, em `/goals`).
 - `src/modules/financas/FinancasEmSegundoPlano.tsx` — o que Finanças faz sozinha ao entrar no app, sem tela (gerar as transações recorrentes). O `App.tsx` monta dentro da rota protegida.
 - `src/components/ui/` — primitivos do shadcn, só os usados. Precisou de outro: `npx shadcn add`.
 - `src/components/base/` — componentes base do Flow (abaixo).
-- `src/components/layout/` — AppLayout (menu, cabeçalho)
+- `src/components/layout/` — `AppLayout`: menu lateral com o sino (`NotificationsMenu`) no topo e a conta (`AccountMenu`: Perfil, Configurações, Sair) no pé. No computador não há barra de cima: o título da tela é um `h1` só para o leitor de tela. No celular a barra de cima tem o botão do menu, o título e o sino.
 - `src/components/layout/navigation.ts` — o mapa do Flow: espaços, telas, endereços e situação (`pronto` ou `em-breve`, com a fase e o que vai ter). O menu (`SidebarNav`), o título do cabeçalho, as rotas em breve, a tela `src/pages/EmBreve.tsx` e o Ctrl+K leem daqui. Tela nova: mudar a linha dela para `pronto` e ligar a rota no `App.tsx`.
-- `src/lib/`, `src/hooks/` — o que é de todos: cores e gráficos, formatação, `authGuard`, PWA, notificações.
+- `src/lib/`, `src/hooks/` — o que é de todos: cores e gráficos, formatação, `authGuard`, PWA, notificações. Para onde leva um aviso: `notificationLink` (`src/lib/notificationLink.ts`); os avisos de meta vão para `/metas`, também os já gravados com `/goals` (que hoje é o Orçamento).
 - `src/pages/` — telas do app, fora dos módulos: Login, Configurações (`Settings`), Em breve, 404 e `Index`.
 - `src/contexts/AuthContext.tsx` — autenticação (user, session, profile)
 - `src/components/auth/ProtectedRoute.tsx` — `ProtectedRoute` (exige login) e `PublicAuthRoute` (logado vai ao Dashboard)
@@ -52,7 +52,7 @@ O código é dividido por módulo (Finanças, e depois Tarefas, Notas, Hábitos.
 5. Telas com os componentes base; cor só pelas regras do design system.
 
 **Componentes base (`src/components/base/`):**
-- `PageHeader` — topo da tela: descrição, ações (botões) e, embaixo, abas ou filtros. O título da tela já está no cabeçalho do app (`h1`); a tela não repete. O `title` opcional é só para tela de detalhe (o nome da dívida) e vira `h2`.
+- `PageHeader` — topo da tela: descrição, ações (botões) e, embaixo, abas ou filtros. O título da tela já é o `h1` do app (visível no celular, só para o leitor de tela no computador); a tela não repete. O `title` opcional é só para tela de detalhe (o nome da dívida) e vira `h2`.
 - `EmptyState` — lista ou seção vazia: ícone, título, texto e ação opcionais; `compact` para seção dentro de um painel.
 - `SegmentedControl` — abas em pílula (trilho e aba ativa do design system), tamanhos `sm` (dentro de painel) e `md`. Não escreva o trilho à mão.
 - `PageSkeleton` — o "carregando" de uma tela.
@@ -86,7 +86,9 @@ Referência visual: `docs/design/flow-referencia.html`. Tudo em `src/index.css`:
 **Marca:** `FlowWordmark` e `FlowMark` em `src/components/brand/FlowLogo.tsx` (SVG em `currentColor`).
 
 ## Tabelas no Supabase
-profiles, categories, accounts, cards, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, csv_imports
+profiles, categories, accounts, cards, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions
+
+`csv_imports` ficou sem uso pelo app: o Importar CSV saiu em 16/12/2026.
 
 Restos da família, sem uso pelo app: `families`, `family_members`, as colunas `family_id` (opcionais) e `profiles.family_id`. Saem na etapa 2 (`docs/superpowers/specs/2026-12-15-flow-sem-familia-design.md`).
 

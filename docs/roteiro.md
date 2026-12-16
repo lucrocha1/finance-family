@@ -58,9 +58,9 @@ Google exige login no Google e sincronização. Metas & Revisões ficam por últ
 de todos os outros módulos. O Second brain pode subir se a faculdade começar antes.
 
 **Nomes que mudaram:** "Dashboard" virou "Visão geral" e a "Agenda" do financeiro virou "Agenda de
-pagamentos", para não confundir com o espaço Agenda. "Metas & Orçamento" ainda são só metas financeiras.
-A agenda de pagamentos e as metas financeiras passam a fazer parte dos módulos novos (Agenda na Fase 6,
-Metas na Fase 9).
+pagamentos", para não confundir com o espaço Agenda. "Metas & Orçamento" virou "Orçamento" em Finanças, e
+as metas financeiras foram para "Metas do ano", no espaço Metas (16/12/2026). A agenda de pagamentos passa
+a fazer parte do módulo Agenda na Fase 6; as Metas ganham o resto (metas pessoais, revisões) na Fase 9.
 
 ## Fase 0 em partes
 

@@ -16,7 +16,6 @@ import {
   ClipboardCheck,
   CreditCard,
   Dumbbell,
-  FileDown,
   FileText,
   Flag,
   FolderKanban,
@@ -237,7 +236,6 @@ export const NAV_SPACES: NavSpace[] = [
       pronto("Orçamento", "/goals", PiggyBank, ["Metas & Orçamento"]),
       pronto("Relatórios", "/reports", BarChart3),
       pronto("Ferramentas", "/tools", Calculator),
-      pronto("Importar CSV", "/import", FileDown),
     ],
   },
   {

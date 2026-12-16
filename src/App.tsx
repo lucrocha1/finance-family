@@ -17,7 +17,6 @@ import SchedulePage from "@/modules/financas/pages/Schedule.tsx";
 import ReportsPage from "@/modules/financas/pages/Reports.tsx";
 import BudgetPage from "@/modules/financas/pages/Budget.tsx";
 import GoalsPage from "@/modules/metas/pages/Goals.tsx";
-import ImportCsvPage from "@/modules/financas/pages/ImportCsv.tsx";
 import ToolsPage from "@/modules/financas/pages/Tools.tsx";
 import SettingsPage from "./pages/Settings.tsx";
 import EmBrevePage from "./pages/EmBreve.tsx";
@@ -59,7 +58,6 @@ const App = () => (
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/goals" element={<BudgetPage />} />
               <Route path="/metas" element={<GoalsPage />} />
-              <Route path="/import" element={<ImportCsvPage />} />
               <Route path="/tools" element={<ToolsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               {emBreveItems().map((item) => (

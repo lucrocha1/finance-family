@@ -10,7 +10,7 @@ const read = (path: string) => readFileSync(path, "utf8");
 
 const TELAS = [
   "Dashboard", "Transactions", "Cards", "CardInvoiceDetail", "Investments", "Debts",
-  "DebtDetail", "Schedule", "Budget", "Reports", "Tools", "ImportCsv",
+  "DebtDetail", "Schedule", "Budget", "Reports", "Tools",
 ];
 const DO_MODULO: Record<string, { pasta: string; antes: string; arquivos: string[] }> = {
   components: {
@@ -35,6 +35,9 @@ const DO_MODULO: Record<string, { pasta: string; antes: string; arquivos: string
 
 it("telas de Finanças ficam no módulo", () => {
   for (const tela of TELAS) expect(existsSync(`${FINANCAS}/pages/${tela}.tsx`), tela).toBe(true);
+  // Importar CSV saiu (decisão do Lucas, 16/12): nem a tela nem a rota.
+  expect(existsSync(`${FINANCAS}/pages/ImportCsv.tsx`)).toBe(false);
+  expect(read("src/App.tsx")).not.toMatch(/ImportCsv|path="\/import"/);
   expect(readdirSync("src/pages").sort()).toEqual(["EmBreve.tsx", "Index.tsx", "Login.tsx", "NotFound.tsx", "Settings.tsx"]);
 });
 
@@ -97,9 +100,13 @@ it("CLAUDE.md explica os módulos", () => {
     "SegmentedControl",
     "@/modules/",
     "src/modules/financas/lib/cardColors.ts",
+    "src/modules/metas/",
+    "notificationLink",
   ]) {
     expect(doc, trecho).toContain(trecho);
   }
+  // A tabela do Importar CSV ficou sem uso pelo app.
+  expect(doc).toMatch(/`csv_imports`[^\n]*sem uso/);
   expect(doc).not.toContain("`src/lib/cardColors.ts`");
   expect(doc).not.toContain("`src/pages/` — uma página por rota");
 });
