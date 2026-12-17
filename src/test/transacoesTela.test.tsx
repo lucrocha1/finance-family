@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 
 import { ParcelasInput } from "@/modules/financas/components/transacoes/ParcelasInput";
+import { RepasseDialog } from "@/modules/financas/components/transacoes/RepasseDialog";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { FiltroMenu } from "@/modules/financas/components/transacoes/TransacoesFiltros";
 import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
@@ -271,6 +272,114 @@ describe("repasse na edição e na exclusão", () => {
   it("as classes do formulário vêm de formulario.ts", () => {
     expect(fonte).toMatch(/from "@\/modules\/financas\/components\/transacoes\/formulario"/);
     expect(fonte).not.toMatch(/^const campo = /m);
+  });
+});
+
+describe("RepasseDialog", () => {
+  const accounts = [
+    { id: "itau", name: "Itaú" },
+    { id: "inter", name: "Inter" },
+  ];
+  const cards = [{ id: "c1", name: "Nubank" }];
+
+  const renderDialog = (over: Partial<Parameters<typeof RepasseDialog>[0]> = {}) => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    const onOpenChange = vi.fn();
+    render(
+      <RepasseDialog open onOpenChange={onOpenChange} accounts={accounts} cards={cards} amigos={["João", "Pedro"]} todayIso="2026-12-17" onSave={onSave} {...over} />,
+    );
+    return { onSave, onOpenChange };
+  };
+  const salvar = () => screen.getByRole("button", { name: "Salvar" });
+  const preencher = () => {
+    fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "60000" } });
+    fireEvent.change(screen.getByLabelText("O que foi"), { target: { value: "Moletom" } });
+  };
+
+  it("começa em Mãe e de uma vez, com a volta daqui a um mês", () => {
+    renderDialog();
+    expect(screen.getByRole("button", { name: "Mãe" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "De uma vez" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByLabelText("Nome do amigo")).not.toBeInTheDocument();
+    preencher();
+    expect(screen.getByText(/Volta R\$\s600,00 de uma vez em 17\/01\/2027/)).toBeInTheDocument();
+  });
+
+  it("Salvar só com valor e o que foi", () => {
+    renderDialog();
+    expect(salvar()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "60000" } });
+    expect(salvar()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("O que foi"), { target: { value: "Moletom" } });
+    expect(salvar()).toBeEnabled();
+  });
+
+  it("Amigo pede o nome e mostra os já usados; tocar num preenche", () => {
+    renderDialog();
+    preencher();
+    fireEvent.click(screen.getByRole("button", { name: "Amigo" }));
+    expect(screen.getByLabelText("Nome do amigo")).toHaveValue("");
+    expect(salvar()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Pedro" }));
+    expect(screen.getByLabelText("Nome do amigo")).toHaveValue("Pedro");
+    expect(salvar()).toBeEnabled();
+  });
+
+  it("Em parcelas mostra o número de parcelas e a dica com as datas", () => {
+    renderDialog();
+    preencher();
+    fireEvent.click(screen.getByRole("button", { name: "Em parcelas" }));
+    expect(screen.getByLabelText("Número de parcelas")).toHaveValue(2);
+    expect(screen.getByText(/2× de R\$\s300,00 · 17\/01 e 17\/02/)).toBeInTheDocument();
+  });
+
+  it("sem cartão cadastrado não pergunta Conta ou Cartão", () => {
+    renderDialog({ cards: [] });
+    expect(screen.queryByRole("group", { name: "Pagar com" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Conta" })).toBeInTheDocument();
+  });
+
+  it("Salvar manda a pessoa, os centavos, a origem, a devolução e a conta de volta, e fecha", async () => {
+    const { onSave, onOpenChange } = renderDialog();
+    preencher();
+    fireEvent.click(salvar());
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onSave).toHaveBeenCalledWith({
+      pessoa: "Mãe",
+      descricao: "Moletom",
+      amountCents: 60000,
+      dataGasto: "2026-12-17",
+      pagarCom: { tipo: "account", accountId: "itau" },
+      devolve: { modo: "uma", data: "2027-01-17" },
+      contaVolta: "itau",
+    });
+  });
+
+  it("no cartão, a nota da fatura aparece e a volta cai na primeira conta", async () => {
+    const { onSave } = renderDialog();
+    preencher();
+    fireEvent.click(screen.getByRole("button", { name: "Cartão" }));
+    expect(screen.getByText(/Entra na fatura do Nubank/)).toBeInTheDocument();
+    fireEvent.click(salvar());
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ pagarCom: { tipo: "card", cardId: "c1" }, contaVolta: "itau" });
+  });
+
+  it("se salvar falhar, o formulário fica aberto", async () => {
+    const { onOpenChange } = renderDialog({ onSave: vi.fn().mockResolvedValue(false) });
+    preencher();
+    fireEvent.click(salvar());
+    await waitFor(() => expect(salvar()).toBeEnabled());
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("botão Repasse na tela", () => {
+  const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
+
+  it("fica entre Exportar CSV e Nova transação e grava as linhas do montarRepasse", () => {
+    expect(fonte).toMatch(/Exportar CSV[\s\S]*<HandCoins \/>\s*Repasse\s*<\/Button>[\s\S]*Nova transação/);
+    expect(fonte).toMatch(/\.insert\(montarRepasse\(/);
   });
 });
 

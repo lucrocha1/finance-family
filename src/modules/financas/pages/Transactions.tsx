@@ -53,6 +53,8 @@ import {
 } from "@/modules/financas/lib/transacoes";
 import { caixaEdicao, campo, campoBloco, dica, rotulo, trilhoCheio } from "@/modules/financas/components/transacoes/formulario";
 import { ParcelasInput } from "@/modules/financas/components/transacoes/ParcelasInput";
+import { RepasseDialog, type RepasseSalvo } from "@/modules/financas/components/transacoes/RepasseDialog";
+import { agruparRepasses, montarRepasse, nomesDeAmigos, type RepasseTx } from "@/modules/financas/lib/repasses";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { TransacoesFiltros, type SituacaoFiltro } from "@/modules/financas/components/transacoes/TransacoesFiltros";
 import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
@@ -144,6 +146,9 @@ const TransactionsPage = () => {
   const [deleteTarget, setDeleteTarget] = useState<TransactionRow | null>(null);
 
   const [listView, setListView] = useState<"transactions" | "planned">("transactions");
+  // Repasses de todos os meses (o gasto e as devoluções): a aba Repasses e os amigos já usados.
+  const [repasseOpen, setRepasseOpen] = useState(false);
+  const [repasseRows, setRepasseRows] = useState<RepasseTx[]>([]);
   const [plannedItems, setPlannedItems] = useState<PlannedItemRow[]>([]);
   const [plannedDialogOpen, setPlannedDialogOpen] = useState(false);
   const [plannedKind, setPlannedKind] = useState<"expense" | "income">("expense");
@@ -214,7 +219,7 @@ const TransactionsPage = () => {
 
     const [
       txRes, categoriesRes, accountsRes, cardsRes, plannedRes,
-      balancesRes, cardsCycleRes, cardTxsRes, cumulativePendingRes, cumulativeDebtsRes, debtPaymentsRes,
+      balancesRes, cardsCycleRes, cardTxsRes, cumulativePendingRes, cumulativeDebtsRes, debtPaymentsRes, repassesRes,
     ] = await Promise.all([
       supabase
         .from("transactions")
@@ -250,6 +255,7 @@ const TransactionsPage = () => {
         .gte("due_date", cumulativeStartIso)
         .lte("due_date", cumulativeEndIso),
       supabase.from("debt_payments").select("transaction_id").not("transaction_id", "is", null),
+      supabase.from("transactions").select("*").not("repasse_id", "is", null).order("date", { ascending: false }),
     ]);
     setPlannedItems((plannedRes.data as PlannedItemRow[] | null) ?? []);
 
@@ -285,6 +291,8 @@ const TransactionsPage = () => {
     setCumulativePendingTxs((cumulativePendingRes.data as Array<{ type: string; amount: number; date: string; status: string | null; investment_id?: string | null; transfer_direction?: string | null }> | null) ?? []);
     setCumulativeDebts((cumulativeDebtsRes.data as DebtForProjection[] | null) ?? []);
     setDebtPaymentTxIds(new Set(((debtPaymentsRes.data as { transaction_id: string }[] | null) ?? []).map((row) => row.transaction_id)));
+    if (repassesRes.error) console.warn("[Transactions] repasses query failed:", repassesRes.error);
+    setRepasseRows((repassesRes.data as RepasseTx[] | null) ?? []);
     setLoading(false);
   }, [user?.id, monthEnd, monthStart]);
 
@@ -302,6 +310,8 @@ const TransactionsPage = () => {
   }, [categories, formType]);
 
   const todayIso = toISODate(new Date());
+  const repasses = useMemo(() => agruparRepasses(repasseRows, todayIso), [repasseRows, todayIso]);
+  const amigos = useMemo(() => nomesDeAmigos(repasses), [repasses]);
 
   const filtered = useMemo(
     () =>
@@ -674,6 +684,22 @@ const TransactionsPage = () => {
     setDeleteOpen(true);
   };
 
+  // Novo repasse: o gasto e as devoluções numa inserção só (lib/repasses.ts).
+  const salvarRepasse = async (input: RepasseSalvo) => {
+    const ctx = requireUser(user?.id);
+    if (!ctx) return false;
+    const { error } = await supabase
+      .from("transactions")
+      .insert(montarRepasse({ ...input, userId: ctx.userId, repasseId: crypto.randomUUID(), todayIso: toISODate(new Date()) }));
+    if (error) {
+      toast.error("Não foi possível salvar o repasse");
+      return false;
+    }
+    toast.success("Repasse salvo");
+    await loadData();
+    return true;
+  };
+
   const executeDelete = async (mode: "one" | "remaining" | "all") => {
     if (!deleteTarget) return;
     if (deleteTarget.repasse_id && deleteTarget.type === "expense") {
@@ -896,6 +922,10 @@ const TransactionsPage = () => {
               <Download />
               Exportar CSV
             </Button>
+            <Button variant="outline" onClick={() => setRepasseOpen(true)}>
+              <HandCoins />
+              Repasse
+            </Button>
             <Button onClick={openCreate}>
               <Plus />
               Nova transação
@@ -985,6 +1015,16 @@ const TransactionsPage = () => {
           </section>
         </>
       )}
+
+      <RepasseDialog
+        open={repasseOpen}
+        onOpenChange={setRepasseOpen}
+        accounts={accounts}
+        cards={cards}
+        amigos={amigos}
+        todayIso={todayIso}
+        onSave={salvarRepasse}
+      />
 
       <PlannedItemDialog
         open={plannedDialogOpen}

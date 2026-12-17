@@ -5,6 +5,7 @@ import {
   dicaDevolucoes,
   ehAmigo,
   isRepasse,
+  mesSeguinte,
   montarRepasse,
   nomesDeAmigos,
   recebidoNoMes,
@@ -274,5 +275,12 @@ describe("repasse fica fora do resultado do mês", () => {
     const fonte = readFileSync("supabase/functions/generate-notifications/index.ts", "utf8");
     expect(fonte).toMatch(/\.select\("amount, type, card_id, description, category_id, repasse_id"\)/);
     expect(fonte).toMatch(/if \(t\.repasse_id\) return;/);
+  });
+});
+
+describe("mesSeguinte", () => {
+  it("mesmo dia do mês seguinte; no último dia quando o mês é menor", () => {
+    expect(mesSeguinte("2026-12-17")).toBe("2027-01-17");
+    expect(mesSeguinte("2027-01-31")).toBe("2027-02-28");
   });
 });

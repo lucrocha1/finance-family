@@ -52,6 +52,9 @@ export type RepasseInsert = {
   repasse_pessoa: string;
 };
 
+/** O mesmo dia no mês seguinte (o último dia, quando o mês é menor): a data padrão da devolução. */
+export const mesSeguinte = (iso: string) => splitInstallments(2, 2, iso)[1].date;
+
 const partes = (amountCents: number, devolve: Devolve) =>
   devolve.modo === "uma"
     ? [{ amountCents, date: devolve.data }]
