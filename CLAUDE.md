@@ -56,6 +56,9 @@ O código é dividido por módulo (Finanças, e depois Tarefas, Notas, Hábitos.
 - `EmptyState` — lista ou seção vazia: ícone, título, texto e ação opcionais; `compact` para seção dentro de um painel.
 - `SegmentedControl` — abas em pílula (trilho e aba ativa do design system), tamanhos `sm` (dentro de painel) e `md`. Não escreva o trilho à mão.
 - `PageSkeleton` — o "carregando" de uma tela.
+- `GroupedList` — lista em seções com título e contagem ("ATRASADAS · 1"); seção vazia some, seção recolhível opcional.
+- `KanbanBoard` — quadro em colunas com arrastar nativo; `onMove(chave, colunaDestino)`; empilha no celular.
+- `DetailPanel` — painel lateral de detalhe (`Sheet` à direita, vidro), corpo rola e rodapé fixo.
 
 ## Design System
 Referência visual: `docs/design/flow-referencia.html`. Tudo em `src/index.css`: os valores no `:root` (HSL sem `hsl()`, um só) e, no `@theme inline`, o nome de cada classe do Tailwind e de onde ela tira o valor (`--color-primary: hsl(var(--primary))`, a escala de cantos). Token novo: valor no `:root` e linha no `@theme inline`. As animações (`animate-in`, `fade-in-0`...) vêm do `tw-animate-css`.

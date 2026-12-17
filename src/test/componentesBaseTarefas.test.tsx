@@ -1,0 +1,107 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { vi } from "vitest";
+
+import { DetailPanel } from "@/components/base/DetailPanel";
+import { GroupedList } from "@/components/base/GroupedList";
+import { KanbanBoard } from "@/components/base/KanbanBoard";
+
+describe("GroupedList", () => {
+  it("mostra o título com a contagem e o item; seção vazia não aparece", () => {
+    render(
+      <GroupedList
+        sections={[
+          { id: "a", title: "Atrasadas", items: ["Pagar luz"] },
+          { id: "b", title: "Hoje", items: [] },
+        ]}
+        getKey={(i) => i}
+        renderItem={(i) => <p>{i}</p>}
+      />,
+    );
+    expect(screen.getByText("Atrasadas · 1")).toBeInTheDocument();
+    expect(screen.getByText("Pagar luz")).toBeInTheDocument();
+    expect(screen.queryByText(/Hoje/)).toBeNull();
+  });
+
+  it("seção recolhível começa fechada e abre ao clicar no título", () => {
+    render(
+      <GroupedList
+        sections={[{ id: "c", title: "Concluídas", items: ["Feito 1"], collapsible: true, defaultCollapsed: true }]}
+        getKey={(i) => i}
+        renderItem={(i) => <p>{i}</p>}
+      />,
+    );
+    const botao = screen.getByRole("button", { name: /Concluídas · 1/ });
+    expect(botao).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Feito 1")).toBeNull();
+    fireEvent.click(botao);
+    expect(botao).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Feito 1")).toBeInTheDocument();
+  });
+});
+
+describe("KanbanBoard", () => {
+  const columns = [
+    { id: "fazer", title: "A fazer", items: ["t1"] },
+    { id: "fazendo", title: "Fazendo", items: [] as string[] },
+    { id: "feito", title: "Feito", items: [] as string[] },
+  ];
+  const fakeDt = () => {
+    const store: Record<string, string> = {};
+    return {
+      setData: (k: string, v: string) => {
+        store[k] = v;
+      },
+      getData: (k: string) => store[k] ?? "",
+      effectAllowed: "",
+      dropEffect: "",
+    };
+  };
+  const setup = (onMove = vi.fn()) => {
+    render(<KanbanBoard columns={columns} getKey={(i) => i} renderCard={(i) => <span>{i}</span>} onMove={onMove} aria-label="Quadro" />);
+    return onMove;
+  };
+
+  it("mostra as três colunas", () => {
+    setup();
+    for (const t of ["A fazer", "Fazendo", "Feito"]) expect(screen.getByText(t)).toBeInTheDocument();
+  });
+
+  it("soltar noutra coluna chama onMove e mostra 'Solte aqui' no alvo", () => {
+    const onMove = setup();
+    const dataTransfer = fakeDt();
+    const card = screen.getByText("t1").closest("[draggable]")!;
+    const col = screen.getByText("Fazendo").closest("section")!;
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.dragOver(col, { dataTransfer });
+    expect(screen.getByText("Solte aqui")).toBeInTheDocument();
+    fireEvent.drop(col, { dataTransfer });
+    expect(onMove).toHaveBeenCalledWith("t1", "fazendo");
+  });
+
+  it("soltar na própria coluna não chama onMove", () => {
+    const onMove = setup();
+    const dataTransfer = fakeDt();
+    const card = screen.getByText("t1").closest("[draggable]")!;
+    const col = screen.getByText("A fazer").closest("section")!;
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.dragOver(col, { dataTransfer });
+    fireEvent.drop(col, { dataTransfer });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+});
+
+describe("DetailPanel", () => {
+  it("aberto mostra título e conteúdo; Fechar avisa", () => {
+    const onOpenChange = vi.fn();
+    render(
+      <DetailPanel open onOpenChange={onOpenChange} title="Detalhe" footer={<button>Salvar</button>}>
+        <p>conteúdo</p>
+      </DetailPanel>,
+    );
+    expect(screen.getByText("Detalhe")).toBeInTheDocument();
+    expect(screen.getByText("conteúdo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
