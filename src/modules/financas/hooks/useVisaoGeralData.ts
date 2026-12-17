@@ -104,7 +104,7 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
       const cumulativeStartIso = toISODate(monthStart < day ? monthStart : day);
       const cumulativeEndIso = toISODate(monthEnd);
       const TX_COLUMNS =
-        "id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, investment_id, transfer_direction, is_installment, is_recurring, categories ( id, name )";
+        "id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, investment_id, transfer_direction, is_installment, is_recurring, repasse_id, categories ( id, name )";
 
       const [txCurrent, txPrev, accountsRes, cardsRes, schedMonthRes, cardCommitRes, cardTxRes, pendingRes, debtsRes, investmentsRes, paidRes, debtPaymentsRes] =
         await Promise.all([

@@ -652,12 +652,14 @@ const checkMonthlyClose = async (sb: SupabaseClient, userId: string): Promise<No
   const prevKey = `${py}-${pad2(pmZero + 1)}`;
 
   const { data } = await sb.from("transactions")
-    .select("amount, type, card_id, description, category_id")
+    .select("amount, type, card_id, description, category_id, repasse_id")
     .eq("user_id", userId).gte("date", startIso).lte("date", endIso);
   const rows = data ?? [];
   let income = 0, expense = 0;
   const byCat = new Map<string, number>();
   rows.forEach((t: any) => {
+    // Repasse (gasto por outra pessoa e a devolução dela) fica fora do fechamento, como do resultado do mês.
+    if (t.repasse_id) return;
     const amt = Number(t.amount || 0);
     if (t.type === "income") { income += amt; return; }
     if (t.type !== "expense" || isInvoicePayment(t)) return;

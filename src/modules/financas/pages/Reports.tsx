@@ -29,6 +29,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
+import { isRepasse } from "@/modules/financas/lib/repasses";
 import { DATA_OTHER, rampColor } from "@/lib/chartColors";
 import { toCategorySlices } from "@/lib/categorySlices";
 
@@ -43,6 +44,7 @@ type TxRow = {
   card_id: string | null;
   description: string | null;
   category_id: string | null;
+  repasse_id?: string | null;
   categories?: { id?: string; name?: string; color?: string | null } | { id?: string; name?: string; color?: string | null }[] | null;
 };
 
@@ -109,12 +111,13 @@ const ReportsPage = () => {
       // fatura; status pra distinguir realizado de pendente.
       const { data } = await supabase
         .from("transactions")
-        .select("id, user_id, amount, type, date, status, card_id, description, is_invoice_payment, category_id, categories(id, name, color)")
+        .select("id, user_id, amount, type, date, status, card_id, description, is_invoice_payment, category_id, repasse_id, categories(id, name, color)")
         .gte("date", from)
         .lte("date", to)
         .order("date", { ascending: true });
 
-      setRows((data as TxRow[] | null) ?? []);
+      // Repasse (gasto por outra pessoa e a devolução dela) fica fora dos relatórios, como do resultado do mês.
+      setRows(((data as TxRow[] | null) ?? []).filter((tx) => !isRepasse(tx)));
       setLoading(false);
     };
 

@@ -326,10 +326,10 @@ const TransactionsPage = () => {
   const filtersActive = typeFilter !== "all" || statusFilter !== "all" || categoryFilter !== "all" || accountFilter !== "all" || cardFilter !== "all";
 
   // Resultado do mês com a regra da Visão geral (lib/monthResult): fora o pagamento de fatura (não é
-  // gasto novo) e os pagamentos de dívida. Pago e pendente do mês, sobre a lista filtrada.
+  // gasto novo), os pagamentos de dívida e os repasses. Pago e pendente do mês, sobre a lista filtrada.
   const totals = useMemo(() => {
-    const rows = filtered.map(({ id, type, amount, status, card_id, date, description, is_invoice_payment }) => ({
-      id, type, amount, status, card_id, date, description, is_invoice_payment,
+    const rows = filtered.map(({ id, type, amount, status, card_id, date, description, is_invoice_payment, repasse_id }) => ({
+      id, type, amount, status, card_id, date, description, is_invoice_payment, repasse_id,
     }));
     return computeMonthResult(rows, { todayIso, debtPaymentTxIds }).planned;
   }, [debtPaymentTxIds, filtered, todayIso]);

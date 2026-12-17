@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { computeMonthResult, groupByCategory, type ResultTx } from "@/modules/financas/lib/monthResult";
 import {
   agruparRepasses,
   dicaDevolucoes,
@@ -227,5 +229,50 @@ describe("quem é amigo e o que é repasse", () => {
     expect(isRepasse({ repasse_id: "r1" })).toBe(true);
     expect(isRepasse({ repasse_id: null })).toBe(false);
     expect(isRepasse({})).toBe(false);
+  });
+});
+
+describe("repasse fica fora do resultado do mês", () => {
+  const base = { status: "paid", card_id: null, date: "2026-12-10" };
+  const txs: ResultTx[] = [
+    { id: "s", type: "income", amount: 5000, ...base },
+    { id: "m", type: "expense", amount: 300, ...base, category_id: "mercado" },
+    { id: "g", type: "expense", amount: 600, ...base, repasse_id: "r1" },
+    { id: "d", type: "income", amount: 600, ...base, repasse_id: "r1" },
+  ];
+  const opts = { todayIso: "2026-12-17", debtPaymentTxIds: new Set<string>() };
+
+  it("computeMonthResult ignora o gasto e a devolução do repasse", () => {
+    const { realized, planned } = computeMonthResult(txs, opts);
+    expect(realized).toEqual({ income: 5000, expense: 300, result: 4700 });
+    expect(planned).toEqual({ income: 5000, expense: 300, result: 4700 });
+  });
+
+  it("groupByCategory também", () => {
+    expect(groupByCategory(txs, { type: "expense", situation: "done", ...opts }).map((s) => s.key)).toEqual(["mercado"]);
+    expect(groupByCategory(txs, { type: "income", situation: "done", ...opts }).map((s) => s.value)).toEqual([5000]);
+  });
+
+  it("a tela de Transações passa o repasse_id para o resumo", () => {
+    const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
+    expect(fonte).toMatch(/computeMonthResult\(/);
+    expect(fonte).toMatch(/is_invoice_payment, repasse_id \}\) => \(\{/);
+  });
+
+  it("a Visão geral lê o repasse_id", () => {
+    const fonte = readFileSync("src/modules/financas/hooks/useVisaoGeralData.ts", "utf8");
+    expect(fonte).toMatch(/const TX_COLUMNS =\s*"[^"]*\brepasse_id\b/);
+  });
+
+  it("os Relatórios leem o repasse_id e tiram os repasses", () => {
+    const fonte = readFileSync("src/modules/financas/pages/Reports.tsx", "utf8");
+    expect(fonte).toMatch(/\.select\("[^"]*\brepasse_id\b/);
+    expect(fonte).toMatch(/filter\(\(tx\) => !isRepasse\(tx\)\)/);
+  });
+
+  it("o fechamento do mês nos avisos lê o repasse_id e pula o repasse", () => {
+    const fonte = readFileSync("supabase/functions/generate-notifications/index.ts", "utf8");
+    expect(fonte).toMatch(/\.select\("amount, type, card_id, description, category_id, repasse_id"\)/);
+    expect(fonte).toMatch(/if \(t\.repasse_id\) return;/);
   });
 });

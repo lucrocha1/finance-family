@@ -8,6 +8,8 @@ import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
 // - Pagamento de fatura fica fora (só move dinheiro da conta para o cartão).
 // - Dívidas e empréstimos ficam fora (decisão do Lucas: só no caixa). As parcelas pendentes
 //   nem são transações; as pagas são, e chegam aqui pelo id (debt_payments.transaction_id).
+// - Repasse fica fora: o gasto feito por outra pessoa e a devolução dela não são do Lucas
+//   (docs/superpowers/specs/2026-12-17-flow-financas-repasses-design.md).
 
 type CategoryRef = { id: string; name: string };
 
@@ -24,6 +26,7 @@ export type ResultTx = {
   categories?: CategoryRef | CategoryRef[] | null;
   is_installment?: boolean | null;
   is_recurring?: boolean | null;
+  repasse_id?: string | null;
 };
 
 export type MonthResult = { income: number; expense: number; result: number };
@@ -31,7 +34,7 @@ export type MonthResult = { income: number; expense: number; result: number };
 type ResultOptions = { todayIso: string; debtPaymentTxIds: Set<string> };
 
 const counts = (tx: ResultTx, debtPaymentTxIds: Set<string>) =>
-  (tx.type === "income" || tx.type === "expense") && !isInvoicePayment(tx) && !debtPaymentTxIds.has(tx.id);
+  (tx.type === "income" || tx.type === "expense") && !isInvoicePayment(tx) && !debtPaymentTxIds.has(tx.id) && !tx.repasse_id;
 
 const resultOf = (txs: ResultTx[]): MonthResult => {
   const income = txs.filter((tx) => tx.type === "income").reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
