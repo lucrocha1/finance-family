@@ -248,7 +248,7 @@ const checkBudgets = async (sb: SupabaseClient, userId: string): Promise<Notif[]
 
   const [budgetsRes, txRes, catsRes, groupsRes, groupLimitsRes, groupCatsRes] = await Promise.all([
     sb.from("budgets").select("category_id, amount, year, month").eq("user_id", userId),
-    sb.from("transactions").select("category_id, amount, card_id, description").eq("user_id", userId).eq("type", "expense").gte("date", startIso).lte("date", endIso),
+    sb.from("transactions").select("category_id, amount, card_id, description, repasse_id").eq("user_id", userId).eq("type", "expense").gte("date", startIso).lte("date", endIso),
     sb.from("categories").select("id, name, type").eq("user_id", userId),
     sb.from("budget_groups").select("id, name").eq("user_id", userId),
     sb.from("budget_group_limits").select("group_id, amount, year, month").eq("user_id", userId),
@@ -280,6 +280,8 @@ const checkBudgets = async (sb: SupabaseClient, userId: string): Promise<Notif[]
   });
   const spentByCat = new Map<string, number>();
   (txRes.data ?? []).forEach((t: any) => {
+    // Repasse (gasto por outra pessoa) não conta no orçamento, mesmo que tenha ganhado categoria.
+    if (t.repasse_id) return;
     if (!t.category_id || isInvoicePayment(t)) return;
     spentByCat.set(t.category_id, (spentByCat.get(t.category_id) ?? 0) + Number(t.amount || 0));
   });

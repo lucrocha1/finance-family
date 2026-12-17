@@ -30,6 +30,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { buildCSV, downloadCSV } from "@/modules/financas/lib/csvExport";
 import { requireUser } from "@/lib/authGuard";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { generateRecurrencesForUser } from "@/modules/financas/lib/generateRecurrences";
 import { useEnsureRecurrencesUpTo, invalidateRecurrenceHorizon } from "@/modules/financas/hooks/useEnsureRecurrencesUpTo";
 import { computeProjectedCash, type DebtForProjection } from "@/modules/financas/lib/projectedCash";
@@ -43,6 +44,7 @@ import {
   computedStatus,
   installmentHint,
   pagarComDe,
+  patchAoMarcarPago,
   quandoDe,
   recurrenceHint,
   saldoDoFim,
@@ -257,7 +259,16 @@ const TransactionsPage = () => {
         .gte("due_date", cumulativeStartIso)
         .lte("due_date", cumulativeEndIso),
       supabase.from("debt_payments").select("transaction_id").not("transaction_id", "is", null),
-      supabase.from("transactions").select("*").not("repasse_id", "is", null).order("date", { ascending: false }),
+      // Todos os meses: lê em páginas (o PostgREST corta em 1000 linhas sem avisar).
+      fetchAllRows<RepasseTx>((from, to) =>
+        supabase
+          .from("transactions")
+          .select("*")
+          .not("repasse_id", "is", null)
+          .order("date", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
     ]);
     setPlannedItems((plannedRes.data as PlannedItemRow[] | null) ?? []);
 
@@ -838,10 +849,9 @@ const TransactionsPage = () => {
     // trigger aplica o efeito de saldo de um lado só e o total fica errado.
     // Se a transação é FUTURA, marcar como paga = "paguei agora (adiantado)":
     // alinha a data pro dia do pagamento (hoje), como o "Pagar Fatura" já faz.
-    // Senão o trigger debitaria HOJE uma tx datada no futuro, quebrando o Saldo.
-    const todayIso = toISODate(new Date());
-    const patch: { status: "paid"; date?: string } =
-      tx.date > todayIso ? { status: "paid", date: todayIso } : { status: "paid" };
+    // Senão o trigger debitaria HOJE uma tx datada no futuro, quebrando o Saldo. A devolução de repasse
+    // entra no dia em que voltou (patchAoMarcarPago).
+    const patch = patchAoMarcarPago(tx, toISODate(new Date()));
     const updateQuery = supabase.from("transactions").update(patch);
     const { error } = tx.type === "transfer" && tx.transfer_group_id
       ? await updateQuery.eq("transfer_group_id", tx.transfer_group_id)
@@ -1143,6 +1153,9 @@ const TransactionsPage = () => {
                   className="min-w-0 flex-1 bg-transparent text-[28px] font-light tracking-tight text-foreground tabular-nums outline-none"
                 />
               </div>
+              {editandoRepasse && editing?.type === "expense" && (
+                <p className={dica}>Mudar o valor aqui não muda as devoluções. Ajuste cada uma na lista.</p>
+              )}
               {!editing && quando === "installments" && amountCents > 0 && (
                 <p className={dica}>{installmentHint(amountCents, installments, toISODate(date))}</p>
               )}

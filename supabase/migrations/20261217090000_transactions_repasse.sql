@@ -13,7 +13,7 @@ alter table public.transactions add column if not exists repasse_pessoa text;
 alter table public.transactions drop constraint if exists transactions_repasse_check;
 alter table public.transactions add constraint transactions_repasse_check check (
   (repasse_id is null and repasse_pessoa is null)
-  or (repasse_id is not null and char_length(btrim(repasse_pessoa)) between 1 and 60)
+  or (repasse_id is not null and repasse_pessoa is not null and char_length(btrim(repasse_pessoa)) between 1 and 60)
 );
 
 create index if not exists idx_transactions_repasse

@@ -33,6 +33,9 @@ const tx = (over: Partial<TransactionRow>): TransactionRow => ({
 
 const row = (name: RegExp) => screen.getByRole("row", { name });
 
+// O primeiro getByRole("row") de um arquivo leva uns 4,7 s no jsdom: os testes que pagam esse custo ganham folga.
+const LENTO = { timeout: 15_000 };
+
 describe("TransacoesResumo", () => {
   it("mostra os quatro números do mês", () => {
     render(
@@ -96,7 +99,7 @@ describe("PlanejadasView", () => {
     item({ id: "4", description: "Venda da bicicleta", amount: 1800, kind: "income", priority: "low", created_at: "2026-12-01T10:00:00Z" }),
   ];
 
-  it("resume, lista e filtra as planejadas", () => {
+  it("resume, lista e filtra as planejadas", LENTO, () => {
     const onSchedule = vi.fn();
     render(<PlanejadasView items={itens} onSchedule={onSchedule} onEdit={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByText("Despesas planejadas")).toBeInTheDocument();
@@ -191,7 +194,7 @@ describe("TransacoesTabela", () => {
     expect(within(aporte).getByRole("link", { name: /Investimento/ })).toHaveAttribute("href", "/investments");
   });
 
-  it("receita em verde com +, recorrente com selo, clique na linha abre", () => {
+  it("receita em verde com +, recorrente com selo, clique na linha abre", LENTO, () => {
     const { onOpen, onEdit } = renderTabela();
     expect(screen.getByText("+R$ 700,00")).toHaveClass("text-success");
     expect(within(row(/Internet/)).getByText("Recorrente")).toBeInTheDocument();

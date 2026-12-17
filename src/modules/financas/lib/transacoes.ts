@@ -138,3 +138,16 @@ export const statusGravado = (input: {
   const compraNoCartao = input.type === "expense" && Boolean(input.cardId) && input.cardId !== "none";
   return compraNoCartao || input.date > input.todayIso ? "pending" : input.status;
 };
+
+/**
+ * O que "marcar como paga/recebida" grava. Data futura passa para hoje ("paguei agora, adiantado"): senão
+ * o saldo cairia hoje com uma linha datada no futuro. Devolução de repasse entra no dia em que voltou,
+ * mesmo atrasada: o "Recebido em <mês>" da aba Repasses conta pela data.
+ */
+export const patchAoMarcarPago = (
+  tx: { date: string; type: string; repasse_id?: string | null },
+  todayIso: string,
+): { status: "paid"; date?: string } => {
+  const devolucao = Boolean(tx.repasse_id) && tx.type === "income";
+  return tx.date > todayIso || (devolucao && tx.date !== todayIso) ? { status: "paid", date: todayIso } : { status: "paid" };
+};

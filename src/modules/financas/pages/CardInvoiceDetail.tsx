@@ -44,14 +44,18 @@ type TransactionRow = {
   type: string;
   category_id: string | null;
   notes: string | null;
+  /** Repasse: gasto pago por outra pessoa (lib/repasses.ts); não tem categoria. */
+  repasse_id?: string | null;
+  repasse_pessoa?: string | null;
   categories?: { id?: string; name?: string; color?: string | null } | { id?: string; name?: string; color?: string | null }[] | null;
 };
 
-const formSchema = z.object({
+// Linha de repasse não tem categoria: editar uma não exige.
+const formSchema = (semCategoria: boolean) => z.object({
   description: z.string().trim().min(2, "Descrição obrigatória").max(120),
   amountCents: z.number().int().min(1, "Valor inválido"),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  categoryId: z.string().min(1, "Categoria obrigatória"),
+  categoryId: semCategoria ? z.string() : z.string().min(1, "Categoria obrigatória"),
   status: z.enum(["paid", "pending"]),
   notes: z.string().trim().max(600).optional(),
 });
@@ -185,7 +189,7 @@ const CardInvoiceDetailPage = () => {
     const cycle = getCycleWindow(Number(currentCard.closing_day || 1), invoiceMonth);
     const txRes = await supabase
       .from("transactions")
-      .select("id, description, amount, date, status, type, category_id, notes, categories(id, name, color)")
+      .select("id, description, amount, date, status, type, category_id, notes, repasse_id, repasse_pessoa, categories(id, name, color)")
       .eq("card_id", currentCard.id)
       .eq("type", "expense")
       .gte("date", cycle.start)
@@ -290,8 +294,8 @@ const CardInvoiceDetailPage = () => {
     const grouped = new Map<string, SliceInput>();
     transactions.forEach((tx) => {
       const category = asSingle(tx.categories);
-      const key = tx.category_id || category?.id || "sem_categoria";
-      const name = category?.name || "Sem categoria";
+      const key = tx.repasse_id ? "repasses" : tx.category_id || category?.id || "sem_categoria";
+      const name = tx.repasse_id ? "Repasses" : category?.name || "Sem categoria";
       const existing = grouped.get(key);
       if (existing) existing.value += Number(tx.amount || 0);
       else grouped.set(key, { key, name, value: Number(tx.amount || 0) });
@@ -316,7 +320,7 @@ const CardInvoiceDetailPage = () => {
 
   const saveEdit = async () => {
     if (!editing) return;
-    const parsed = formSchema.safeParse({
+    const parsed = formSchema(Boolean(editing.repasse_id)).safeParse({
       description,
       amountCents,
       date: toISODate(txDate),
@@ -337,7 +341,7 @@ const CardInvoiceDetailPage = () => {
         description: parsed.data.description,
         amount: parsed.data.amountCents / 100,
         date: parsed.data.date,
-        category_id: parsed.data.categoryId,
+        category_id: editing.repasse_id ? null : parsed.data.categoryId,
         // status NÃO é gravado aqui: compras de cartão só são quitadas pelo
         // "Pagar Fatura" (RPC pay_card_invoice). Marcar 'paid' avulso sumiria a
         // dívida do limite e inflaria o Caixa Projetado sem debitar a conta.
@@ -582,7 +586,7 @@ const CardInvoiceDetailPage = () => {
                       <TableCell className="px-4 py-3 text-sm text-muted-foreground">
                         <div className="flex items-center gap-2">
                           <span className="h-2 w-2 rounded-full bg-muted-foreground" />
-                          {category?.name || "Sem categoria"}
+                          {tx.repasse_id ? `Repasse · ${tx.repasse_pessoa ?? ""}` : category?.name || "Sem categoria"}
                         </div>
                       </TableCell>
                       <TableCell className="px-4 py-3 text-right text-sm font-semibold tabular-nums text-destructive">{ptCurrency.format(Number(tx.amount || 0))}</TableCell>
@@ -647,6 +651,12 @@ const CardInvoiceDetailPage = () => {
               </div>
             </div>
 
+            {editing?.repasse_id ? (
+              <div className="space-y-2">
+                <Label>Categoria</Label>
+                <p className="text-sm text-muted-foreground">{`Repasse · ${editing.repasse_pessoa ?? ""}. Fica fora do resultado do mês.`}</p>
+              </div>
+            ) : (
             <div className="space-y-2">
               <Label>Categoria</Label>
               <Select value={categoryId || ""} onValueChange={setCategoryId}>
@@ -662,6 +672,7 @@ const CardInvoiceDetailPage = () => {
                 </SelectContent>
               </Select>
             </div>
+            )}
 
             <div className="space-y-2">
               <Label>Observações</Label>

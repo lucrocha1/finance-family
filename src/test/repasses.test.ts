@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { computeMonthResult, groupByCategory, type ResultTx } from "@/modules/financas/lib/monthResult";
+import { patchAoMarcarPago } from "@/modules/financas/lib/transacoes";
 import {
   agruparRepasses,
   dicaDevolucoes,
@@ -299,5 +300,55 @@ describe("filtrarRepasses", () => {
   it("e por pessoa", () => {
     expect(ids("todos", "Mãe")).toEqual(["r1", "r2"]);
     expect(ids("aberto", "Pai")).toEqual([]);
+  });
+});
+
+describe("correções da revisão final", () => {
+  it("a regra do banco exige a pessoa quando há repasse_id (NULL não passa no CHECK)", () => {
+    const sql = readFileSync("supabase/migrations/20261217090000_transactions_repasse.sql", "utf8");
+    expect(sql).toMatch(/repasse_id is not null and repasse_pessoa is not null and char_length\(btrim\(repasse_pessoa\)\) between 1 and 60/);
+  });
+
+  it("o Orçamento e o aviso de orçamento ignoram o repasse, mesmo se ganhar categoria", () => {
+    const budget = readFileSync("src/modules/financas/pages/Budget.tsx", "utf8");
+    expect(budget).toMatch(/\.select\("[^"]*\brepasse_id\b[^"]*"\)\.eq\("type", "expense"\)/);
+    expect(budget).toMatch(/if \(tx\.repasse_id\) return;/);
+    const fn = readFileSync("supabase/functions/generate-notifications/index.ts", "utf8");
+    expect(fn).toMatch(/\.select\("category_id, amount, card_id, description, repasse_id"\)/);
+    expect((fn.match(/if \(t\.repasse_id\) return;/g) ?? []).length).toBe(2);
+  });
+
+  it("a fatura do cartão edita o repasse sem exigir categoria e mostra Repasse · pessoa", () => {
+    const fatura = readFileSync("src/modules/financas/pages/CardInvoiceDetail.tsx", "utf8");
+    expect(fatura).toMatch(/\.select\("[^"]*\brepasse_id, repasse_pessoa\b/);
+    expect(fatura).toMatch(/formSchema\(Boolean\(editing\.repasse_id\)\)/);
+    expect(fatura).toMatch(/category_id: editing\.repasse_id \? null : parsed\.data\.categoryId/);
+    expect(fatura).toContain("Fica fora do resultado do mês.");
+    expect(fatura).toMatch(/tx\.repasse_id \? `Repasse · \$\{tx\.repasse_pessoa/);
+  });
+
+  it("a consulta dos repasses lê em páginas (o PostgREST corta em 1000 linhas)", () => {
+    const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
+    expect(fonte).toMatch(/fetchAllRows<RepasseTx>\(\(from, to\) =>\s*supabase\s*\.from\("transactions"\)\s*\.select\("\*"\)\s*\.not\("repasse_id", "is", null\)/);
+    expect(fonte).toMatch(/\.range\(from, to\)/);
+  });
+
+  it("a edição do gasto avisa que o valor não muda as devoluções", () => {
+    const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
+    expect(fonte).toContain("Mudar o valor aqui não muda as devoluções.");
+  });
+});
+
+describe("patchAoMarcarPago", () => {
+  const base = { type: "expense", repasse_id: null as string | null };
+
+  it("data futura passa para hoje; vencida comum fica na data", () => {
+    expect(patchAoMarcarPago({ ...base, date: "2026-12-20" }, "2026-12-17")).toEqual({ status: "paid", date: "2026-12-17" });
+    expect(patchAoMarcarPago({ ...base, date: "2026-12-10" }, "2026-12-17")).toEqual({ status: "paid" });
+  });
+
+  it("devolução de repasse recebida entra no dia em que voltou, mesmo atrasada", () => {
+    expect(patchAoMarcarPago({ type: "income", repasse_id: "r1", date: "2026-11-25" }, "2026-12-17")).toEqual({ status: "paid", date: "2026-12-17" });
+    expect(patchAoMarcarPago({ type: "income", repasse_id: "r1", date: "2026-12-17" }, "2026-12-17")).toEqual({ status: "paid" });
   });
 });

@@ -135,7 +135,7 @@ const BudgetPage = () => {
       // Carregamos todos até o mês selecionado e pegamos o mais recente
       // por categoria no memo budgetByCategory.
       supabase.from("budgets").select("id, category_id, amount, month, year, user_id"),
-      supabase.from("transactions").select("category_id, amount, type, date, card_id, description, is_invoice_payment").eq("type", "expense").gte("date", from).lte("date", to),
+      supabase.from("transactions").select("category_id, amount, type, date, card_id, description, is_invoice_payment, repasse_id").eq("type", "expense").gte("date", from).lte("date", to),
       // Grupos de orçamento: teto sticky por grupo + junção categoria→grupo.
       supabase.from("budget_groups").select("id, name, color, icon").order("created_at", { ascending: true }),
       supabase.from("budget_group_limits").select("id, group_id, amount, month, year"),
@@ -162,7 +162,9 @@ const BudgetPage = () => {
 
     const expenseMap = new Map<string, number>();
 
-    ((txRes.data as Array<{ category_id: string | null; amount: number; card_id: string | null; description: string | null }> | null) ?? []).forEach((tx) => {
+    ((txRes.data as Array<{ category_id: string | null; amount: number; card_id: string | null; description: string | null; repasse_id?: string | null }> | null) ?? []).forEach((tx) => {
+      // Repasse (gasto por outra pessoa) não é gasto do Lucas, mesmo que tenha ganhado categoria.
+      if (tx.repasse_id) return;
       // Pagamento de fatura não é gasto (as compras já foram lançadas) — não
       // pode inflar o orçamento nem a categoria "Sem categoria".
       if (isInvoicePayment(tx)) return;
