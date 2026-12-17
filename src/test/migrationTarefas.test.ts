@@ -38,6 +38,7 @@ it("RLS por usuário nas quatro tabelas", () => {
     const policy = sql().match(
       new RegExp(`create policy task_checklist_items_${action}_own[\\s\\S]*?;`, "i"),
     );
+    expect(policy).not.toBeNull();
     expect(policy![0]).toMatch(/exists \(select 1 from public\.tasks/i);
   }
 });
@@ -60,6 +61,28 @@ it("a repetição roda no banco, no fuso de São Paulo", () => {
   expect(sql()).toContain("after update of status on public.tasks");
   expect(sql()).toContain("'America/Sao_Paulo'");
   expect(sql()).toContain("delete from public.tasks where repeated_from_id = new.id and status = 'a_fazer'");
+});
+
+it("a repetição: o apagar da próxima não depende de a tarefa ainda repetir", () => {
+  const body = sql();
+  const elsif = body.indexOf("elsif old.status = 'feito'");
+  const del = body.indexOf("delete from public.tasks where repeated_from_id");
+  expect(elsif).toBeGreaterThan(-1);
+  expect(body.slice(elsif, del)).not.toContain("repeat_every");
+  const feito = body.indexOf("if new.status = 'feito' and old.status <> 'feito'");
+  const gate = body.indexOf("if new.repeat_every is null");
+  expect(feito).toBeGreaterThan(-1);
+  expect(gate).toBeGreaterThan(feito);
+  expect(gate).toBeLessThan(elsif);
+});
+
+it("detalhes de segurança e integridade", () => {
+  const body = sql();
+  expect(body).not.toMatch(/security definer/i);
+  expect(body).toMatch(/before insert or update on public\.tasks/i);
+  expect(body).toMatch(/project_id uuid references public\.projects \(id\) on delete cascade/i);
+  expect(body).toMatch(/repeated_from_id uuid references public\.tasks \(id\) on delete set null/i);
+  expect(body).toMatch(/values \(new\.user_id, new\.title/i);
 });
 
 it("concluir projeto cancela as abertas", () => {

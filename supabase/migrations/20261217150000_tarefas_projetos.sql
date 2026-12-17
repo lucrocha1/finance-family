@@ -4,7 +4,7 @@
 -- Desenho: docs/superpowers/specs/2026-12-17-flow-tarefas-projetos-design.md (seção "O banco").
 --
 -- Aplicar ANTES de publicar o app novo.
--- Diagnóstico: select to_regclass('public.tasks'); tem que dar nulo (as tabelas ainda não existem).
+-- Diagnóstico: select to_regclass('public.areas'), to_regclass('public.projects'), to_regclass('public.tasks'), to_regclass('public.task_checklist_items'); os quatro têm que dar nulo (as tabelas ainda não existem).
 begin;
 
 create table public.areas (
@@ -70,6 +70,9 @@ create index idx_tasks_user_status on public.tasks (user_id, status);
 create index idx_tasks_project on public.tasks (project_id) where project_id is not null;
 create unique index idx_tasks_repeated_from on public.tasks (repeated_from_id) where repeated_from_id is not null;
 create index idx_task_checklist_items_task on public.task_checklist_items (task_id);
+create index idx_tasks_area on public.tasks (area_id) where area_id is not null;
+create index idx_projects_area on public.projects (area_id) where area_id is not null;
+create index idx_task_checklist_items_user on public.task_checklist_items (user_id);
 
 create trigger trg_areas_updated_at before update on public.areas
   for each row execute function public.set_updated_at_timestamp();
@@ -187,11 +190,10 @@ declare
   next_due date;
   next_id uuid;
 begin
-  if new.repeat_every is null then
-    return null;
-  end if;
-
   if new.status = 'feito' and old.status <> 'feito' then
+    if new.repeat_every is null then
+      return null;
+    end if;
     if exists (select 1 from public.tasks where repeated_from_id = new.id) then
       return null;
     end if;
