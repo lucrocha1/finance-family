@@ -20,8 +20,8 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
     fase: 1,
     telas: [
       ["Tarefas", "/tarefas"],
+      ["Hábitos", "/habitos"],
       ["Projetos", "/tarefas/projetos"],
-      ["Áreas", "/tarefas/areas"],
     ],
   },
   Conhecimento: {
@@ -35,13 +35,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Frases", "/conhecimento/frases"],
     ],
   },
-  "Hábitos & Métricas": {
-    fase: 3,
-    telas: [
-      ["Hábitos", "/habitos"],
-      ["Métricas", "/habitos/metricas"],
-    ],
-  },
+  Métricas: { fase: 1, telas: [["Métricas", "/metricas"]] },
   Esportes: {
     fase: 3,
     telas: [
@@ -199,6 +193,12 @@ it("faculdade separada do Aprendizado: FEA USP logo abaixo", () => {
   expect(aprendizado.planned?.join(" ")).not.toMatch(/cursos e faculdade/i);
   expect(searchNavItems("faculdade")[0]?.item.label).toBe("FEA USP");
   expect(searchNavItems("usp")[0]?.item.label).toBe("FEA USP");
+});
+
+it("Áreas saiu do mapa e Hábitos foi para Tarefas & Projetos", () => {
+  expect(findNavItem("/tarefas/areas")?.item.path).toBe("/tarefas");
+  expect(searchNavItems("habitos")[0].space?.label).toBe("Tarefas & Projetos");
+  expect(searchNavItems("hábitos & métricas")[0].item.label).toBe("Métricas");
 });
 
 it("o nome antigo de uma tela ainda acha ela", () => {

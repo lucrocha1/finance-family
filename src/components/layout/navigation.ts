@@ -27,7 +27,6 @@ import {
   Inbox,
   KeyRound,
   LayoutDashboard,
-  LayoutGrid,
   Lightbulb,
   Library,
   LineChart,
@@ -146,11 +145,12 @@ export const NAV_SPACES: NavSpace[] = [
         "Tarefas em lista, quadro e calendário",
         "Recorrência (o cabeleireiro a cada 5 semanas) e checklist",
       ]),
+      emBreve("Hábitos", "/habitos", Repeat, 1, [
+        "Hábitos por dia da semana e por manhã, tarde e noite, em lista e quadro",
+        "Meditar com cronômetro: o tempo vai para Métricas e o hábito fica feito",
+      ]),
       emBreve("Projetos", "/tarefas/projetos", FolderKanban, 1, [
         "Projetos com as suas tarefas, como um trabalho da faculdade",
-      ]),
-      emBreve("Áreas", "/tarefas/areas", LayoutGrid, 1, [
-        "Os grandes temas da vida (Saúde, Faculdade, Casa, Finanças...), aos quais tudo pertence",
       ]),
     ],
   },
@@ -188,17 +188,21 @@ export const NAV_SPACES: NavSpace[] = [
     ],
   },
   {
-    id: "habitos",
-    label: "Hábitos & Métricas",
-    icon: Repeat,
+    id: "metricas",
+    label: "Métricas",
+    icon: Activity,
     items: [
-      emBreve("Hábitos", "/habitos", Repeat, 3, [
-        "Hábitos com a sequência de dias seguidos",
-      ]),
-      emBreve("Métricas", "/habitos/metricas", Activity, 3, [
-        "Horas de trabalho e de estudo, dieta, meditação e leitura do dia",
-        "Histórico e gráficos",
-      ]),
+      emBreve(
+        "Métricas",
+        "/metricas",
+        Activity,
+        1,
+        [
+          "Horas de trabalho e de estudo pelo cronômetro e minutos de meditação",
+          "Histórico e gráficos",
+        ],
+        ["Hábitos & Métricas"],
+      ),
     ],
   },
   {
