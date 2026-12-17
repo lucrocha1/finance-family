@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import type { Project, ProjectStatus, Task } from "../lib/tipos";
+import { soAsChaves, useLista } from "./useLista";
 
 const ERRO = "Não deu para salvar. Tente de novo.";
 
@@ -17,10 +18,12 @@ export type NovoProjeto = {
   description: string | null;
 };
 
+const porCriacao = (a: Project, b: Project) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+
 export function useProjetos() {
   const { user } = useAuth();
-  const [projetos, setProjetos] = useState<Project[]>([]);
-  const [tarefasDeProjetos, setTarefasDeProjetos] = useState<Task[]>([]);
+  const [projetos, projetosRef, mudar] = useLista<Project>();
+  const [tarefasDeProjetos, tarefasRef, mudarTarefas] = useLista<Task>();
   const [loading, setLoading] = useState(true);
 
   const recarregar = useCallback(async () => {
@@ -32,11 +35,11 @@ export function useProjetos() {
     ]);
     if (p.error || t.error) toast.error("Não deu para carregar os projetos.");
     else {
-      setProjetos((p.data ?? []) as Project[]);
-      setTarefasDeProjetos(t.data);
+      mudar(() => (p.data ?? []) as Project[]);
+      mudarTarefas(() => t.data);
     }
     setLoading(false);
-  }, []);
+  }, [mudar, mudarTarefas]);
 
   useEffect(() => {
     void recarregar();
@@ -49,18 +52,30 @@ export function useProjetos() {
       toast.error(ERRO);
       return null;
     }
-    setProjetos((atual) => [...atual, data as Project]);
+    mudar((l) => [...l, data as Project]);
     return data as Project;
   };
 
   const atualizar = async (id: string, patch: Partial<Project>) => {
     if (!requireUser(user?.id)) return;
-    const antes = projetos;
-    setProjetos((atual) => atual.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-    const { error } = await supabase.from("projects").update(patch).eq("id", id);
+    const antes = projetosRef.current.find((p) => p.id === id);
+    if (!antes) return;
+    // O banco carimba completed_at ao concluir; na tela vale já.
+    const local: Partial<Project> = { ...patch };
+    if (patch.status !== undefined && (patch.status === "concluido") !== (antes.status === "concluido")) {
+      local.completed_at = patch.status === "concluido" ? new Date().toISOString() : null;
+    }
+    mudar((l) => l.map((p) => (p.id === id ? { ...p, ...local } : p)));
+    const { data, error } = await supabase.from("projects").update(patch).eq("id", id).select("*").single();
     if (error) {
-      setProjetos(antes);
+      const volta = soAsChaves(antes, Object.keys(local));
+      mudar((l) => l.map((p) => (p.id === id ? { ...p, ...volta } : p)));
       toast.error(ERRO);
+      return;
+    }
+    if (patch.status !== undefined && data) {
+      const completed_at = (data as Project).completed_at;
+      mudar((l) => l.map((p) => (p.id === id ? { ...p, completed_at } : p)));
     }
   };
 
@@ -78,14 +93,16 @@ export function useProjetos() {
 
   const apagar = async (id: string) => {
     if (!requireUser(user?.id)) return;
-    const antes = projetos;
-    setProjetos((atual) => atual.filter((p) => p.id !== id));
+    const projeto = projetosRef.current.find((p) => p.id === id);
+    if (!projeto) return;
+    const tarefas = tarefasRef.current.filter((t) => t.project_id === id);
+    mudar((l) => l.filter((p) => p.id !== id));
+    mudarTarefas((l) => l.filter((t) => t.project_id !== id));
     const { error } = await supabase.from("projects").delete().eq("id", id);
     if (error) {
-      setProjetos(antes);
+      mudar((l) => (l.some((p) => p.id === id) ? l : [...l, projeto].sort(porCriacao)));
+      mudarTarefas((l) => [...l, ...tarefas.filter((t) => !l.some((x) => x.id === t.id))]);
       toast.error(ERRO);
-    } else {
-      setTarefasDeProjetos((atual) => atual.filter((t) => t.project_id !== id));
     }
   };
 

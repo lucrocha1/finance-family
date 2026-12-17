@@ -1,30 +1,44 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
+type Chamada = { table: string; op: string; payload: unknown; filters: Record<string, unknown> };
+type Resposta = { data: unknown; error: unknown };
 const db = vi.hoisted(() => ({
-  calls: [] as { table: string; op: string; args: unknown[] }[],
-  rows: {} as Record<string, unknown[]>,
+  calls: [] as { table: string; op: string; payload: unknown; filters: Record<string, unknown> }[],
+  rows: {} as Record<string, Record<string, unknown>[]>,
   updateError: null as unknown,
+  // Deixa o teste decidir (ou segurar) a resposta de uma gravação.
+  responder: null as null | ((c: { table: string; op: string; payload: unknown; filters: Record<string, unknown> }) => unknown),
 }));
 const toastError = vi.hoisted(() => vi.fn());
 
 vi.mock("@/integrations/supabase/client", () => {
+  const padrao = (c: Chamada): Resposta => {
+    const rows = db.rows[c.table] ?? [];
+    if (c.op === "select") return { data: rows, error: null };
+    if (c.op === "insert") return { data: rows[0] ?? null, error: null };
+    if (db.updateError) return { data: null, error: db.updateError };
+    if (c.op === "delete") return { data: null, error: null };
+    const atual = rows.find((r) => r.id === c.filters.id) ?? {};
+    const completed = (c.payload as { status?: string }).status === "feito" ? { completed_at: "2026-12-17T10:00:00Z" } : {};
+    return { data: { ...atual, ...(c.payload as object), ...completed }, error: null };
+  };
   const make = (table: string) => {
-    let op = "select";
+    let chamada: Chamada | null = null;
     const builder: Record<string, unknown> = new Proxy({}, {
       get: (_t, prop: string) => {
         if (prop === "then") {
-          return (resolve: (v: unknown) => void) => {
-            if (op === "update" || op === "delete") return resolve({ data: null, error: db.updateError });
-            const rows = db.rows[table] ?? [];
-            return resolve({ data: op === "insert" ? rows[0] ?? null : rows, error: null });
+          return (resolve: (v: unknown) => void, reject: (e: unknown) => void) => {
+            const c = chamada ?? { table, op: "select", payload: null, filters: {} };
+            return Promise.resolve(db.responder?.(c) ?? padrao(c)).then(resolve, reject);
           };
         }
         return (...args: unknown[]) => {
-          if (["select", "insert", "update", "delete"].includes(prop) && op === "select") op = prop;
-          if (prop === "select" || prop === "insert" || prop === "update" || prop === "delete") {
-            db.calls.push({ table, op: prop, args });
+          if (!chamada && ["select", "insert", "update", "delete"].includes(prop)) {
+            chamada = { table, op: prop, payload: args[0], filters: {} };
+            db.calls.push(chamada);
           }
+          if (prop === "eq" && chamada) chamada.filters[args[0] as string] = args[1];
           return builder;
         };
       },
@@ -50,6 +64,7 @@ describe("useTarefas", () => {
     db.calls = [];
     db.rows = { tasks: [tarefa()], task_checklist_items: [] };
     db.updateError = null;
+    db.responder = null;
     toastError.mockClear();
   });
 
@@ -78,6 +93,75 @@ describe("useTarefas", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(async () => { await result.current.criar({ title: "X", area_id: "a1" }); });
     const insert = db.calls.find((c) => c.table === "tasks" && c.op === "insert");
-    expect(insert?.args[0]).toEqual({ title: "X", area_id: "a1", project_id: null });
+    expect(insert?.payload).toEqual({ title: "X", area_id: "a1", project_id: null });
+  });
+
+  it("fechar põe completed_at na hora e reabrir tira", async () => {
+    db.rows.tasks = [tarefa(), tarefa({ id: "t2", status: "feito", completed_at: "2026-12-10T10:00:00Z" })];
+    const { result } = renderHook(() => useTarefas());
+    await waitFor(() => expect(result.current.tarefas).toHaveLength(2));
+    let solta: () => void = () => {};
+    const segurada = new Promise<Resposta>((r) => { solta = () => r({ data: { ...tarefa(), status: "feito", completed_at: "2026-12-17T10:00:00Z" }, error: null }); });
+    db.responder = (c) => (c.op === "update" ? segurada : undefined);
+    let p: Promise<void> = Promise.resolve();
+    act(() => { p = result.current.atualizar("t1", { status: "feito" }); });
+    expect(result.current.tarefas.find((t) => t.id === "t1")?.completed_at).not.toBeNull();
+    await act(async () => { solta(); await p; });
+    expect(result.current.tarefas.find((t) => t.id === "t1")?.completed_at).toBe("2026-12-17T10:00:00Z");
+    db.responder = null;
+    act(() => { p = result.current.atualizar("t2", { status: "a_fazer" }); });
+    expect(result.current.tarefas.find((t) => t.id === "t2")?.completed_at).toBeNull();
+    await act(async () => { await p; });
+  });
+
+  it("duas edições da mesma tarefa: a que falha não desfaz a outra", async () => {
+    const { result } = renderHook(() => useTarefas());
+    await waitFor(() => expect(result.current.tarefas).toHaveLength(1));
+    db.responder = (c) => c.op === "update" && "description" in (c.payload as object)
+      ? { data: null, error: { message: "negado" } }
+      : undefined;
+    await act(async () => {
+      await Promise.all([
+        result.current.atualizar("t1", { title: "A" }),
+        result.current.atualizar("t1", { description: "B" }),
+      ]);
+    });
+    expect(result.current.tarefas[0].title).toBe("A");
+    expect(result.current.tarefas[0].description).toBeNull();
+  });
+
+  it("apagar que falha devolve só aquela tarefa", async () => {
+    db.rows.tasks = [tarefa(), tarefa({ id: "t2", created_at: "2026-12-02T00:00:00Z" })];
+    const { result } = renderHook(() => useTarefas());
+    await waitFor(() => expect(result.current.tarefas).toHaveLength(2));
+    db.responder = (c) => c.op === "delete" && c.filters.id === "t1" ? { data: null, error: { message: "negado" } } : undefined;
+    await act(async () => {
+      await Promise.all([result.current.apagar("t1"), result.current.apagar("t2")]);
+    });
+    expect(result.current.tarefas.map((t) => t.id)).toEqual(["t1"]);
+  });
+
+  it("mover com posições iguais renumera os itens", async () => {
+    const item = (id: string) => ({ id, task_id: "t1", content: id, done: false, position: 0 });
+    db.rows.task_checklist_items = [item("i1"), item("i2")];
+    const { result } = renderHook(() => useTarefas());
+    await waitFor(() => expect(result.current.checklist.get("t1")).toHaveLength(2));
+    await act(async () => { await result.current.moverItem("i2", "cima"); });
+    const escritas = db.calls.filter((c) => c.table === "task_checklist_items" && c.op === "update");
+    expect(escritas.map((c) => [c.filters.id, (c.payload as { position: number }).position]).sort()).toEqual([["i1", 1], ["i2", 0]]);
+    expect(result.current.checklist.get("t1")?.map((i) => i.id)).toEqual(["i2", "i1"]);
+  });
+
+  it("trocar de projeto limpa a tela e ignora a resposta atrasada do anterior", async () => {
+    let soltaA: () => void = () => {};
+    const deA = new Promise<Resposta>((r) => { soltaA = () => r({ data: [tarefa({ id: "doA" })], error: null }); });
+    db.responder = (c) => c.table === "tasks" && c.op === "select" && c.filters.project_id === "pA"
+      ? deA
+      : c.table === "tasks" && c.op === "select" ? { data: [tarefa({ id: "doB" })], error: null } : undefined;
+    const { result, rerender } = renderHook(({ projectId }) => useTarefas({ projectId }), { initialProps: { projectId: "pA" } });
+    rerender({ projectId: "pB" });
+    await waitFor(() => expect(result.current.tarefas.map((t) => t.id)).toEqual(["doB"]));
+    await act(async () => { soltaA(); });
+    expect(result.current.tarefas.map((t) => t.id)).toEqual(["doB"]);
   });
 });
