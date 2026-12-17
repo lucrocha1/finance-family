@@ -18,6 +18,9 @@ import ReportsPage from "@/modules/financas/pages/Reports.tsx";
 import BudgetPage from "@/modules/financas/pages/Budget.tsx";
 import GoalsPage from "@/modules/metas/pages/Goals.tsx";
 import ToolsPage from "@/modules/financas/pages/Tools.tsx";
+import TarefasPage from "@/modules/tarefas/pages/Tarefas.tsx";
+import ProjetosPage from "@/modules/tarefas/pages/Projetos.tsx";
+import ProjetoPage from "@/modules/tarefas/pages/Projeto.tsx";
 import SettingsPage from "./pages/Settings.tsx";
 import EmBrevePage from "./pages/EmBreve.tsx";
 import { emBreveItems } from "@/components/layout/navigation";
@@ -59,6 +62,9 @@ const App = () => (
               <Route path="/goals" element={<BudgetPage />} />
               <Route path="/metas" element={<GoalsPage />} />
               <Route path="/tools" element={<ToolsPage />} />
+              <Route path="/tarefas" element={<TarefasPage />} />
+              <Route path="/tarefas/projetos" element={<ProjetosPage />} />
+              <Route path="/tarefas/projetos/:id" element={<ProjetoPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               {emBreveItems().map((item) => (
                 <Route key={item.path} path={item.path} element={<EmBrevePage />} />

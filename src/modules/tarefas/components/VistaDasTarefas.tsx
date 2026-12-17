@@ -1,0 +1,73 @@
+import type { ReactNode } from "react";
+
+import type { Vista } from "../hooks/useEscolhasDaTela";
+import { fechadasRecentes } from "../lib/filtros";
+import type { ChecklistItem, Task } from "../lib/tipos";
+import { ListaDeTarefas } from "./ListaDeTarefas";
+import { QuadroDeTarefas } from "./QuadroDeTarefas";
+import type { ChecklistResumo } from "./TarefaDetalhes";
+
+const aberta = (t: Task) => t.status === "a_fazer" || t.status === "fazendo";
+
+// Lista ou Quadro das tarefas de uma tela (Tarefas ou um projeto); sem nada para mostrar, o vazio.
+export const VistaDasTarefas = ({
+  vista,
+  tarefas,
+  hoje,
+  checklist,
+  contextoDe,
+  onAtualizar,
+  onAbrir,
+  feitas = "recentes",
+  onVerTodasFeitas,
+  vazio,
+  className,
+}: {
+  vista: Vista;
+  tarefas: Task[];
+  hoje: string;
+  checklist: Map<string, ChecklistItem[]>;
+  contextoDe: (t: Task) => string | null;
+  onAtualizar: (id: string, patch: Partial<Task>) => void;
+  onAbrir: (t: Task) => void;
+  feitas?: "recentes" | "todas";
+  onVerTodasFeitas?: () => void;
+  vazio: ReactNode;
+  /** Moldura da lista (o quadro já tem as colunas). */
+  className?: string;
+}) => {
+  const checklistDe = (t: Task): ChecklistResumo => {
+    const itens = checklist.get(t.id);
+    return itens && itens.length > 0 ? { feitos: itens.filter((i) => i.done).length, total: itens.length } : null;
+  };
+  const fechadas = fechadasRecentes(tarefas, hoje, feitas === "todas" ? Infinity : undefined);
+  if (!tarefas.some(aberta) && fechadas.length === 0) return <>{vazio}</>;
+
+  if (vista === "quadro") {
+    return (
+      <QuadroDeTarefas
+        tarefas={tarefas}
+        hoje={hoje}
+        contextoDe={contextoDe}
+        checklistDe={checklistDe}
+        onMover={(t, status) => onAtualizar(t.id, { status })}
+        onAbrir={onAbrir}
+      />
+    );
+  }
+  return (
+    <div className={className}>
+      <ListaDeTarefas
+        tarefas={tarefas}
+        hoje={hoje}
+        contextoDe={contextoDe}
+        checklistDe={checklistDe}
+        onAlternar={(t) => onAtualizar(t.id, { status: t.status === "feito" ? "a_fazer" : "feito" })}
+        onAbrir={onAbrir}
+        feitas={feitas}
+        onVerTodasFeitas={onVerTodasFeitas}
+        vazio={vazio}
+      />
+    </div>
+  );
+};

@@ -41,6 +41,15 @@ it("telas de Finanças ficam no módulo", () => {
   expect(readdirSync("src/pages").sort()).toEqual(["EmBreve.tsx", "Index.tsx", "Login.tsx", "NotFound.tsx", "Settings.tsx"]);
 });
 
+it("telas de Tarefas ficam no módulo", () => {
+  for (const tela of ["Tarefas", "Projetos", "Projeto"]) {
+    expect(existsSync(`src/modules/tarefas/pages/${tela}.tsx`), tela).toBe(true);
+  }
+  const app = read("src/App.tsx");
+  for (const rota of ['path="/tarefas"', 'path="/tarefas/projetos"', 'path="/tarefas/projetos/:id"']) expect(app, rota).toContain(rota);
+  expect(app).toMatch(/from "@\/modules\/tarefas\/pages\/Tarefas/);
+});
+
 it("libs, hooks e componentes de Finanças ficam no módulo", () => {
   for (const { pasta, antes, arquivos } of Object.values(DO_MODULO)) {
     for (const arquivo of arquivos) {

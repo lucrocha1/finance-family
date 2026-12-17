@@ -18,6 +18,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   Agenda: { fase: 6, telas: [["Agenda", "/agenda"]] },
   "Tarefas & Projetos": {
     fase: 1,
+    excecoes: { Tarefas: "pronto", Projetos: "pronto" },
     telas: [
       ["Tarefas", "/tarefas"],
       ["Hábitos", "/habitos"],
@@ -199,6 +200,11 @@ it("Áreas saiu do mapa e Hábitos foi para Tarefas & Projetos", () => {
   expect(findNavItem("/tarefas/areas")?.item.path).toBe("/tarefas");
   expect(searchNavItems("habitos")[0].space?.label).toBe("Tarefas & Projetos");
   expect(searchNavItems("hábitos & métricas")[0].item.label).toBe("Métricas");
+});
+
+it("a página de um projeto tem o título da tela-mãe, Projetos", () => {
+  expect(findNavItem("/tarefas/projetos/abc")?.item.label).toBe("Projetos");
+  expect(findNavItem("/tarefas")?.item.status).toBe("pronto");
 });
 
 it("o nome antigo de uma tela ainda acha ela", () => {

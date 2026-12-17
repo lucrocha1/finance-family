@@ -14,6 +14,7 @@ export const ListaDeTarefas = ({
   onAlternar,
   onAbrir,
   onVerTodasFeitas,
+  feitas: quaisFeitas = "recentes",
   vazio,
 }: {
   tarefas: Task[];
@@ -23,10 +24,12 @@ export const ListaDeTarefas = ({
   onAlternar: (t: Task) => void;
   onAbrir: (t: Task) => void;
   onVerTodasFeitas?: () => void;
+  /** "recentes": as dos últimos 14 dias; "todas": todas as fechadas que a tela tem (depois de "Ver todas as feitas"). */
+  feitas?: "recentes" | "todas";
   vazio: ReactNode;
 }) => {
   const grupos = agruparAbertas(tarefas, hoje);
-  const feitas = fechadasRecentes(tarefas, hoje);
+  const feitas = fechadasRecentes(tarefas, hoje, quaisFeitas === "todas" ? Infinity : undefined);
   if (grupos.length === 0 && feitas.length === 0) return <>{vazio}</>;
 
   const secoes: GroupedSection<Task>[] = grupos.map((g) => ({
@@ -37,7 +40,7 @@ export const ListaDeTarefas = ({
   }));
   secoes.push({
     id: "feitas",
-    title: "Feitas recentes",
+    title: quaisFeitas === "todas" ? "Feitas" : "Feitas recentes",
     items: feitas,
     collapsible: true,
     defaultCollapsed: true,

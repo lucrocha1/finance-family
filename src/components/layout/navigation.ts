@@ -141,17 +141,12 @@ export const NAV_SPACES: NavSpace[] = [
     label: "Tarefas & Projetos",
     icon: ListTodo,
     items: [
-      emBreve("Tarefas", "/tarefas", ListTodo, 1, [
-        "Tarefas em lista, quadro e calendário",
-        "Recorrência (o cabeleireiro a cada 5 semanas) e checklist",
-      ]),
+      pronto("Tarefas", "/tarefas", ListTodo),
       emBreve("Hábitos", "/habitos", Repeat, 1, [
         "Hábitos por dia da semana e por manhã, tarde e noite, em lista e quadro",
         "Meditar com cronômetro: o tempo vai para Métricas e o hábito fica feito",
       ]),
-      emBreve("Projetos", "/tarefas/projetos", FolderKanban, 1, [
-        "Projetos com as suas tarefas, como um trabalho da faculdade",
-      ]),
+      pronto("Projetos", "/tarefas/projetos", FolderKanban),
     ],
   },
   {
