@@ -117,7 +117,33 @@ describe("ProjetoDialog", () => {
   });
 });
 
+describe("ProjetoDialog (reabertura)", () => {
+  it("novo objeto inicial com o diálogo aberto mantém o que foi digitado; reabrir restaura", () => {
+    const props = { areas: [area], onCriarArea: vi.fn(), onSalvar: vi.fn() };
+    const { rerender } = render(<ProjetoDialog open onOpenChange={() => {}} inicial={projeto()} {...props} />);
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Digitado" } });
+    rerender(<ProjetoDialog open onOpenChange={() => {}} inicial={projeto()} {...props} />);
+    expect(screen.getByLabelText("Nome")).toHaveValue("Digitado");
+    rerender(<ProjetoDialog open={false} onOpenChange={() => {}} inicial={projeto()} {...props} />);
+    rerender(<ProjetoDialog open onOpenChange={() => {}} inicial={projeto()} {...props} />);
+    expect(screen.getByLabelText("Nome")).toHaveValue("TCC");
+  });
+});
+
 describe("LinksDoProjeto", () => {
+  it("não torna clicável um link guardado com javascript:", () => {
+    render(<LinksDoProjeto links={[{ label: "X", url: "javascript:alert(1)" }]} onChange={vi.fn()} />);
+    expect(screen.getByText("X").closest("a")).toBeNull();
+  });
+
+  it("Adicionar fica desligado para só o protocolo", () => {
+    render(<LinksDoProjeto links={[]} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ Adicionar link" }));
+    fireEvent.change(screen.getByLabelText("Rótulo"), { target: { value: "Drive" } });
+    fireEvent.change(screen.getByLabelText("Endereço"), { target: { value: "https://" } });
+    expect(screen.getByRole("button", { name: "Adicionar" })).toBeDisabled();
+  });
+
   it("adiciona um link e põe https:// no endereço", () => {
     const onChange = vi.fn();
     render(<LinksDoProjeto links={[]} onChange={onChange} />);

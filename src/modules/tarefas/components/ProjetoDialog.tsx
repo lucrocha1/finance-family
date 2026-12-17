@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -38,9 +38,13 @@ export const ProjetoDialog = ({ open, onOpenChange, areas, inicial, onCriarArea,
   const [novaArea, setNovaArea] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
-  // Cada abertura recomeça do projeto inicial (ou do formulário vazio).
+  // Recomeça do projeto inicial (ou do formulário vazio) só ao abrir; enquanto
+  // aberto, um novo objeto `inicial` (recarga da lista) não apaga o que foi digitado.
+  const inicialRef = useRef(inicial);
+  inicialRef.current = inicial;
   useEffect(() => {
     if (!open) return;
+    const inicial = inicialRef.current;
     setName(inicial?.name ?? "");
     setAreaId(inicial?.area_id ?? "");
     setStatus(inicial?.status ?? "em_andamento");
@@ -48,7 +52,7 @@ export const ProjetoDialog = ({ open, onOpenChange, areas, inicial, onCriarArea,
     setDescricao(inicial?.description ?? "");
     setNovaArea(null);
     setSalvando(false);
-  }, [open, inicial]);
+  }, [open]);
 
   const podeSalvar = name.trim() !== "" && areaId !== "" && !salvando;
 
