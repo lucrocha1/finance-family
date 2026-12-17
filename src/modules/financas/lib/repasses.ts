@@ -227,3 +227,12 @@ export const recebidoNoMes = (repasses: Repasse[], mes: string) =>
 export const nomesDeAmigos = (repasses: Repasse[]) => [
   ...new Set(repasses.filter((repasse) => repasse.amigo).map((repasse) => repasse.pessoa)),
 ];
+
+export type SituacaoRepasse = "aberto" | "quitados" | "todos";
+
+/** O filtro da lista da aba Repasses: situação e pessoa ("all" = todas). */
+export const filtrarRepasses = (repasses: Repasse[], situacao: SituacaoRepasse, pessoa: string) =>
+  repasses.filter(
+    (repasse) =>
+      (situacao === "todos" || (situacao === "quitados") === repasse.quitado) && (pessoa === "all" || repasse.pessoa === pessoa),
+  );

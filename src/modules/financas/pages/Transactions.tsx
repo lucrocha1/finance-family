@@ -54,6 +54,7 @@ import {
 import { caixaEdicao, campo, campoBloco, dica, rotulo, trilhoCheio } from "@/modules/financas/components/transacoes/formulario";
 import { ParcelasInput } from "@/modules/financas/components/transacoes/ParcelasInput";
 import { RepasseDialog, type RepasseSalvo } from "@/modules/financas/components/transacoes/RepasseDialog";
+import { RepassesView } from "@/modules/financas/components/transacoes/RepassesView";
 import { agruparRepasses, montarRepasse, nomesDeAmigos, type RepasseTx } from "@/modules/financas/lib/repasses";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { TransacoesFiltros, type SituacaoFiltro } from "@/modules/financas/components/transacoes/TransacoesFiltros";
@@ -145,10 +146,11 @@ const TransactionsPage = () => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TransactionRow | null>(null);
 
-  const [listView, setListView] = useState<"transactions" | "planned">("transactions");
+  const [listView, setListView] = useState<"transactions" | "planned" | "repasses">("transactions");
   // Repasses de todos os meses (o gasto e as devoluções): a aba Repasses e os amigos já usados.
   const [repasseOpen, setRepasseOpen] = useState(false);
   const [repasseRows, setRepasseRows] = useState<RepasseTx[]>([]);
+  const [repassesErro, setRepassesErro] = useState(false);
   const [plannedItems, setPlannedItems] = useState<PlannedItemRow[]>([]);
   const [plannedDialogOpen, setPlannedDialogOpen] = useState(false);
   const [plannedKind, setPlannedKind] = useState<"expense" | "income">("expense");
@@ -292,6 +294,7 @@ const TransactionsPage = () => {
     setCumulativeDebts((cumulativeDebtsRes.data as DebtForProjection[] | null) ?? []);
     setDebtPaymentTxIds(new Set(((debtPaymentsRes.data as { transaction_id: string }[] | null) ?? []).map((row) => row.transaction_id)));
     if (repassesRes.error) console.warn("[Transactions] repasses query failed:", repassesRes.error);
+    setRepassesErro(Boolean(repassesRes.error));
     setRepasseRows((repassesRes.data as RepasseTx[] | null) ?? []);
     setLoading(false);
   }, [user?.id, monthEnd, monthStart]);
@@ -312,6 +315,7 @@ const TransactionsPage = () => {
   const todayIso = toISODate(new Date());
   const repasses = useMemo(() => agruparRepasses(repasseRows, todayIso), [repasseRows, todayIso]);
   const amigos = useMemo(() => nomesDeAmigos(repasses), [repasses]);
+  const repassesEmAberto = useMemo(() => repasses.filter((repasse) => !repasse.quitado).length, [repasses]);
 
   const filtered = useMemo(
     () =>
@@ -913,6 +917,15 @@ const TransactionsPage = () => {
                 </>
               ),
             },
+            {
+              value: "repasses",
+              label: (
+                <>
+                  Repasses
+                  {repassesEmAberto > 0 && <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{repassesEmAberto}</span>}
+                </>
+              ),
+            },
           ]}
         />
 
@@ -929,6 +942,13 @@ const TransactionsPage = () => {
             <Button onClick={openCreate}>
               <Plus />
               Nova transação
+            </Button>
+          </div>
+        ) : listView === "repasses" ? (
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setRepasseOpen(true)}>
+              <Plus />
+              Novo repasse
             </Button>
           </div>
         ) : (
@@ -953,6 +973,21 @@ const TransactionsPage = () => {
           onDelete={(item) => void deletePlanned(item)}
         />
       )}
+
+      {listView === "repasses" &&
+        (loading && repasseRows.length === 0 ? (
+          <PageSkeleton rows={4} withHeader={false} />
+        ) : (
+          <RepassesView
+            repasses={repasses}
+            todayIso={todayIso}
+            erro={repassesErro}
+            onNovo={() => setRepasseOpen(true)}
+            onReceber={(tx) => void markPaid(tx)}
+            onEditar={(repasse) => repasse.gasto && openEdit(repasse.gasto)}
+            onExcluir={(repasse) => repasse.gasto && openDelete(repasse.gasto)}
+          />
+        ))}
 
       {listView === "transactions" && (
         <>

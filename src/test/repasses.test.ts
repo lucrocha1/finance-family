@@ -4,6 +4,7 @@ import {
   agruparRepasses,
   dicaDevolucoes,
   ehAmigo,
+  filtrarRepasses,
   isRepasse,
   mesSeguinte,
   montarRepasse,
@@ -282,5 +283,21 @@ describe("mesSeguinte", () => {
   it("mesmo dia do mês seguinte; no último dia quando o mês é menor", () => {
     expect(mesSeguinte("2026-12-17")).toBe("2027-01-17");
     expect(mesSeguinte("2027-01-31")).toBe("2027-02-28");
+  });
+});
+
+describe("filtrarRepasses", () => {
+  const repasses = agruparRepasses([...moletom, ...concurso, ...jantar, ...pai], "2026-12-17");
+  const ids = (situacao: "aberto" | "quitados" | "todos", pessoa = "all") => filtrarRepasses(repasses, situacao, pessoa).map((r) => r.id);
+
+  it("em aberto, quitados ou todos", () => {
+    expect(ids("aberto")).toEqual(["r1", "r3", "r2"]);
+    expect(ids("quitados")).toEqual(["r4"]);
+    expect(ids("todos")).toEqual(["r1", "r3", "r2", "r4"]);
+  });
+
+  it("e por pessoa", () => {
+    expect(ids("todos", "Mãe")).toEqual(["r1", "r2"]);
+    expect(ids("aberto", "Pai")).toEqual([]);
   });
 });

@@ -7,6 +7,8 @@ import { vi } from "vitest";
 
 import { ParcelasInput } from "@/modules/financas/components/transacoes/ParcelasInput";
 import { RepasseDialog } from "@/modules/financas/components/transacoes/RepasseDialog";
+import { RepassesView } from "@/modules/financas/components/transacoes/RepassesView";
+import { agruparRepasses, type RepasseTx } from "@/modules/financas/lib/repasses";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { FiltroMenu } from "@/modules/financas/components/transacoes/TransacoesFiltros";
 import { TransacoesResumo } from "@/modules/financas/components/transacoes/TransacoesResumo";
@@ -374,12 +376,106 @@ describe("RepasseDialog", () => {
   });
 });
 
+describe("RepassesView", () => {
+  const linha = (over: Partial<RepasseTx>): RepasseTx => ({
+    ...tx({ amount: 600, date: "2026-12-17" }),
+    repasse_id: "r1",
+    repasse_pessoa: "Mãe",
+    ...over,
+  });
+  const rows: RepasseTx[] = [
+    linha({ id: "g1", description: "Moletom" }),
+    linha({ id: "d1", type: "income", status: "pending", amount: 200, date: "2027-01-10", description: "Moletom (1/3)" }),
+    linha({ id: "d2", type: "income", status: "pending", amount: 200, date: "2027-02-10", description: "Moletom (2/3)" }),
+    linha({ id: "d3", type: "income", status: "pending", amount: 200, date: "2027-03-10", description: "Moletom (3/3)" }),
+    linha({ id: "g2", repasse_id: "r2", description: "Gasto concurso", amount: 250, date: "2026-11-20" }),
+    linha({ id: "e1", repasse_id: "r2", type: "income", status: "paid", amount: 200, date: "2026-11-25", description: "Gasto concurso (1/2)" }),
+    linha({ id: "e2", repasse_id: "r2", type: "income", status: "pending", amount: 50, date: "2026-12-10", description: "Gasto concurso (2/2)" }),
+    linha({ id: "g3", repasse_id: "r3", repasse_pessoa: "João", description: "Jantar", amount: 100, date: "2026-12-14" }),
+    linha({ id: "j1", repasse_id: "r3", repasse_pessoa: "João", type: "income", status: "pending", amount: 100, date: "2026-12-20", description: "Jantar" }),
+    linha({ id: "g4", repasse_id: "r4", repasse_pessoa: "Pai", description: "Remédio", amount: 420, date: "2026-10-02" }),
+    linha({ id: "p1", repasse_id: "r4", repasse_pessoa: "Pai", type: "income", status: "paid", amount: 420, date: "2026-12-05", description: "Remédio" }),
+  ];
+  const repasses = agruparRepasses(rows, "2026-12-17");
+
+  const renderView = (over: Partial<Parameters<typeof RepassesView>[0]> = {}) => {
+    const handlers = { onNovo: vi.fn(), onReceber: vi.fn(), onEditar: vi.fn(), onExcluir: vi.fn() };
+    render(<RepassesView repasses={repasses} todayIso="2026-12-17" erro={false} {...handlers} {...over} />);
+    return handlers;
+  };
+
+  it("o resumo mostra o que falta receber (dado, em ciano) e o recebido no mês", () => {
+    renderView();
+    const resumo = screen.getByRole("region", { name: "Resumo dos repasses" });
+    expect(within(resumo).getByText("R$ 750,00")).toHaveClass("text-data");
+    expect(within(resumo).getByText(/de Mãe e João · próxima devolução em/)).toBeInTheDocument();
+    expect(within(resumo).getByText("Recebido em dezembro")).toBeInTheDocument();
+    expect(within(resumo).getByText("R$ 420,00", { selector: "[data-recebido]" })).toBeInTheDocument();
+  });
+
+  it("um cartão por pessoa: atrasada em vermelho, em dia em verde, amigo com selo", () => {
+    renderView();
+    const mae = screen.getByRole("article", { name: "Mãe" });
+    expect(within(mae).getByText("R$ 650,00")).toBeInTheDocument();
+    expect(within(mae).getByText("1 atrasada")).toHaveClass("text-destructive");
+    expect(within(screen.getByRole("article", { name: "Pai" })).getByText("em dia")).toHaveClass("text-success");
+    expect(within(screen.getByRole("article", { name: "João" })).getByText("amigo")).toBeInTheDocument();
+  });
+
+  it("em aberto: a próxima devolução, i de N ou de uma vez, atrasada, e o Recebi", () => {
+    const { onReceber, onEditar, onExcluir } = renderView();
+    const lista = screen.getByRole("region", { name: "Repasses" });
+    expect(within(lista).queryByText("Remédio")).not.toBeInTheDocument();
+    const moletom = within(lista).getByRole("row", { name: /Moletom/ });
+    expect(within(moletom).getByText(/1 de 3/)).toBeInTheDocument();
+    expect(within(within(lista).getByRole("row", { name: /Jantar/ })).getByText(/de uma vez/)).toBeInTheDocument();
+    const concurso = within(lista).getByRole("row", { name: /Gasto concurso/ });
+    expect(within(concurso).getByText("Atrasada")).toBeInTheDocument();
+    expect(within(concurso).getByText(/2 de 2/)).toBeInTheDocument();
+    fireEvent.click(within(moletom).getByRole("button", { name: "Marcar devolução de Moletom como recebida" }));
+    expect(onReceber).toHaveBeenCalledWith(rows[1]);
+    fireEvent.click(within(moletom).getByRole("button", { name: "Editar Moletom" }));
+    expect(onEditar).toHaveBeenCalledWith(repasses[0]);
+    fireEvent.click(within(moletom).getByRole("button", { name: "Excluir Moletom" }));
+    expect(onExcluir).toHaveBeenCalledWith(repasses[0]);
+  });
+
+  it("Quitados mostra só os que voltaram inteiros, sem o Recebi", () => {
+    renderView();
+    fireEvent.click(screen.getByRole("button", { name: /Quitados/ }));
+    const lista = screen.getByRole("region", { name: "Repasses" });
+    const remedio = within(lista).getByRole("row", { name: /Remédio/ });
+    expect(within(remedio).getByText("Quitado")).toBeInTheDocument();
+    expect(within(remedio).queryByRole("button", { name: /como recebida/ })).not.toBeInTheDocument();
+    expect(within(lista).queryByText("Moletom")).not.toBeInTheDocument();
+  });
+
+  it("sem repasses: estado vazio com Novo repasse", () => {
+    const { onNovo } = renderView({ repasses: [] });
+    expect(screen.getByText("Nenhum repasse ainda")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Novo repasse/ }));
+    expect(onNovo).toHaveBeenCalled();
+  });
+
+  it("se a consulta falhar, mostra um aviso no lugar", () => {
+    renderView({ repasses: [], erro: true });
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar os repasses");
+    expect(screen.queryByText("Nenhum repasse ainda")).not.toBeInTheDocument();
+  });
+});
+
 describe("botão Repasse na tela", () => {
   const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
 
   it("fica entre Exportar CSV e Nova transação e grava as linhas do montarRepasse", () => {
     expect(fonte).toMatch(/Exportar CSV[\s\S]*<HandCoins \/>\s*Repasse\s*<\/Button>[\s\S]*Nova transação/);
     expect(fonte).toMatch(/\.insert\(montarRepasse\(/);
+  });
+  it("a aba Repasses tem a contagem dos em aberto e o Novo repasse no topo", () => {
+    expect(fonte).toMatch(/value: "repasses"/);
+    expect(fonte).toMatch(/repassesEmAberto > 0/);
+    expect(fonte).toMatch(/<RepassesView/);
+    expect(fonte).toMatch(/Novo repasse/);
   });
 });
 
