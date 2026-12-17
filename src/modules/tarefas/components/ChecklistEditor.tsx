@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Check, X } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,11 @@ type ChecklistEditorProps = {
 
 const Item = ({ item, primeiro, ultimo, onAlternar, onEditar, onMover, onRemover }: { item: ChecklistItem; primeiro: boolean; ultimo: boolean } & Omit<ChecklistEditorProps, "itens" | "onAdicionar">) => {
   const [editando, setEditando] = useState(false);
+  // Enter salva uma vez e Escape nunca salva: o blur da remoção do campo não pode repetir nem desfazer isso.
+  const resolvido = useRef(false);
   const salvar = (valor: string) => {
+    if (resolvido.current) return;
+    resolvido.current = true;
     const v = valor.trim();
     setEditando(false);
     if (v && v !== item.content) onEditar(item.id, v);
@@ -42,11 +46,17 @@ const Item = ({ item, primeiro, ultimo, onAlternar, onEditar, onMover, onRemover
           onBlur={(e) => salvar(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") salvar(e.currentTarget.value);
-            if (e.key === "Escape") setEditando(false);
+            if (e.key === "Escape") {
+              resolvido.current = true;
+              setEditando(false);
+            }
           }}
         />
       ) : (
-        <button type="button" onClick={() => setEditando(true)} className={cn("flex-1 truncate text-left text-sm", item.done && "text-muted-foreground line-through")}>
+        <button type="button" onClick={() => {
+            resolvido.current = false;
+            setEditando(true);
+          }} className={cn("flex-1 truncate text-left text-sm", item.done && "text-muted-foreground line-through")}>
           {item.content}
         </button>
       )}

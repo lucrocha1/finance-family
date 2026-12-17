@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { format, parseISO } from "date-fns";
 
 import { DetailPanel } from "@/components/base/DetailPanel";
@@ -21,7 +21,8 @@ type PainelTarefaProps = {
   projetos: Project[];
   hoje: string;
   onOpenChange: (open: boolean) => void;
-  onChange: (patch: Partial<Task>) => void;
+  /** `id` é a tarefa a que o patch pertence (importa quando o rascunho é gravado ao trocar de tarefa). */
+  onChange: (patch: Partial<Task>, id?: string) => void;
   onCancelar: () => void;
   onApagar: () => void;
   onAdicionar: (content: string) => void;
@@ -40,7 +41,36 @@ const Linha = ({ rotulo, children }: { rotulo: string; children: React.ReactNode
   </div>
 );
 
-const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar, onAlternar, onEditar, onMover, onRemover }: PainelTarefaProps & { tarefa: Task }) => {
+const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar, onAlternar, onEditar, onMover, onRemover, descarregarRef }: PainelTarefaProps & { tarefa: Task; descarregarRef: MutableRefObject<(() => void) | null> }) => {
+  // Rascunhos de título e descrição: gravados uma só vez ao sair do campo, ao fechar o painel ou ao trocar de tarefa.
+  const rascunho = useRef<{ title?: string; description?: string }>({});
+  const atual = useRef({ tarefa, onChange });
+  useEffect(() => {
+    atual.current = { tarefa, onChange };
+  });
+  const descarregar = useCallback(() => {
+    const { tarefa: t, onChange: salvar } = atual.current;
+    const r = rascunho.current;
+    rascunho.current = {};
+    if (r.title !== undefined) {
+      const v = r.title.trim();
+      if (v && v !== t.title) salvar({ title: v }, t.id);
+    }
+    if (r.description !== undefined) {
+      const v = r.description.trim();
+      const novo = v === "" ? null : v;
+      if (novo !== (t.description ?? null)) salvar({ description: novo }, t.id);
+    }
+  }, []);
+  useEffect(() => {
+    const ref = descarregarRef;
+    ref.current = descarregar;
+    return () => {
+      descarregar();
+      ref.current = null;
+    };
+  }, [descarregar, descarregarRef]);
+
   const projeto = projetos.find((p) => p.id === tarefa.project_id) ?? null;
   const areaDoProjeto = projeto ? (areas.find((a) => a.id === projeto.area_id)?.name ?? "Sem área") : null;
   const cancelada = tarefa.status === "cancelado";
@@ -55,10 +85,14 @@ const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar
           defaultValue={tarefa.title}
           aria-label="Título"
           className="h-9 text-base font-medium"
+          onChange={(e) => {
+            rascunho.current.title = e.target.value;
+          }}
           onBlur={(e) => {
-            const v = e.target.value.trim();
-            if (!v) e.target.value = tarefa.title;
-            else if (v !== tarefa.title) onChange({ title: v });
+            if (!e.target.value.trim()) {
+              e.target.value = tarefa.title;
+              delete rascunho.current.title;
+            } else descarregar();
           }}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
@@ -148,11 +182,10 @@ const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar
             aria-label="Descrição"
             placeholder="Acrescente detalhes"
             className="glass-inner min-h-24"
-            onBlur={(e) => {
-              const v = e.target.value.trim();
-              const novo = v === "" ? null : v;
-              if (novo !== (tarefa.description ?? null)) onChange({ description: novo });
+            onChange={(e) => {
+              rascunho.current.description = e.target.value;
             }}
+            onBlur={descarregar}
           />
         </div>
 
@@ -166,11 +199,15 @@ const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar
 export const PainelTarefa = (props: PainelTarefaProps) => {
   const { tarefa, onOpenChange, onCancelar, onApagar } = props;
   const [confirmando, setConfirmando] = useState(false);
+  const descarregarRef = useRef<(() => void) | null>(null);
   return (
     <>
     <DetailPanel
       open={tarefa !== null}
-      onOpenChange={onOpenChange}
+      onOpenChange={(aberto) => {
+        if (!aberto) descarregarRef.current?.();
+        onOpenChange(aberto);
+      }}
       title="Tarefa"
       footer={
         tarefa && (
@@ -190,7 +227,7 @@ export const PainelTarefa = (props: PainelTarefaProps) => {
         )
       }
     >
-      {tarefa && <Corpo {...props} tarefa={tarefa} />}
+      {tarefa && <Corpo key={tarefa.id} {...props} tarefa={tarefa} descarregarRef={descarregarRef} />}
     </DetailPanel>
       <AlertDialog open={confirmando} onOpenChange={setConfirmando}>
         <AlertDialogContent>

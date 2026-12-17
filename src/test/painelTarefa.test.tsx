@@ -17,14 +17,18 @@ const projetos: Project[] = [
   { id: "p1", name: "Macro", description: null, area_id: "a1", status: "em_andamento", due_date: null, completed_at: null, links: [], created_at: "2026-12-01T10:00:00" },
 ];
 
-function painel(t: Partial<Task> = {}, onChange = vi.fn()) {
-  render(
+function elemento(t: Task | null, onChange = vi.fn(), onOpenChange = vi.fn()) {
+  return (
     <PainelTarefa
-      tarefa={{ ...tarefa, ...t }} checklist={[]} areas={areas} projetos={projetos} hoje="2026-12-17"
-      onOpenChange={vi.fn()} onChange={onChange} onCancelar={vi.fn()} onApagar={vi.fn()}
+      tarefa={t} checklist={[]} areas={areas} projetos={projetos} hoje="2026-12-17"
+      onOpenChange={onOpenChange} onChange={onChange} onCancelar={vi.fn()} onApagar={vi.fn()}
       onAdicionar={vi.fn()} onAlternar={vi.fn()} onEditar={vi.fn()} onMover={vi.fn()} onRemover={vi.fn()}
-    />,
+    />
   );
+}
+
+function painel(t: Partial<Task> = {}, onChange = vi.fn()) {
+  render(elemento({ ...tarefa, ...t }, onChange));
   return onChange;
 }
 
@@ -37,9 +41,40 @@ describe("PainelTarefa", () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(campo.value).toBe("Ler cap. 4");
     fireEvent.change(campo, { target: { value: "Ler cap. 5" } });
+    campo.focus();
     fireEvent.keyDown(campo, { key: "Enter" });
-    fireEvent.blur(campo);
-    expect(onChange).toHaveBeenCalledWith({ title: "Ler cap. 5" });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ title: "Ler cap. 5" }, "t1");
+  });
+
+  it("fechar com o título editado grava uma vez só", () => {
+    const onChange = vi.fn();
+    const onOpenChange = vi.fn();
+    const { rerender } = render(elemento(tarefa, onChange, onOpenChange));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Novo" } });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    rerender(elemento(null, onChange, onOpenChange));
+    expect(onChange.mock.calls.filter(([p]) => "title" in p)).toEqual([[{ title: "Novo" }, "t1"]]);
+  });
+
+  it("fechar com a descrição editada grava uma vez só", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(elemento(tarefa, onChange));
+    fireEvent.change(screen.getByLabelText("Descrição"), { target: { value: "Detalhe" } });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    rerender(elemento(null, onChange));
+    expect(onChange.mock.calls.filter(([p]) => "description" in p)).toEqual([[{ description: "Detalhe" }, "t1"]]);
+  });
+
+  it("trocar de tarefa com o mesmo título mostra a nova e grava o rascunho na antiga", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(elemento(tarefa, onChange));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Rascunho" } });
+    rerender(elemento({ ...tarefa, id: "t2", title: "Ler cap. 4" }, onChange));
+    expect((screen.getByLabelText("Título") as HTMLInputElement).value).toBe("Ler cap. 4");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ title: "Rascunho" }, "t1");
   });
 
   it("clicar em Fazendo muda a situação", () => {
@@ -98,5 +133,23 @@ describe("ChecklistEditor", () => {
     expect(onAdicionar).toHaveBeenCalledWith("Fazer o resumo");
     fireEvent.click(screen.getAllByRole("button", { name: "Remover item" })[1]);
     expect(onRemover).toHaveBeenCalledWith("i2");
+  });
+
+  it("editar: Enter salva uma vez; Escape não salva", () => {
+    const onEditar = vi.fn();
+    render(<ChecklistEditor itens={itens} onAdicionar={vi.fn()} onAlternar={vi.fn()} onEditar={onEditar} onMover={vi.fn()} onRemover={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Dois" }));
+    let campo = screen.getByLabelText("Editar item");
+    fireEvent.change(campo, { target: { value: "Dois b" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    fireEvent.blur(campo);
+    expect(onEditar).toHaveBeenCalledTimes(1);
+    expect(onEditar).toHaveBeenCalledWith("i2", "Dois b");
+    fireEvent.click(screen.getByRole("button", { name: "Três" }));
+    campo = screen.getByLabelText("Editar item");
+    fireEvent.change(campo, { target: { value: "Três b" } });
+    fireEvent.keyDown(campo, { key: "Escape" });
+    fireEvent.blur(campo);
+    expect(onEditar).toHaveBeenCalledTimes(1);
   });
 });
