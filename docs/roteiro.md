@@ -1,6 +1,6 @@
 # Roteiro: de Finance Family a sistema pessoal
 
-Atualizado em 16/12/2026.
+Atualizado em 17/12/2026.
 
 ## O que é
 
@@ -27,6 +27,7 @@ navegador, no celular (PWA) e pelo Claude, via MCP.
 Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são montados:
 
 - **Áreas:** os grandes temas da vida (Saúde, Faculdade, Casa, Finanças, Corpo...). Tudo pertence a uma área.
+  As áreas ficam dentro de Tarefas, como filtro: não têm tela própria.
 - **Tarefas e Projetos:** com datas, recorrência e checklist. O cabeleireiro a cada 5 semanas é uma
   tarefa recorrente; um trabalho da faculdade é um projeto com tarefas.
 - **Notas:** o lado Obsidian: texto rico, links entre notas, tags e busca.
@@ -41,9 +42,9 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | # | Fase | O que entra | Tamanho |
 |---|------|-------------|---------|
 | 0 | Fundação | nome, logo, paleta, tipografia e design system; família removida; navegação por espaços e Ctrl+K; código por módulo; componentes base; Tailwind 4; limpeza do que sobrou do Lovable; CLAUDE.md atualizado; financeiro com a nova identidade | G |
-| 1 | Tarefas & Projetos | componentes base de lista, quadro e painel de detalhes; áreas, projetos, tarefas (lista, quadro e calendário), recorrência, checklist, Inbox e tela Hoje, com a % de tarefas feitas no dia | G |
+| 1 | Tarefas, Hábitos & Hoje | quatro partes, cada uma com o seu desenho e o seu plano: (1) Tarefas, Projetos e Áreas: componentes base de lista, quadro e painel de detalhes, áreas como filtro, projetos, tarefas (lista e quadro), recorrência e checklist; (2) Hábitos, Métricas e o cronômetro; (3) Hoje, com a % de tarefas feitas no dia; (4) Inbox, que pode ir com o MCP | G |
 | 2 | MCP v1 | captura no Inbox, tarefas e consultas ao financeiro | M |
-| 3 | Hábitos, Métricas & Esportes | hábitos com sequência de dias; métricas do dia: horas de trabalho e de estudo, dieta (sim/não), meditação, leitura; esportes: academia (treino e carga de cada máquina), jiu-jitsu, corpo (peso e % de gordura do dia) e performance; histórico e gráficos; ferramentas no MCP | M |
+| 3 | Esportes & o resto das métricas | hábitos com sequência de dias e métricas do dia (a base vem da Fase 1); dieta (sim/não); esportes: academia (treino e carga de cada máquina), jiu-jitsu, corpo (peso e % de gordura do dia) e performance; histórico e gráficos; ferramentas no MCP | M |
 | 4 | Financeiro (ajuste) | quebrar as telas gigantes (Metas 1.672 linhas, Transações 1.508, Dashboard 1.201), polir o visual, ferramentas no MCP | M |
 | 5 | Conhecimento | notas com links, tags e busca; diário (uma nota por dia, ligada à tela Hoje); livros; aprendizado (o que estuda fora da faculdade: cursos e assuntos); faculdade (FEA USP: matérias, aulas, provas e trabalhos); caderno de frases marcantes, com uma frase do dia na tela Hoje | G |
 | 6 | Agenda | uma agenda só com tarefas, contas a pagar e compromissos; integração com o Google Agenda | M |
@@ -61,6 +62,8 @@ de todos os outros módulos. O Second brain pode subir se a faculdade começar a
 pagamentos", para não confundir com o espaço Agenda. "Metas & Orçamento" virou "Orçamento" em Finanças, e
 as metas financeiras foram para "Metas do ano", no espaço Metas (16/12/2026). A agenda de pagamentos passa
 a fazer parte do módulo Agenda na Fase 6; as Metas ganham o resto (metas pessoais, revisões) na Fase 9.
+"Hábitos & Métricas" virou "Métricas" e os Hábitos foram para Tarefas & Projetos (17/12/2026). As horas de
+trabalho e de estudo vão por um cronômetro.
 
 ## Fase 0 em partes
 
@@ -85,5 +88,4 @@ As partes 1 e 2 não dependem uma da outra. A 3 usa as cores e fontes da 1. A 4 
 ## Em aberto
 
 - Fase 0: o nome e a identidade visual.
-- Fase 3: como registrar as horas (cronômetro, digitar no fim do dia ou puxar da agenda).
 - Fase 6: Google Agenda só para leitura ou nos dois sentidos.
