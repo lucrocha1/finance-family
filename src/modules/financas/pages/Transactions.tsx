@@ -6,6 +6,7 @@ import {
   CalendarIcon,
   CreditCard,
   Download,
+  HandCoins,
   Loader2,
   Plus,
 } from "lucide-react";
@@ -50,6 +51,7 @@ import {
   type Quando,
   type TransactionRow,
 } from "@/modules/financas/lib/transacoes";
+import { caixaEdicao, campo, campoBloco, dica, rotulo, trilhoCheio } from "@/modules/financas/components/transacoes/formulario";
 import { ParcelasInput } from "@/modules/financas/components/transacoes/ParcelasInput";
 import { PlanejadasView } from "@/modules/financas/components/transacoes/PlanejadasView";
 import { TransacoesFiltros, type SituacaoFiltro } from "@/modules/financas/components/transacoes/TransacoesFiltros";
@@ -63,14 +65,6 @@ type AccountRow = { id: string; name: string; institution: string | null };
 type CardRow = { id: string; name: string; brand: string | null };
 type RecurrenceType = "weekly" | "monthly" | "yearly";
 
-// Classes do formulário (o desenho: campo 42px, vidro 4%, borda branca 9%).
-const campo = "h-[42px] rounded-lg border-white/9 bg-white/4 text-[13.5px] text-foreground";
-const campoBloco = "space-y-1.75";
-const rotulo = "text-xs font-medium text-muted-foreground";
-const dica = "text-[11.5px] leading-snug text-muted-foreground";
-const caixaEdicao = "rounded-lg border border-white/9 bg-white/3 px-3.5 py-3";
-const trilhoCheio = "grid w-full grid-flow-col auto-cols-fr";
-
 const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const startOfMonth = (base: Date) => new Date(base.getFullYear(), base.getMonth(), 1);
 const endOfMonth = (base: Date) => new Date(base.getFullYear(), base.getMonth() + 1, 0);
@@ -82,8 +76,9 @@ const PAGE_SIZE = 20;
 
 // Fábrica: na EDIÇÃO de transferência o form não exibe os selects de conta
 // (elas não mudam), então exigir origem/destino aqui travava qualquer edição de
-// transferência. As contas só são obrigatórias na CRIAÇÃO.
-const makeFormSchema = (isEditing: boolean) =>
+// transferência. As contas só são obrigatórias na CRIAÇÃO. Linha de repasse não tem categoria
+// (lib/repasses.ts): editar uma não exige.
+const makeFormSchema = (isEditing: boolean, semCategoria = false) =>
   z
     .object({
       type: z.enum(["income", "expense", "transfer"]),
@@ -103,7 +98,7 @@ const makeFormSchema = (isEditing: boolean) =>
       notes: z.string().trim().max(600).optional(),
     })
     .superRefine((values, ctx) => {
-      if (values.type !== "transfer" && !values.categoryId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["categoryId"], message: "Categoria obrigatória" });
+      if (values.type !== "transfer" && !semCategoria && !values.categoryId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["categoryId"], message: "Categoria obrigatória" });
       if (values.type === "transfer" && !isEditing) {
         if (!values.fromAccountId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["fromAccountId"], message: "Conta origem obrigatória" });
         if (!values.toAccountId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toAccountId"], message: "Conta destino obrigatória" });
@@ -417,12 +412,16 @@ const TransactionsPage = () => {
     setOpen(true);
   };
 
+  // Linha de repasse: a edição não mostra a Categoria e salva sem ela.
+  const editandoRepasse = Boolean(editing?.repasse_id);
+
   const canSave = useMemo(() => {
     if (!description.trim() || amountCents <= 0) return false;
     if (formType === "transfer") return editing ? amountCents > 0 : Boolean(fromAccountId && toAccountId && fromAccountId !== toAccountId);
-    if (formType === "income") return Boolean(categoryId && accountId);
-    return Boolean(categoryId && (cardId !== "none" || accountId));
-  }, [accountId, amountCents, cardId, categoryId, description, editing, formType, fromAccountId, toAccountId]);
+    const temCategoria = editandoRepasse || Boolean(categoryId);
+    if (formType === "income") return Boolean(temCategoria && accountId);
+    return Boolean(temCategoria && (cardId !== "none" || accountId));
+  }, [accountId, amountCents, cardId, categoryId, description, editandoRepasse, editing, formType, fromAccountId, toAccountId]);
 
   const exportTransactionsCSV = () => {
     if (filtered.length === 0) {
@@ -438,7 +437,7 @@ const TransactionsPage = () => {
         description: tx.description ?? "",
         type: tx.type === "income" ? "Receita" : tx.type === "expense" ? "Despesa" : "Transferência",
         amount: Number(tx.amount || 0).toFixed(2).replace(".", ","),
-        category: cat?.name ?? "",
+        category: tx.repasse_id ? `Repasse · ${tx.repasse_pessoa ?? ""}` : (cat?.name ?? ""),
         account: acc?.name ?? "",
         card: card?.name ?? "",
         status: tx.status === "paid" ? "Pago" : "Pendente",
@@ -463,7 +462,7 @@ const TransactionsPage = () => {
   const persist = async () => {
     const ctx = requireUser(user?.id);
     if (!ctx) return;
-    const parsed = makeFormSchema(Boolean(editing)).safeParse({
+    const parsed = makeFormSchema(Boolean(editing), editandoRepasse).safeParse({
       type: formType,
       description,
       amountCents,
@@ -677,6 +676,27 @@ const TransactionsPage = () => {
 
   const executeDelete = async (mode: "one" | "remaining" | "all") => {
     if (!deleteTarget) return;
+    if (deleteTarget.repasse_id && deleteTarget.type === "expense") {
+      // O gasto de um repasse leva junto as devoluções (também as recebidas). Uma devolução sozinha cai no
+      // caminho comum, pelo id: serve para "essa parte ela não vai pagar".
+      const { error } = await supabase
+        .from("transactions")
+        .delete()
+        .eq("repasse_id", deleteTarget.repasse_id);
+      if (error) {
+        toast.error("Não foi possível excluir o repasse");
+        return;
+      }
+      setDeleteOpen(false);
+      setDeleteTarget(null);
+      if (editing?.id === deleteTarget.id) {
+        setOpen(false);
+        resetForm();
+      }
+      await loadData();
+      toast.success("Repasse excluído");
+      return;
+    }
     if (deleteTarget.type === "transfer" && deleteTarget.transfer_group_id) {
       // Exclui as DUAS pernas do par (F13): senão a perna órfã continua sendo
       // somada pelo trigger de saldo e o total do banco fica errado.
@@ -1059,7 +1079,16 @@ const TransactionsPage = () => {
             </div>
 
             <div className="grid grid-cols-2 gap-3.5">
-              {formType !== "transfer" && (
+              {editandoRepasse && (
+                <div className={cn(campoBloco, "min-w-0")}>
+                  <p className={rotulo}>Categoria</p>
+                  <p className="flex min-h-[42px] items-center gap-2 text-[12.5px] leading-snug text-muted-foreground">
+                    <HandCoins className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{`Repasse · ${editing?.repasse_pessoa ?? ""}. Fica fora do resultado do mês.`}</span>
+                  </p>
+                </div>
+              )}
+              {formType !== "transfer" && !editandoRepasse && (
                 <div className={cn(campoBloco, "min-w-0")}>
                   <Label htmlFor="tx-categoria" className={rotulo}>Categoria</Label>
                   {filteredCategories.length ? (
@@ -1244,7 +1273,19 @@ const TransactionsPage = () => {
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent className="max-w-md rounded-xl border-border bg-card">
           <DialogHeader><DialogTitle className="text-lg font-bold text-foreground">Excluir transação</DialogTitle></DialogHeader>
-          {deleteTarget?.installment_group_id ? (
+          {deleteTarget?.repasse_id ? (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                {deleteTarget.type === "expense"
+                  ? `Exclui o repasse inteiro: o gasto e todas as devoluções de ${deleteTarget.repasse_pessoa ?? ""}, também as já recebidas.`
+                  : "Exclui só esta devolução. O gasto e as outras devoluções continuam."}
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" className="border-border bg-secondary" onClick={() => setDeleteOpen(false)}>Cancelar</Button>
+                <Button variant="destructive" onClick={() => void executeDelete("one")}>{deleteTarget.type === "expense" ? "Excluir repasse" : "Excluir devolução"}</Button>
+              </div>
+            </div>
+          ) : deleteTarget?.installment_group_id ? (
             <div className="space-y-3"><p className="text-sm text-muted-foreground">Escolha como excluir esta transação parcelada:</p><Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("one")}>Excluir só esta parcela</Button><Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("remaining")}>Excluir todas as parcelas restantes</Button><Button variant="destructive" className="w-full justify-start" onClick={() => void executeDelete("all")}>Excluir todas as parcelas</Button><Button variant="ghost" className="w-full" onClick={() => setDeleteOpen(false)}>Cancelar</Button></div>
           ) : (deleteTarget?.is_recurring || deleteTarget?.recurrence_parent_id) ? (
             <div className="space-y-3"><p className="text-sm text-muted-foreground">Escolha como excluir esta transação recorrente:</p><Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("one")}>Excluir só esta ocorrência</Button><Button variant="outline" className="w-full justify-start border-border bg-secondary" onClick={() => void executeDelete("remaining")}>Excluir esta e as futuras</Button><Button variant="destructive" className="w-full justify-start" onClick={() => void executeDelete("all")}>Excluir todas as ocorrências</Button><Button variant="ghost" className="w-full" onClick={() => setDeleteOpen(false)}>Cancelar</Button></div>

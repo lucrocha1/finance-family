@@ -15,7 +15,7 @@ import {
 
 // Repasses: docs/superpowers/specs/2026-12-17-flow-financas-repasses-design.md.
 
-const sp = (text: string) => text.replace(/ /g, " ");
+const sp = (text: string) => text.replace(/\u00a0/g, " ");
 
 const novo = (over: Partial<NovoRepasse> = {}): NovoRepasse => ({
   userId: "u1",

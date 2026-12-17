@@ -207,6 +207,73 @@ describe("TransacoesTabela", () => {
   });
 });
 
+describe("TransacoesTabela com repasse", () => {
+  const rows: TransactionRow[] = [
+    tx({ id: "g", description: "Moletom", amount: 600, account_id: "a1", accounts: { id: "a1", name: "Itaú" }, repasse_id: "r1", repasse_pessoa: "Mãe" }),
+    tx({ id: "d", description: "Jantar (1/2)", amount: 50, type: "income", status: "pending", date: "2027-01-10", account_id: "a1", accounts: { id: "a1", name: "Itaú" }, repasse_id: "r2", repasse_pessoa: "João" }),
+  ];
+
+  const renderTabela = () => {
+    const handlers = { onOpen: vi.fn(), onEdit: vi.fn(), onPay: vi.fn(), onDelete: vi.fn(), onPage: vi.fn() };
+    render(
+      <MemoryRouter>
+        <TransacoesTabela rows={rows} todayIso="2026-12-17" total={2} startIndex={0} endIndex={2} page={1} pageCount={1} {...handlers} />
+      </MemoryRouter>,
+    );
+    return handlers;
+  };
+
+  it("o gasto mostra Repasse · pessoa na categoria e o valor em cinza claro com o sinal", () => {
+    renderTabela();
+    const gasto = row(/Moletom/);
+    expect(within(gasto).getByText("Repasse · Mãe")).toBeInTheDocument();
+    expect(within(gasto).queryByText("Sem categoria")).not.toBeInTheDocument();
+    expect(within(gasto).queryByText("Devolução")).not.toBeInTheDocument();
+    expect(within(gasto).getByText("-R$ 600,00")).toHaveClass("text-foreground/80");
+  });
+
+  it("a devolução leva o selo, o + em cinza claro e pode ser marcada como recebida", () => {
+    const { onPay } = renderTabela();
+    const devolucao = row(/Jantar/);
+    expect(within(devolucao).getByText("Devolução")).toBeInTheDocument();
+    expect(within(devolucao).getByText("Repasse · João")).toBeInTheDocument();
+    expect(within(devolucao).getByText("+R$ 50,00")).toHaveClass("text-foreground/80");
+    fireEvent.click(within(devolucao).getByRole("button", { name: "Marcar Jantar como recebida" }));
+    expect(onPay).toHaveBeenCalledWith(rows[1]);
+  });
+});
+
+describe("repasse na edição e na exclusão", () => {
+  const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
+
+  it("a linha de repasse salva sem categoria; a comum continua exigindo", () => {
+    expect(fonte).toMatch(/makeFormSchema\(Boolean\(editing\), editandoRepasse\)/);
+    expect(fonte).toMatch(/!semCategoria && !values\.categoryId/);
+    expect(fonte).toMatch(/const temCategoria = editandoRepasse \|\| Boolean\(categoryId\)/);
+  });
+
+  it("a edição troca a Categoria pela nota do repasse", () => {
+    expect(fonte).toMatch(/formType !== "transfer" && !editandoRepasse && \(/);
+    expect(fonte).toContain("Fica fora do resultado do mês.");
+  });
+
+  it("excluir o gasto apaga o repasse inteiro; a devolução sai sozinha", () => {
+    expect(fonte).toMatch(/deleteTarget\.repasse_id && deleteTarget\.type === "expense"/);
+    expect(fonte).toMatch(/\.eq\("repasse_id", deleteTarget\.repasse_id\)/);
+    expect(fonte).toContain("Exclui o repasse inteiro");
+    expect(fonte).toContain("Exclui só esta devolução");
+  });
+
+  it("o CSV leva Repasse · pessoa na categoria", () => {
+    expect(fonte).toMatch(/tx\.repasse_id \? `Repasse · \$\{tx\.repasse_pessoa/);
+  });
+
+  it("as classes do formulário vêm de formulario.ts", () => {
+    expect(fonte).toMatch(/from "@\/modules\/financas\/components\/transacoes\/formulario"/);
+    expect(fonte).not.toMatch(/^const campo = /m);
+  });
+});
+
 describe("formulário de transação", () => {
   const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
 

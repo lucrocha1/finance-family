@@ -1,11 +1,12 @@
 import type { MouseEvent, ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle, CreditCard, Pencil, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle, CreditCard, HandCoins, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { brl } from "@/modules/financas/components/visao-geral/format";
 import { isInvoicePayment } from "@/modules/financas/lib/invoicePayment";
+import { isRepasse } from "@/modules/financas/lib/repasses";
 import { asSingle, computedStatus, splitInstallmentSuffix, type TransactionRow } from "@/modules/financas/lib/transacoes";
 
 type TransacoesTabelaProps = {
@@ -75,10 +76,12 @@ export const TransacoesTabela = ({ rows, todayIso, total, startIndex, endIndex, 
             const card = asSingle(tx.cards);
             const invoicePay = isInvoicePayment(tx);
             const neutral = invoicePay || tx.type === "transfer";
+            // Repasse: o dinheiro não é do Lucas; o valor fica em cinza claro, como fatura e aporte, mas com o sinal.
+            const repasse = isRepasse(tx);
             const recurring = Boolean(tx.is_recurring) || Boolean(tx.recurrence_parent_id);
             const cardPurchase = Boolean(tx.card_id) && tx.type === "expense";
             const prefix = neutral ? "" : tx.type === "income" ? "+" : tx.type === "expense" ? "-" : "";
-            const valueTone = neutral ? "text-foreground/80" : tx.type === "income" ? "text-success" : "text-destructive";
+            const valueTone = neutral || repasse ? "text-foreground/80" : tx.type === "income" ? "text-success" : "text-destructive";
             const cell = "border-t border-white/6 px-3 py-2.5 align-middle";
 
             return (
@@ -88,6 +91,9 @@ export const TransacoesTabela = ({ rows, todayIso, total, startIndex, endIndex, 
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>{name}</span>
                     {suffix && <span className="text-xs font-normal tabular-nums text-muted-foreground">{suffix}</span>}
+                    {repasse && tx.type === "income" && (
+                      <span className="rounded-full border border-white/15 px-2 py-px text-[10.5px] font-semibold text-muted-foreground">Devolução</span>
+                    )}
                     {recurring && (
                       <span className="rounded-full border border-white/15 px-2 py-px text-[10.5px] font-semibold text-muted-foreground">Recorrente</span>
                     )}
@@ -98,6 +104,11 @@ export const TransacoesTabela = ({ rows, todayIso, total, startIndex, endIndex, 
                     <div className="flex items-center gap-2">
                       <CreditCard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       Pagamento de fatura
+                    </div>
+                  ) : repasse ? (
+                    <div className="flex items-center gap-2">
+                      <HandCoins className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {`Repasse · ${tx.repasse_pessoa ?? ""}`}
                     </div>
                   ) : category?.name ? (
                     <div className="flex items-center gap-2">
