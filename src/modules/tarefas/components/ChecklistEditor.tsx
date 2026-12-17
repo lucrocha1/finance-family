@@ -3,11 +3,16 @@ import { ArrowDown, ArrowUp, Check, X } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { enterQueConfirma } from "../lib/teclado";
 import type { ChecklistItem } from "../lib/tipos";
+
+// O banco aceita o texto de um item com até 300 caracteres.
+const MAX_ITEM = 300;
 
 type ChecklistEditorProps = {
   itens: ChecklistItem[];
-  onAdicionar: (content: string) => void;
+  /** Devolve se o item foi gravado (se não, o campo volta com o texto). */
+  onAdicionar: (content: string) => Promise<boolean> | void;
   onAlternar: (id: string) => void;
   onEditar: (id: string, content: string) => void;
   onMover: (id: string, direcao: "cima" | "baixo") => void;
@@ -25,13 +30,14 @@ const Item = ({ item, primeiro, ultimo, onAlternar, onEditar, onMover, onRemover
     setEditando(false);
     if (v && v !== item.content) onEditar(item.id, v);
   };
+  const nome = `"${item.content}"`;
   return (
     <li className="group flex items-center gap-2">
       <button
         type="button"
         role="checkbox"
         aria-checked={item.done}
-        aria-label={`Marcar "${item.content}"`}
+        aria-label={item.done ? `Desmarcar ${nome}` : `Marcar ${nome}`}
         onClick={() => onAlternar(item.id)}
         className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-white/20", item.done && "bg-white/10")}
       >
@@ -42,10 +48,11 @@ const Item = ({ item, primeiro, ultimo, onAlternar, onEditar, onMover, onRemover
           autoFocus
           defaultValue={item.content}
           aria-label="Editar item"
+          maxLength={MAX_ITEM}
           className="h-7 flex-1 px-2 text-sm"
           onBlur={(e) => salvar(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") salvar(e.currentTarget.value);
+            if (enterQueConfirma(e)) salvar(e.currentTarget.value);
             if (e.key === "Escape") {
               resolvido.current = true;
               setEditando(false);
@@ -60,13 +67,13 @@ const Item = ({ item, primeiro, ultimo, onAlternar, onEditar, onMover, onRemover
           {item.content}
         </button>
       )}
-      <button type="button" aria-label="Subir" disabled={primeiro} onClick={() => onMover(item.id, "cima")} className="text-faint enabled:hover:text-foreground disabled:opacity-30">
+      <button type="button" aria-label={`Subir ${nome}`} disabled={primeiro} onClick={() => onMover(item.id, "cima")} className="text-faint enabled:hover:text-foreground disabled:opacity-30">
         <ArrowUp className="h-3.5 w-3.5" />
       </button>
-      <button type="button" aria-label="Descer" disabled={ultimo} onClick={() => onMover(item.id, "baixo")} className="text-faint enabled:hover:text-foreground disabled:opacity-30">
+      <button type="button" aria-label={`Descer ${nome}`} disabled={ultimo} onClick={() => onMover(item.id, "baixo")} className="text-faint enabled:hover:text-foreground disabled:opacity-30">
         <ArrowDown className="h-3.5 w-3.5" />
       </button>
-      <button type="button" aria-label="Remover item" onClick={() => onRemover(item.id)} className="text-faint hover:text-foreground">
+      <button type="button" aria-label={`Remover ${nome}`} onClick={() => onRemover(item.id)} className="text-faint hover:text-foreground">
         <X className="h-3.5 w-3.5" />
       </button>
     </li>
@@ -77,6 +84,17 @@ export const ChecklistEditor = ({ itens, onAdicionar, ...acoes }: ChecklistEdito
   const [novo, setNovo] = useState("");
   const feitos = itens.filter((i) => i.done).length;
   const pct = itens.length ? (feitos / itens.length) * 100 : 0;
+
+  // O campo limpa na hora (dá para emendar o próximo item); se não gravar, o texto volta, a menos que
+  // já tenham começado a digitar outro.
+  const adicionar = async () => {
+    const v = novo.trim();
+    if (!v) return;
+    setNovo("");
+    const gravou = await onAdicionar(v);
+    if (gravou === false) setNovo((atual) => (atual === "" ? v : atual));
+  };
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
@@ -102,13 +120,10 @@ export const ChecklistEditor = ({ itens, onAdicionar, ...acoes }: ChecklistEdito
         onChange={(e) => setNovo(e.target.value)}
         placeholder="Adicionar item"
         aria-label="Adicionar item"
+        maxLength={MAX_ITEM}
         className="h-8"
         onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          const v = novo.trim();
-          if (!v) return;
-          onAdicionar(v);
-          setNovo("");
+          if (enterQueConfirma(e)) void adicionar();
         }}
       />
     </div>

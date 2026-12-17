@@ -49,27 +49,32 @@ export function useTarefas(opcoes: Opcoes = {}) {
   const [loading, setLoading] = useState(true);
   const pedido = useRef(0);
   const reservadas = useRef(new Map<string, number>());
+  // Depois de "Ver todas as feitas", toda recarga traz também as fechadas de antes da janela.
+  const comAntigas = useRef(false);
 
-  const recarregar = useCallback(async () => {
+  // Devolve se leu as tarefas (uma leitura passada para trás por outra mais nova conta como lida).
+  const recarregar = useCallback(async (): Promise<boolean> => {
     const meu = ++pedido.current;
     const t = await fetchAllRows<Task>((from, to) => {
       let q = supabase.from("tasks").select("*");
-      q = projectId ? q.eq("project_id", projectId) : q.or(`status.in.(a_fazer,fazendo),completed_at.gte.${inicioDaJanela()}`);
+      if (projectId) q = q.eq("project_id", projectId);
+      else if (!comAntigas.current) q = q.or(`status.in.(a_fazer,fazendo),completed_at.gte.${inicioDaJanela()}`);
       return q.order("created_at").order("id").range(from, to);
     });
-    if (meu !== pedido.current) return;
+    if (meu !== pedido.current) return true;
     if (t.error) {
       toast.error("Não deu para carregar as tarefas.");
       setLoading(false);
-      return;
+      return false;
     }
     const c = await lerChecklist(t.data.map((x) => x.id));
-    if (meu !== pedido.current) return;
+    if (meu !== pedido.current) return true;
     if (c.error) toast.error("Não deu para carregar os itens das tarefas.");
     mudar(() => t.data);
     mudarItens(() => c.data);
     reservadas.current.clear();
     setLoading(false);
+    return true;
   }, [projectId, mudar, mudarItens]);
 
   // Trocou de projeto na mesma tela: some o que era do outro e a resposta atrasada dele é ignorada.
@@ -139,35 +144,29 @@ export function useTarefas(opcoes: Opcoes = {}) {
     }
   };
 
-  // Para "Ver todas as feitas": as fechadas de antes da janela de 14 dias.
-  const carregarFechadasAntigas = async () => {
-    const t = await fetchAllRows<Task>((from, to) => {
-      let q = supabase.from("tasks").select("*").in("status", ["feito", "cancelado"]).lt("completed_at", inicioDaJanela());
-      if (projectId) q = q.eq("project_id", projectId);
-      return q.order("created_at").order("id").range(from, to);
-    });
-    if (t.error) {
-      toast.error("Não deu para carregar as tarefas.");
-      return;
-    }
-    const novas = t.data.filter((x) => !tarefasRef.current.some((y) => y.id === x.id));
-    if (novas.length === 0) return;
-    const c = await lerChecklist(novas.map((x) => x.id));
-    mudar((l) => [...l, ...novas.filter((x) => !l.some((y) => y.id === x.id))]);
-    mudarItens((l) => [...l, ...c.data.filter((x) => !l.some((y) => y.id === x.id))]);
+  // Para "Ver todas as feitas": passa a ler também as fechadas de antes da janela de 14 dias, agora e em
+  // toda recarga. Devolve se leu; se não, a escolha não fica.
+  const carregarFechadasAntigas = async (): Promise<boolean> => {
+    const antes = comAntigas.current;
+    comAntigas.current = true;
+    const leu = await recarregar();
+    if (!leu) comAntigas.current = antes;
+    return leu;
   };
 
-  const adicionarItem = async (taskId: string, content: string) => {
-    if (!requireUser(user?.id)) return;
+  // Devolve se o item foi gravado.
+  const adicionarItem = async (taskId: string, content: string): Promise<boolean> => {
+    if (!requireUser(user?.id)) return false;
     const maior = itensRef.current.filter((i) => i.task_id === taskId).reduce((m, i) => Math.max(m, i.position), -1);
     const position = Math.max(maior, reservadas.current.get(taskId) ?? -1) + 1;
     reservadas.current.set(taskId, position);
     const { data, error } = await supabase.from("task_checklist_items").insert({ task_id: taskId, content, position }).select("*").single();
     if (error || !data) {
       toast.error(ERRO);
-      return;
+      return false;
     }
     mudarItens((l) => [...l, data as ChecklistItem]);
+    return true;
   };
 
   const atualizarItem = async (id: string, patch: Partial<Pick<ChecklistItem, "content" | "done">>) => {

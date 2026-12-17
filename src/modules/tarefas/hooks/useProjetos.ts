@@ -56,10 +56,11 @@ export function useProjetos() {
     return data as Project;
   };
 
-  const atualizar = async (id: string, patch: Partial<Project>) => {
-    if (!requireUser(user?.id)) return;
+  // Devolve se gravou (se não, o valor já voltou na tela e o aviso apareceu).
+  const atualizar = async (id: string, patch: Partial<Project>): Promise<boolean> => {
+    if (!requireUser(user?.id)) return false;
     const antes = projetosRef.current.find((p) => p.id === id);
-    if (!antes) return;
+    if (!antes) return false;
     // O banco carimba completed_at ao concluir; na tela vale já.
     const local: Partial<Project> = { ...patch };
     if (patch.status !== undefined && (patch.status === "concluido") !== (antes.status === "concluido")) {
@@ -71,12 +72,13 @@ export function useProjetos() {
       const volta = soAsChaves(antes, Object.keys(local));
       mudar((l) => l.map((p) => (p.id === id ? { ...p, ...volta } : p)));
       toast.error(ERRO);
-      return;
+      return false;
     }
     if (patch.status !== undefined && data) {
       const completed_at = (data as Project).completed_at;
       mudar((l) => l.map((p) => (p.id === id ? { ...p, completed_at } : p)));
     }
+    return true;
   };
 
   // Conclui o projeto e cancela as tarefas abertas dele; devolve quantas foram canceladas.

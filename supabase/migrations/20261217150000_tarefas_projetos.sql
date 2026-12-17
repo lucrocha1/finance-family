@@ -5,6 +5,7 @@
 --
 -- Aplicar ANTES de publicar o app novo.
 -- Diagnóstico: select to_regclass('public.areas'), to_regclass('public.projects'), to_regclass('public.tasks'), to_regclass('public.task_checklist_items'); os quatro têm que dar nulo (as tabelas ainda não existem).
+-- E: select to_regprocedure('public.set_updated_at_timestamp()'); NÃO pode dar nulo (os gatilhos de updated_at usam essa função).
 begin;
 
 create table public.areas (

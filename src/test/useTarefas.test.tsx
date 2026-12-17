@@ -39,6 +39,7 @@ vi.mock("@/integrations/supabase/client", () => {
             db.calls.push(chamada);
           }
           if (prop === "eq" && chamada) chamada.filters[args[0] as string] = args[1];
+          if (prop === "or" && chamada) chamada.filters.or = args[0];
           return builder;
         };
       },
@@ -50,6 +51,7 @@ vi.mock("@/integrations/supabase/client", () => {
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
 
+import { useProjetos } from "@/modules/tarefas/hooks/useProjetos";
 import { useTarefas } from "@/modules/tarefas/hooks/useTarefas";
 
 const tarefa = (extra: Record<string, unknown> = {}) => ({
@@ -152,6 +154,58 @@ describe("useTarefas", () => {
     expect(result.current.checklist.get("t1")?.map((i) => i.id)).toEqual(["i2", "i1"]);
   });
 
+  it("depois de Ver todas as feitas, recarregar continua trazendo as antigas", async () => {
+    const recente = tarefa({ id: "recente", status: "feito", completed_at: "2026-12-16T10:00:00Z" });
+    const antiga = tarefa({ id: "antiga", status: "feito", completed_at: "2026-10-01T10:00:00Z" });
+    // Com o filtro da janela de 14 dias vem só a recente; sem ele, as duas.
+    db.responder = (c) => c.table === "tasks" && c.op === "select"
+      ? { data: c.filters.or ? [recente] : [recente, antiga], error: null }
+      : undefined;
+    const { result } = renderHook(() => useTarefas());
+    await waitFor(() => expect(result.current.tarefas.map((t) => t.id)).toEqual(["recente"]));
+    let leu = false;
+    await act(async () => { leu = await result.current.carregarFechadasAntigas(); });
+    expect(leu).toBe(true);
+    expect(result.current.tarefas.map((t) => t.id)).toEqual(["recente", "antiga"]);
+    await act(async () => { await result.current.recarregar(); });
+    expect(result.current.tarefas.map((t) => t.id)).toEqual(["recente", "antiga"]);
+  });
+
+  it("Ver todas as feitas que falha devolve false e não muda as recargas", async () => {
+    const recente = tarefa({ id: "recente", status: "feito", completed_at: "2026-12-16T10:00:00Z" });
+    const antiga = tarefa({ id: "antiga", status: "feito", completed_at: "2026-10-01T10:00:00Z" });
+    let falhar = false;
+    db.responder = (c) => {
+      if (c.table !== "tasks" || c.op !== "select") return undefined;
+      if (falhar) return { data: null, error: { message: "fora do ar" } };
+      return { data: c.filters.or ? [recente] : [recente, antiga], error: null };
+    };
+    const { result } = renderHook(() => useTarefas());
+    await waitFor(() => expect(result.current.tarefas).toHaveLength(1));
+    falhar = true;
+    let leu = true;
+    await act(async () => { leu = await result.current.carregarFechadasAntigas(); });
+    expect(leu).toBe(false);
+    expect(toastError).toHaveBeenCalledWith("Não deu para carregar as tarefas.");
+    falhar = false;
+    await act(async () => { await result.current.recarregar(); });
+    expect(result.current.tarefas.map((t) => t.id)).toEqual(["recente"]);
+  });
+
+  it("adicionarItem devolve se o item foi gravado", async () => {
+    const { result } = renderHook(() => useTarefas());
+    await waitFor(() => expect(result.current.tarefas).toHaveLength(1));
+    db.rows.task_checklist_items = [{ id: "i1", task_id: "t1", content: "Um", done: false, position: 0 }];
+    let gravou: boolean | undefined;
+    await act(async () => { gravou = await result.current.adicionarItem("t1", "Um"); });
+    expect(gravou).toBe(true);
+    expect(result.current.checklist.get("t1")?.map((i) => i.content)).toEqual(["Um"]);
+    db.responder = (c) => (c.op === "insert" ? { data: null, error: { message: "negado" } } : undefined);
+    await act(async () => { gravou = await result.current.adicionarItem("t1", "Dois"); });
+    expect(gravou).toBe(false);
+    expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
+  });
+
   it("trocar de projeto limpa a tela e ignora a resposta atrasada do anterior", async () => {
     let soltaA: () => void = () => {};
     const deA = new Promise<Resposta>((r) => { soltaA = () => r({ data: [tarefa({ id: "doA" })], error: null }); });
@@ -163,5 +217,32 @@ describe("useTarefas", () => {
     await waitFor(() => expect(result.current.tarefas.map((t) => t.id)).toEqual(["doB"]));
     await act(async () => { soltaA(); });
     expect(result.current.tarefas.map((t) => t.id)).toEqual(["doB"]);
+  });
+});
+
+describe("useProjetos", () => {
+  const projeto = { id: "p1", name: "TCC", description: null, area_id: "a1", status: "em_andamento", due_date: null, completed_at: null, links: [], created_at: "2026-12-01T00:00:00Z" };
+
+  beforeEach(() => {
+    db.calls = [];
+    db.rows = { projects: [projeto], tasks: [] };
+    db.updateError = null;
+    db.responder = null;
+    toastError.mockClear();
+  });
+
+  it("atualizar devolve true quando grava e false quando o banco recusa", async () => {
+    const { result } = renderHook(() => useProjetos());
+    await waitFor(() => expect(result.current.projetos).toHaveLength(1));
+    let gravou: boolean | undefined;
+    await act(async () => { gravou = await result.current.atualizar("p1", { name: "TCC 2" }); });
+    expect(gravou).toBe(true);
+    expect(result.current.projetos[0].name).toBe("TCC 2");
+    db.updateError = { message: "negado" };
+    await act(async () => { gravou = await result.current.atualizar("p1", { name: "TCC 3" }); });
+    expect(gravou).toBe(false);
+    expect(result.current.projetos[0].name).toBe("TCC 2");
+    await act(async () => { gravou = await result.current.atualizar("nao-existe", { name: "X" }); });
+    expect(gravou).toBe(false);
   });
 });

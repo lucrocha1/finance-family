@@ -7,6 +7,16 @@ export type ChecklistResumo = { feitos: number; total: number } | null;
 
 const TOM_CLASSE = { atrasado: "text-destructive", hoje: "text-warning", normal: "text-muted-foreground" } as const;
 
+// O "!" da prioridade Alta, antes do título: o leitor de tela ouve "Prioridade alta".
+export const MarcaDeAlta = () => (
+  <>
+    <span aria-hidden="true" className="font-semibold text-warning">
+      !
+    </span>
+    <span className="sr-only">Prioridade alta</span>
+  </>
+);
+
 // Linha de detalhes: contexto · desde · prazo · repetição · checklist. Usada na linha e no cartão.
 export const TarefaDetalhes = ({
   tarefa,

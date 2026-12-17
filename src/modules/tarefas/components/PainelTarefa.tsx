@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { Area, ChecklistItem, Priority, Project, Task, TaskStatus } from "../lib/tipos";
 import { PRIORITY_LABEL } from "../lib/tipos";
+import { enterQueConfirma } from "../lib/teclado";
 import { CampoData } from "./CampoData";
 import { CampoRepeticao } from "./CampoRepeticao";
 import { ChecklistEditor } from "./ChecklistEditor";
@@ -25,7 +26,8 @@ type PainelTarefaProps = {
   onChange: (patch: Partial<Task>, id?: string) => void;
   onCancelar: () => void;
   onApagar: () => void;
-  onAdicionar: (content: string) => void;
+  /** Devolve se o item foi gravado (se não, o campo volta com o texto). */
+  onAdicionar: (content: string) => Promise<boolean> | void;
   onAlternar: (id: string) => void;
   onEditar: (id: string, content: string) => void;
   onMover: (id: string, direcao: "cima" | "baixo") => void;
@@ -84,6 +86,7 @@ const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar
           key={tarefa.title}
           defaultValue={tarefa.title}
           aria-label="Título"
+          maxLength={200}
           className="h-9 text-base font-medium"
           onChange={(e) => {
             rascunho.current.title = e.target.value;
@@ -94,7 +97,7 @@ const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar
               delete rascunho.current.title;
             } else descarregar();
           }}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onKeyDown={(e) => enterQueConfirma(e) && e.currentTarget.blur()}
         />
 
         <div className="space-y-3">
@@ -237,7 +240,12 @@ export const PainelTarefa = (props: PainelTarefaProps) => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Voltar</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { setConfirmando(false); onApagar(); }}>Apagar</AlertDialogAction>
+            <AlertDialogAction
+              className="bg-destructive-strong text-white hover:bg-destructive-strong/90"
+              onClick={() => { setConfirmando(false); onApagar(); }}
+            >
+              Apagar
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

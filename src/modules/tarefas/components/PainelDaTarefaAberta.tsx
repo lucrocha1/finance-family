@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 import type { useTarefas } from "../hooks/useTarefas";
 import type { Area, Project } from "../lib/tipos";
 import { PainelTarefa } from "./PainelTarefa";
@@ -8,6 +10,7 @@ type ApiDeTarefas = ReturnType<typeof useTarefas>;
 export const PainelDaTarefaAberta = ({
   id,
   onFechar,
+  onNaoAchou,
   api,
   areas,
   projetos,
@@ -15,6 +18,8 @@ export const PainelDaTarefaAberta = ({
 }: {
   id: string | null;
   onFechar: () => void;
+  /** O endereço aponta para uma tarefa que a tela não tem (apagada, fechada há muito, id quebrado). */
+  onNaoAchou: () => void;
   api: ApiDeTarefas;
   areas: Area[];
   projetos: Project[];
@@ -24,6 +29,12 @@ export const PainelDaTarefaAberta = ({
   const itens = tarefa ? (api.checklist.get(tarefa.id) ?? []) : [];
   // Projeto concluído não recebe tarefa nova; o da própria tarefa fica na lista para aparecer no campo.
   const opcoes = projetos.filter((p) => p.status !== "concluido" || p.id === tarefa?.project_id);
+
+  // A tela só monta o painel com as tarefas já lidas: id sem tarefa é um endereço que não leva a nada.
+  const naoAchou = id !== null && tarefa === null;
+  useEffect(() => {
+    if (naoAchou) onNaoAchou();
+  }, [naoAchou, onNaoAchou]);
 
   return (
     <PainelTarefa
@@ -48,9 +59,7 @@ export const PainelDaTarefaAberta = ({
         onFechar();
         void api.apagar(tarefa.id);
       }}
-      onAdicionar={(content) => {
-        if (tarefa) void api.adicionarItem(tarefa.id, content);
-      }}
+      onAdicionar={(content) => (tarefa ? api.adicionarItem(tarefa.id, content) : Promise.resolve(false))}
       onAlternar={(itemId) => {
         const item = itens.find((i) => i.id === itemId);
         if (item) void api.atualizarItem(itemId, { done: !item.done });

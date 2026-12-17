@@ -26,7 +26,8 @@ export const CartaoProjeto = ({
   const { feitas, total, pct } = progresso(tarefas);
   const proxima = proximaTarefa(tarefas);
   const dataProxima = proxima ? dataDeReferencia(proxima) : null;
-  const prazo = projeto.due_date ? textoDoPrazoProjeto(projeto.due_date, hoje) : null;
+  // Concluído não corre mais contra o prazo: fica só a data, apagada (como na página do projeto).
+  const prazo = projeto.due_date && projeto.status !== "concluido" ? textoDoPrazoProjeto(projeto.due_date, hoje) : null;
 
   return (
     <Link
@@ -59,10 +60,15 @@ export const CartaoProjeto = ({
           {dataProxima && ` · ${dataProxima <= hoje ? "hoje" : formatarData(dataProxima, hoje)}`}
         </p>
       )}
-      {prazo ? (
+      {projeto.due_date ? (
         <p className="mt-1 text-xs text-muted-foreground">
-          {projeto.due_date && `prazo ${formatarData(projeto.due_date, hoje)} · `}
-          <span className={COR_DO_TOM[prazo.tom]}>{prazo.texto}</span>
+          {`prazo ${formatarData(projeto.due_date, hoje)}`}
+          {prazo && (
+            <>
+              {" · "}
+              <span className={COR_DO_TOM[prazo.tom]}>{prazo.texto}</span>
+            </>
+          )}
         </p>
       ) : (
         <p className="mt-1 text-xs text-muted-foreground">sem prazo</p>

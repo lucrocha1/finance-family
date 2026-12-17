@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { isoDoDia } from "../lib/datas";
+import { enterQueConfirma } from "../lib/teclado";
 import { PROJECT_STATUS_LABEL, type Area, type Project, type ProjectStatus } from "../lib/tipos";
 import { CampoData } from "./CampoData";
 
@@ -94,7 +95,7 @@ export const ProjetoDialog = ({ open, onOpenChange, areas, inicial, onCriarArea,
         <div className="space-y-3">
           <label className="block space-y-1 text-xs text-muted-foreground">
             Nome
-            <Input value={name} onChange={(e) => setName(e.target.value)} className="text-sm text-foreground" />
+            <Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className="text-sm text-foreground" />
           </label>
           <div className="space-y-1 text-xs text-muted-foreground">
             <span>Área</span>
@@ -120,8 +121,9 @@ export const ProjetoDialog = ({ open, onOpenChange, areas, inicial, onCriarArea,
                   aria-label="Nome da nova área"
                   autoFocus
                   value={novaArea}
+                  maxLength={40}
                   onChange={(e) => setNovaArea(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void criarArea())}
+                  onKeyDown={(e) => enterQueConfirma(e) && (e.preventDefault(), void criarArea())}
                   className="h-8 text-sm text-foreground"
                 />
                 <Button type="button" size="sm" className="h-8" disabled={novaArea.trim() === ""} onClick={() => void criarArea()}>

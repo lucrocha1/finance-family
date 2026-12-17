@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { enterQueConfirma } from "../lib/teclado";
 import type { ProjectLink } from "../lib/tipos";
 
 const URL_SEGURA = /^https?:\/\//i;
@@ -88,7 +89,7 @@ export const LinksDoProjeto = ({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) =>
-              e.key === "Enter" && (e.preventDefault(), adicionar())
+              enterQueConfirma(e) && (e.preventDefault(), adicionar())
             }
             className="h-8 min-w-0 flex-1"
           />

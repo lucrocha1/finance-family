@@ -10,6 +10,9 @@ const UNIDADES: { value: RepeatUnit; plural: string }[] = [
   { value: "ano", plural: "anos" },
 ];
 
+// O banco aceita de 1 a 365.
+const MAX_REPETICAO = 365;
+
 type CampoRepeticaoProps = {
   every: number | null;
   unit: RepeatUnit | null;
@@ -37,13 +40,14 @@ export const CampoRepeticao = ({ every, unit, onChange }: CampoRepeticaoProps) =
             <Input
               type="number"
               min={1}
+              max={MAX_REPETICAO}
               aria-label="Quantidade"
               className="h-8 w-16 px-2 tabular-nums"
               defaultValue={every}
               key={every}
               onBlur={(e) => {
                 const n = Math.floor(Number(e.target.value));
-                if (n >= 1 && n !== every) onChange(n, unit);
+                if (n >= 1 && n <= MAX_REPETICAO && n !== every) onChange(n, unit);
                 else e.target.value = String(every);
               }}
             />

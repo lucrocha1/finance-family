@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { enterQueConfirma } from "../lib/teclado";
 import type { Area } from "../lib/tipos";
 
 type Uso = { tarefas: number; projetos: number };
@@ -67,7 +68,7 @@ const LinhaDeArea = ({
         onChange={(e) => setNome(e.target.value)}
         onBlur={() => void confirmar()}
         onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
+          if (enterQueConfirma(e)) e.currentTarget.blur();
           if (e.key === "Escape") setNome(area.name);
         }}
         className="h-9"
@@ -169,7 +170,7 @@ export const FileiraDeAreas = ({
               maxLength={40}
               onChange={(e) => setNova(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (enterQueConfirma(e)) {
                   e.preventDefault();
                   void criar();
                 }
@@ -188,6 +189,7 @@ export const FileiraDeAreas = ({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
+              className="bg-destructive-strong text-white hover:bg-destructive-strong/90"
               onClick={() => {
                 if (apagando) void onApagar(apagando.id);
                 setApagando(null);

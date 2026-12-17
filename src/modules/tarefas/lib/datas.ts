@@ -46,7 +46,7 @@ export function formatarData(iso: string, hoje: string): string {
 
 export function desde(t: Pick<Task, "do_date">, hoje: string): string | null {
   if (!t.do_date || diasAte(t.do_date, hoje) >= 0) return null;
-  return `desde ${format(parseISO(t.do_date), "dd/MM")}`;
+  return `desde ${formatarData(t.do_date, hoje)}`;
 }
 
 export function textoDoPrazo(due: string, hoje: string): { texto: string; tom: Tom } {

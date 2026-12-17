@@ -59,6 +59,10 @@ describe("desde", () => {
     expect(desde({ do_date: "2026-12-17" }, hoje)).toBeNull();
     expect(desde({ do_date: null }, hoje)).toBeNull();
   });
+
+  it("de outro ano mostra o ano", () => {
+    expect(desde({ do_date: "2025-12-30" }, "2026-01-02")).toBe("desde 30/12/2025");
+  });
 });
 
 describe("formatarData", () => {

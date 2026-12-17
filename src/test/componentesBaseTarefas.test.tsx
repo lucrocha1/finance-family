@@ -104,4 +104,15 @@ describe("DetailPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it("no iPhone, o topo e o Fechar descem da barra de status e o rodapé sobe da barra de início", () => {
+    render(
+      <DetailPanel open onOpenChange={vi.fn()} title="Detalhe" footer={<button>Salvar</button>}>
+        <p>conteúdo</p>
+      </DetailPanel>,
+    );
+    expect(screen.getByRole("button", { name: "Fechar" }).className).toContain("top-[calc(1rem+env(safe-area-inset-top))]");
+    expect(screen.getByText("Detalhe").parentElement).toHaveClass("pt-[calc(1rem+env(safe-area-inset-top))]");
+    expect(screen.getByRole("button", { name: "Salvar" }).parentElement).toHaveClass("pb-[calc(1rem+env(safe-area-inset-bottom))]");
+  });
 });

@@ -72,6 +72,14 @@ describe("CartaoProjeto", () => {
     expect(screen.getByText("atrasado 1 dia")).toHaveClass("text-destructive");
   });
 
+  it("concluído não mostra atraso: só a data do prazo, apagada", () => {
+    cartao(projeto({ status: "concluido", due_date: "2026-12-10", completed_at: "2026-12-15T10:00:00Z" }));
+    expect(screen.queryByText(/atrasado/)).toBeNull();
+    const prazo = screen.getByText("prazo 10/12");
+    expect(prazo).toHaveClass("text-muted-foreground");
+    expect(prazo.querySelector(".text-destructive")).toBeNull();
+  });
+
   it("sem prazo e sem área", () => {
     cartao(projeto(), null);
     expect(screen.getByText("sem prazo")).toBeInTheDocument();

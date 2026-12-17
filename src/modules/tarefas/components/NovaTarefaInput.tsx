@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Input } from "@/components/ui/input";
+import { enterQueConfirma } from "../lib/teclado";
 
 export const NovaTarefaInput = ({
   placeholder = "O que fazer?",
@@ -32,9 +33,10 @@ export const NovaTarefaInput = ({
       autoFocus={autoFocus}
       value={valor}
       placeholder={placeholder}
+      maxLength={200}
       onChange={(e) => setValor(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") {
+        if (enterQueConfirma(e)) {
           e.preventDefault();
           void enviar();
         } else if (e.key === "Escape") {

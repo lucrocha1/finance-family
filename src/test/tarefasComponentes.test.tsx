@@ -46,6 +46,13 @@ describe("TarefaLinha", () => {
     expect(screen.getByText("!")).toHaveClass("text-warning");
   });
 
+  it("o ! da Alta é lido como Prioridade alta (texto, não aria-label num span)", () => {
+    linha(tarefa({ priority: "alta" }));
+    expect(screen.getByText("!")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Prioridade alta")).toHaveClass("sr-only");
+    expect(document.querySelector("[aria-label='Prioridade alta']")).toBeNull();
+  });
+
   it("mostra a repetição e o checklist", () => {
     linha(tarefa({ repeat_every: 5, repeat_unit: "semana" }), { checklist: { feitos: 1, total: 3 } });
     expect(screen.getByText(/a cada 5 semanas/)).toBeInTheDocument();
@@ -55,13 +62,13 @@ describe("TarefaLinha", () => {
   it("clicar no círculo chama onAlternar", () => {
     const onAlternar = vi.fn();
     linha(tarefa(), { onAlternar });
-    fireEvent.click(screen.getByRole("button", { name: "Marcar como feita" }));
+    fireEvent.click(screen.getByRole("button", { name: 'Marcar "Pagar taxa" como feita' }));
     expect(onAlternar).toHaveBeenCalledOnce();
   });
 
   it("feita fica riscada e o círculo vira Desmarcar", () => {
     linha(tarefa({ status: "feito", completed_at: "2026-12-16T10:00:00Z" }));
-    expect(screen.getByRole("button", { name: "Desmarcar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: 'Desmarcar "Pagar taxa"' })).toBeInTheDocument();
     expect(screen.getByText("Pagar taxa")).toHaveClass("line-through");
   });
 });
@@ -84,6 +91,21 @@ describe("NovaTarefaInput", () => {
     fireEvent.change(campo, { target: { value: "   " } });
     fireEvent.keyDown(campo, { key: "Enter" });
     expect(onCriar).not.toHaveBeenCalled();
+  });
+
+  it("Enter que fecha uma composição (IME) não cria", () => {
+    const onCriar = vi.fn();
+    render(<NovaTarefaInput onCriar={onCriar} />);
+    const campo = screen.getByRole("textbox");
+    fireEvent.change(campo, { target: { value: "Ac" } });
+    fireEvent.keyDown(campo, { key: "Enter", isComposing: true });
+    expect(onCriar).not.toHaveBeenCalled();
+    expect(campo).toHaveValue("Ac");
+  });
+
+  it("título com até 200 caracteres, como no banco", () => {
+    render(<NovaTarefaInput onCriar={vi.fn()} />);
+    expect(screen.getByRole("textbox")).toHaveAttribute("maxLength", "200");
   });
 
   it("Esc chama onFechar", () => {
@@ -123,8 +145,22 @@ describe("FileiraDeAreas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Editar áreas" }));
     fireEvent.click(await screen.findByRole("button", { name: "Apagar Faculdade" }));
     expect(await screen.findByText("3 tarefas e 1 projeto ficam sem área.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    const apagar = screen.getByRole("button", { name: "Apagar" });
+    expect(apagar).toHaveClass("bg-destructive-strong");
+    fireEvent.click(apagar);
     expect(p.onApagar).toHaveBeenCalledWith("a1");
+  });
+
+  it("Enter que fecha uma composição (IME) não cria a área", async () => {
+    const p = props();
+    render(<FileiraDeAreas {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar áreas" }));
+    const campo = await screen.findByRole("textbox", { name: "Nova área" });
+    fireEvent.change(campo, { target: { value: "Saú" } });
+    fireEvent.keyDown(campo, { key: "Enter", isComposing: true });
+    expect(p.onCriar).not.toHaveBeenCalled();
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect(p.onCriar).toHaveBeenCalledWith("Saú");
   });
 });
 
@@ -158,5 +194,19 @@ describe("ListaDeTarefas", () => {
       <ListaDeTarefas tarefas={[]} hoje={HOJE} contextoDe={() => null} checklistDe={() => null} onAlternar={() => {}} onAbrir={() => {}} vazio={<p>vazio</p>} />,
     );
     expect(screen.getByText("vazio")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver todas as feitas" })).toBeNull();
+  });
+
+  it("sem feitas recentes, Ver todas as feitas continua à mão", () => {
+    const onVerTodasFeitas = vi.fn();
+    const props = { hoje: HOJE, contextoDe: () => null, checklistDe: () => null, onAlternar: () => {}, onAbrir: () => {}, vazio: <p>vazio</p>, onVerTodasFeitas };
+    const { unmount } = render(<ListaDeTarefas {...props} tarefas={[tarefa({ title: "Aberta" })]} />);
+    expect(screen.queryByRole("button", { name: /Feitas recentes/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todas as feitas" }));
+    expect(onVerTodasFeitas).toHaveBeenCalledOnce();
+    unmount();
+    render(<ListaDeTarefas {...props} tarefas={[]} />);
+    expect(screen.getByText("vazio")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver todas as feitas" })).toBeInTheDocument();
   });
 });

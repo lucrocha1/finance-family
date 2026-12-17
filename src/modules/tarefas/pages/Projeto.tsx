@@ -101,9 +101,11 @@ const ProjetoPage = () => {
   };
 
   // Concluído pelo Editar passa pela mesma conclusão (e pela confirmação, se houver tarefas abertas).
+  // Se não gravar, o diálogo fica aberto com o que foi digitado.
   const salvarEdicao = async (dados: DadosDoProjeto) => {
     const concluindo = dados.status === "concluido" && !concluido;
-    await projetosApi.atualizar(id, concluindo ? { ...dados, status: projeto.status } : dados);
+    const gravou = await projetosApi.atualizar(id, concluindo ? { ...dados, status: projeto.status } : dados);
+    if (!gravou) return;
     setEditando(false);
     if (concluindo) pedirConclusao();
   };
@@ -198,7 +200,8 @@ const ProjetoPage = () => {
             </h3>
             {temQuadro && <SegmentedControl<Vista> size="sm" aria-label="Vista" value={vista} onChange={mudarVista} options={VISTAS} />}
           </div>
-          <NovaTarefaInput placeholder="Nova tarefa neste projeto" onCriar={criarTarefa} />
+          {/* Projeto concluído não recebe tarefa nova (reabrir volta o campo). */}
+          {!concluido && <NovaTarefaInput placeholder="Nova tarefa neste projeto" onCriar={criarTarefa} />}
           <VistaDasTarefas
             vista={vista}
             tarefas={tarefas}
@@ -258,6 +261,7 @@ const ProjetoPage = () => {
       <PainelDaTarefaAberta
         id={painel.aberta}
         onFechar={painel.fechar}
+        onNaoAchou={painel.tirar}
         api={tarefasApi}
         areas={areasApi.areas}
         projetos={projetosApi.projetos}

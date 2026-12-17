@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { Task } from "../lib/tipos";
-import { TarefaDetalhes, type ChecklistResumo } from "./TarefaDetalhes";
+import { MarcaDeAlta, TarefaDetalhes, type ChecklistResumo } from "./TarefaDetalhes";
 
 export const TarefaCartao = ({
   tarefa,
@@ -19,11 +19,7 @@ export const TarefaCartao = ({
   return (
     <div className="glass-inner rounded-lg p-3">
       <div className="flex items-baseline gap-1.5">
-        {tarefa.priority === "alta" && !fechada && (
-          <span aria-label="Prioridade alta" className="font-semibold text-warning">
-            !
-          </span>
-        )}
+        {tarefa.priority === "alta" && !fechada && <MarcaDeAlta />}
         <button
           type="button"
           onClick={onAbrir}

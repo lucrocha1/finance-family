@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Vista } from "../hooks/useEscolhasDaTela";
 import { fechadasRecentes } from "../lib/filtros";
 import type { ChecklistItem, Task } from "../lib/tipos";
-import { ListaDeTarefas } from "./ListaDeTarefas";
+import { BotaoVerTodasFeitas, ListaDeTarefas } from "./ListaDeTarefas";
 import { QuadroDeTarefas } from "./QuadroDeTarefas";
 import type { ChecklistResumo } from "./TarefaDetalhes";
 
@@ -41,7 +41,19 @@ export const VistaDasTarefas = ({
     return itens && itens.length > 0 ? { feitos: itens.filter((i) => i.done).length, total: itens.length } : null;
   };
   const fechadas = fechadasRecentes(tarefas, hoje, feitas === "todas" ? Infinity : undefined);
-  if (!tarefas.some(aberta) && fechadas.length === 0) return <>{vazio}</>;
+  if (!tarefas.some(aberta) && fechadas.length === 0) {
+    // Nada aberto nem feito há pouco: na Lista, as feitas mais antigas continuam a um clique.
+    return (
+      <>
+        {vazio}
+        {vista === "lista" && onVerTodasFeitas && (
+          <div className="text-center">
+            <BotaoVerTodasFeitas onClick={onVerTodasFeitas} />
+          </div>
+        )}
+      </>
+    );
+  }
 
   if (vista === "quadro") {
     return (

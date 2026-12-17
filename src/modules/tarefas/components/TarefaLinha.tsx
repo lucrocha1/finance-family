@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { Task } from "../lib/tipos";
-import { TarefaDetalhes, type ChecklistResumo } from "./TarefaDetalhes";
+import { MarcaDeAlta, TarefaDetalhes, type ChecklistResumo } from "./TarefaDetalhes";
 
 const Circulo = ({ status }: { status: Task["status"] }) => {
   if (status === "feito") return <Check aria-hidden="true" className="h-3 w-3" />;
@@ -37,7 +37,7 @@ export const TarefaLinha = ({
     <div className="flex items-start gap-1 rounded-lg px-1 transition-colors hover:bg-white/4">
       <button
         type="button"
-        aria-label={tarefa.status === "feito" ? "Desmarcar" : "Marcar como feita"}
+        aria-label={tarefa.status === "feito" ? `Desmarcar "${tarefa.title}"` : `Marcar "${tarefa.title}" como feita`}
         onClick={onAlternar}
         className={cn(
           "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -54,11 +54,7 @@ export const TarefaLinha = ({
       </button>
       <div className="min-w-0 flex-1 py-2.5">
         <div className="flex items-baseline gap-1.5">
-          {tarefa.priority === "alta" && !fechada && (
-            <span aria-label="Prioridade alta" className="font-semibold text-warning">
-              !
-            </span>
-          )}
+          {tarefa.priority === "alta" && !fechada && <MarcaDeAlta />}
           <button
             type="button"
             onClick={onAbrir}

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/sonner";
@@ -46,7 +46,7 @@ function mockProjetos(projetos: Project[] = [], tarefasDeProjetos: Task[] = []) 
   const api = {
     projetos, tarefasDeProjetos, loading: false,
     criar: vi.fn(async (n: Partial<Project>) => projeto({ ...n, id: "p9" })),
-    atualizar: vi.fn(async () => {}), concluir: vi.fn(async () => 2), apagar: vi.fn(async () => {}), recarregar: vi.fn(async () => {}),
+    atualizar: vi.fn(async () => true), concluir: vi.fn(async () => 2), apagar: vi.fn(async () => {}), recarregar: vi.fn(async () => {}),
   };
   vi.mocked(useProjetos).mockReturnValue(api as unknown as ReturnType<typeof useProjetos>);
   return api;
@@ -56,7 +56,7 @@ function mockTarefas(tarefas: Task[] = []) {
   const api = {
     tarefas, checklist: new Map(), loading: false,
     criar: vi.fn(async (n: { title: string }) => tarefa({ id: "nova", title: n.title })),
-    atualizar: vi.fn(async () => {}), apagar: vi.fn(async () => {}), carregarFechadasAntigas: vi.fn(async () => {}),
+    atualizar: vi.fn(async () => {}), apagar: vi.fn(async () => {}), carregarFechadasAntigas: vi.fn(async () => true),
     adicionarItem: vi.fn(), atualizarItem: vi.fn(), moverItem: vi.fn(), removerItem: vi.fn(), recarregar: vi.fn(async () => {}),
   };
   vi.mocked(useTarefas).mockReturnValue(api as unknown as ReturnType<typeof useTarefas>);
@@ -65,7 +65,16 @@ function mockTarefas(tarefas: Task[] = []) {
 
 const Endereco = () => {
   const l = useLocation();
-  return <output data-testid="endereco">{l.pathname + l.search}</output>;
+  // Como se chegou aqui: POP = voltou no histórico, PUSH = passo novo, REPLACE = trocou o passo.
+  const tipo = useNavigationType();
+  const navigate = useNavigate();
+  return (
+    <>
+      <output data-testid="endereco">{l.pathname + l.search}</output>
+      <output data-testid="navegacao">{tipo}</output>
+      <button type="button" data-testid="avancar" onClick={() => navigate(1)} />
+    </>
+  );
 };
 
 function abrir(caminho: string) {
@@ -82,6 +91,7 @@ function abrir(caminho: string) {
 }
 
 const endereco = () => screen.getByTestId("endereco").textContent;
+const navegacao = () => screen.getByTestId("navegacao").textContent;
 const titulosDeGrupo = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 const paragrafo = (texto: string) => screen.getByText((_, el) => el?.tagName === "P" && el.textContent === texto);
 
@@ -130,6 +140,51 @@ describe("Tarefas", () => {
     expect(screen.getByLabelText("Título")).toHaveValue("Ler cap. 4");
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await waitFor(() => expect(endereco()).toBe("/tarefas?x=1"));
+    // Aberto por link: não há passo do app para voltar, só sai o parâmetro.
+    expect(navegacao()).toBe("REPLACE");
+  });
+
+  it("aberto pela tela, fechar volta o passo do histórico (Voltar não cai numa cópia da tela)", async () => {
+    mockAreas();
+    mockProjetos(PROJETOS);
+    mockTarefas(LISTA);
+    abrir("/tarefas?x=1");
+    fireEvent.click(screen.getByRole("button", { name: "Pagar taxa" }));
+    expect(endereco()).toBe("/tarefas?x=1&tarefa=t2");
+    expect(navegacao()).toBe("PUSH");
+    // Trocar de tarefa com o painel aberto não cria outro passo.
+    fireEvent.click(screen.getByRole("button", { name: "Ler cap. 4", hidden: true }));
+    expect(endereco()).toBe("/tarefas?x=1&tarefa=t1");
+    expect(navegacao()).toBe("REPLACE");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(endereco()).toBe("/tarefas?x=1"));
+    expect(navegacao()).toBe("POP");
+  });
+
+  it("depois de fechar, o Avançar do navegador reabre e fechar de novo ainda fecha", async () => {
+    mockAreas();
+    mockProjetos(PROJETOS);
+    mockTarefas(LISTA);
+    abrir("/tarefas");
+    fireEvent.click(screen.getByRole("button", { name: "Pagar taxa" }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(endereco()).toBe("/tarefas"));
+    fireEvent.click(screen.getByTestId("avancar"));
+    expect(endereco()).toBe("/tarefas?tarefa=t2");
+    expect(await screen.findByLabelText("Título")).toHaveValue("Pagar taxa");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(endereco()).toBe("/tarefas"));
+    expect(navegacao()).toBe("POP");
+  });
+
+  it("?tarefa= de uma tarefa que a tela não tem sai do endereço", async () => {
+    mockAreas();
+    mockProjetos(PROJETOS);
+    mockTarefas(LISTA);
+    abrir("/tarefas?tarefa=nao-existe&x=1");
+    await waitFor(() => expect(endereco()).toBe("/tarefas?x=1"));
+    expect(navegacao()).toBe("REPLACE");
+    expect(screen.queryByLabelText("Título")).toBeNull();
   });
 
   it("o título da linha abre o painel pelo endereço", () => {
@@ -210,7 +265,7 @@ describe("Tarefas", () => {
     mockProjetos(PROJETOS);
     const api = mockTarefas(LISTA);
     abrir("/tarefas");
-    fireEvent.click(screen.getAllByRole("button", { name: "Marcar como feita" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: 'Marcar "Pagar taxa" como feita' }));
     expect(api.atualizar).toHaveBeenCalledWith("t2", { status: "feito" });
   });
 
@@ -228,6 +283,48 @@ describe("Tarefas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ver todas as feitas" }));
     expect(api.carregarFechadasAntigas).toHaveBeenCalled();
     expect(await screen.findByText("Feita há um mês")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver todas as feitas" })).toBeNull();
+  });
+
+  it("se as antigas não vierem, continua em Feitas recentes com o botão", async () => {
+    mockAreas();
+    mockProjetos(PROJETOS);
+    const api = mockTarefas([
+      tarefa({ id: "f1", title: "Feita ontem", status: "feito", completed_at: "2026-12-16T12:00:00" }),
+      tarefa({ id: "f2", title: "Feita há um mês", status: "feito", completed_at: "2026-11-10T12:00:00" }),
+    ]);
+    api.carregarFechadasAntigas.mockResolvedValue(false);
+    abrir("/tarefas");
+    fireEvent.click(screen.getByRole("button", { name: /Feitas recentes/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver todas as feitas" }));
+    await waitFor(() => expect(api.carregarFechadasAntigas).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.getByRole("button", { name: /Feitas recentes/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver todas as feitas" })).toBeInTheDocument();
+    expect(screen.queryByText("Feita há um mês")).toBeNull();
+  });
+
+  it("sem nenhuma feita nos últimos 14 dias, Ver todas as feitas continua na tela", () => {
+    mockAreas();
+    mockProjetos(PROJETOS);
+    const api = mockTarefas([
+      tarefa({ id: "t1", title: "Aberta", do_date: HOJE }),
+      tarefa({ id: "f2", title: "Feita há um mês", status: "feito", completed_at: "2026-11-10T12:00:00" }),
+    ]);
+    abrir("/tarefas");
+    expect(screen.queryByRole("button", { name: /Feitas recentes/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todas as feitas" }));
+    expect(api.carregarFechadasAntigas).toHaveBeenCalled();
+  });
+
+  it("só com feitas antigas: o vazio e, embaixo, Ver todas as feitas", () => {
+    mockAreas();
+    mockProjetos(PROJETOS);
+    const api = mockTarefas([tarefa({ id: "f2", title: "Feita há um mês", status: "feito", completed_at: "2026-11-10T12:00:00" })]);
+    abrir("/tarefas");
+    expect(screen.getByText("Nenhuma tarefa por aqui")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todas as feitas" }));
+    expect(api.carregarFechadasAntigas).toHaveBeenCalled();
   });
 });
 
@@ -316,6 +413,34 @@ describe("Projeto", () => {
     fireEvent.change(campo, { target: { value: "Imprimir o resumo" } });
     fireEvent.keyDown(campo, { key: "Enter" });
     await waitFor(() => expect(api.criar).toHaveBeenCalledWith({ title: "Imprimir o resumo" }));
+  });
+
+  it("projeto concluído não tem o campo de nova tarefa", () => {
+    mockAreas();
+    mockProjetos([projeto({ status: "concluido", completed_at: "2026-12-10T10:00:00" })]);
+    mockTarefas(DO_PROJETO);
+    abrir("/tarefas/projetos/p1");
+    expect(screen.getByRole("button", { name: "Reabrir" })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Nova tarefa neste projeto")).toBeNull();
+  });
+
+  it("Editar que não grava deixa o diálogo aberto com o que foi digitado", async () => {
+    mockAreas();
+    const api = mockProjetos([projeto({})]);
+    mockTarefas(DO_PROJETO);
+    api.atualizar.mockResolvedValueOnce(false);
+    abrir("/tarefas/projetos/p1");
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.change(within(dialogo).getByLabelText("Nome"), { target: { value: "Faculdade 2027" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.atualizar).toHaveBeenCalledWith("p1", expect.objectContaining({ name: "Faculdade 2027" })));
+    await waitFor(() => expect(within(dialogo).getByRole("button", { name: "Salvar" })).toBeEnabled());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(dialogo).getByLabelText("Nome")).toHaveValue("Faculdade 2027");
+    // Gravou na segunda: fecha.
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("projeto que não existe leva de volta para Projetos", () => {

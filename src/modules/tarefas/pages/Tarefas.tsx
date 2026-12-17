@@ -68,9 +68,9 @@ const TarefasPage = () => {
     if (!nova) throw new Error("A tarefa não foi criada.");
   };
 
-  const verTodasAsFeitas = () => {
-    setTodasAsFeitas(true);
-    void tarefasApi.carregarFechadasAntigas();
+  // Só passa a mostrar todas quando as antigas chegaram; se a leitura falhar, o botão fica.
+  const verTodasAsFeitas = async () => {
+    if (await tarefasApi.carregarFechadasAntigas()) setTodasAsFeitas(true);
   };
 
   const botaoNovaTarefa = (
@@ -152,7 +152,7 @@ const TarefasPage = () => {
         onAtualizar={(id, patch) => void tarefasApi.atualizar(id, patch)}
         onAbrir={(t) => painel.abrir(t.id)}
         feitas={todasAsFeitas ? "todas" : "recentes"}
-        onVerTodasFeitas={todasAsFeitas ? undefined : verTodasAsFeitas}
+        onVerTodasFeitas={todasAsFeitas ? undefined : () => void verTodasAsFeitas()}
         className="glass-card rounded-xl p-3 md:p-4"
         vazio={<EmptyState icon={ListTodo} title="Nenhuma tarefa por aqui" action={!criando && botaoNovaTarefa} />}
       />
@@ -160,6 +160,7 @@ const TarefasPage = () => {
       <PainelDaTarefaAberta
         id={painel.aberta}
         onFechar={painel.fechar}
+        onNaoAchou={painel.tirar}
         api={tarefasApi}
         areas={areasApi.areas}
         projetos={projetosApi.projetos}

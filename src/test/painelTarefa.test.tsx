@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { CampoData } from "@/modules/tarefas/components/CampoData";
@@ -94,6 +94,24 @@ describe("PainelTarefa", () => {
     painel({ do_date: "2026-12-22", due_date: "2026-12-20" });
     expect(screen.getByText("O quando fazer está depois do prazo.")).toBeInTheDocument();
   });
+
+  it("Enter que fecha uma composição (IME) no título não salva", () => {
+    const onChange = painel();
+    const campo = screen.getByLabelText("Título");
+    expect(campo).toHaveAttribute("maxLength", "200");
+    fireEvent.change(campo, { target: { value: "Ler cap. 5" } });
+    campo.focus();
+    fireEvent.keyDown(campo, { key: "Enter", isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(campo).toHaveFocus();
+  });
+
+  it("a confirmação de Apagar usa o botão de excluir", async () => {
+    painel();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    const aviso = await screen.findByRole("alertdialog");
+    expect(within(aviso).getByRole("button", { name: "Apagar" })).toHaveClass("bg-destructive-strong");
+  });
 });
 
 describe("CampoData", () => {
@@ -114,6 +132,21 @@ describe("CampoRepeticao", () => {
     render(<CampoRepeticao every={5} unit="semana" onChange={vi.fn()} />);
     expect(screen.getByText("A próxima nasce 5 semanas depois de você marcar esta como feita.")).toBeInTheDocument();
   });
+
+  it("quantidade de 1 a 365, como no banco", () => {
+    const onChange = vi.fn();
+    render(<CampoRepeticao every={5} unit="semana" onChange={onChange} />);
+    const campo = screen.getByLabelText("Quantidade") as HTMLInputElement;
+    expect(campo).toHaveAttribute("min", "1");
+    expect(campo).toHaveAttribute("max", "365");
+    fireEvent.change(campo, { target: { value: "400" } });
+    fireEvent.blur(campo);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(campo.value).toBe("5");
+    fireEvent.change(campo, { target: { value: "365" } });
+    fireEvent.blur(campo);
+    expect(onChange).toHaveBeenCalledWith(365, "semana");
+  });
 });
 
 describe("ChecklistEditor", () => {
@@ -131,8 +164,54 @@ describe("ChecklistEditor", () => {
     fireEvent.change(novo, { target: { value: "Fazer o resumo" } });
     fireEvent.keyDown(novo, { key: "Enter" });
     expect(onAdicionar).toHaveBeenCalledWith("Fazer o resumo");
-    fireEvent.click(screen.getAllByRole("button", { name: "Remover item" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: 'Remover "Dois"' }));
     expect(onRemover).toHaveBeenCalledWith("i2");
+  });
+
+  it("cada botão do item diz de qual item é", () => {
+    const onMover = vi.fn();
+    const onAlternar = vi.fn();
+    render(<ChecklistEditor itens={itens} onAdicionar={vi.fn()} onAlternar={onAlternar} onEditar={vi.fn()} onMover={onMover} onRemover={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: 'Desmarcar "Um"' })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: 'Marcar "Dois"' }));
+    expect(onAlternar).toHaveBeenCalledWith("i2");
+    fireEvent.click(screen.getByRole("button", { name: 'Subir "Dois"' }));
+    expect(onMover).toHaveBeenCalledWith("i2", "cima");
+    fireEvent.click(screen.getByRole("button", { name: 'Descer "Dois"' }));
+    expect(onMover).toHaveBeenCalledWith("i2", "baixo");
+    expect(screen.getByRole("button", { name: 'Subir "Um"' })).toBeDisabled();
+    expect(screen.getByRole("button", { name: 'Descer "Três"' })).toBeDisabled();
+  });
+
+  it("adicionar que falha devolve o texto ao campo; o que grava limpa", async () => {
+    const onAdicionar = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<ChecklistEditor itens={itens} onAdicionar={onAdicionar} onAlternar={vi.fn()} onEditar={vi.fn()} onMover={vi.fn()} onRemover={vi.fn()} />);
+    const novo = screen.getByLabelText("Adicionar item");
+    expect(novo).toHaveAttribute("maxLength", "300");
+    fireEvent.change(novo, { target: { value: "Fazer o resumo" } });
+    fireEvent.keyDown(novo, { key: "Enter" });
+    await waitFor(() => expect(novo).toHaveValue("Fazer o resumo"));
+    fireEvent.keyDown(novo, { key: "Enter" });
+    expect(onAdicionar).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(novo).toHaveValue(""));
+  });
+
+  it("Enter que fecha uma composição (IME) não adiciona nem salva a edição", () => {
+    const onAdicionar = vi.fn();
+    const onEditar = vi.fn();
+    render(<ChecklistEditor itens={itens} onAdicionar={onAdicionar} onAlternar={vi.fn()} onEditar={onEditar} onMover={vi.fn()} onRemover={vi.fn()} />);
+    const novo = screen.getByLabelText("Adicionar item");
+    fireEvent.change(novo, { target: { value: "Revisã" } });
+    fireEvent.keyDown(novo, { key: "Enter", isComposing: true });
+    expect(onAdicionar).not.toHaveBeenCalled();
+    expect(novo).toHaveValue("Revisã");
+    fireEvent.click(screen.getByRole("button", { name: "Dois" }));
+    const campo = screen.getByLabelText("Editar item");
+    expect(campo).toHaveAttribute("maxLength", "300");
+    fireEvent.change(campo, { target: { value: "Dois é" } });
+    fireEvent.keyDown(campo, { key: "Enter", isComposing: true });
+    expect(onEditar).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Editar item")).toBeInTheDocument();
   });
 
   it("editar: Enter salva uma vez; Escape não salva", () => {
