@@ -1,0 +1,231 @@
+import {
+  agruparRepasses,
+  dicaDevolucoes,
+  ehAmigo,
+  isRepasse,
+  montarRepasse,
+  nomesDeAmigos,
+  recebidoNoMes,
+  resumoPorPessoa,
+  type NovoRepasse,
+  type RepasseTx,
+} from "@/modules/financas/lib/repasses";
+
+// Repasses: docs/superpowers/specs/2026-12-17-flow-financas-repasses-design.md.
+
+const sp = (text: string) => text.replace(/ /g, " ");
+
+const novo = (over: Partial<NovoRepasse> = {}): NovoRepasse => ({
+  userId: "u1",
+  repasseId: "r1",
+  todayIso: "2026-12-17",
+  pessoa: "Mãe",
+  descricao: "Moletom",
+  amountCents: 60000,
+  dataGasto: "2026-12-17",
+  pagarCom: { tipo: "account", accountId: "itau" },
+  devolve: { modo: "uma", data: "2027-01-10" },
+  contaVolta: "itau",
+  ...over,
+});
+
+describe("montarRepasse", () => {
+  it("de uma vez: o gasto pago na conta e uma devolução pendente, ligados", () => {
+    const [gasto, ...devolucoes] = montarRepasse(novo());
+    expect(gasto).toMatchObject({
+      user_id: "u1",
+      type: "expense",
+      description: "Moletom",
+      amount: 600,
+      date: "2026-12-17",
+      status: "paid",
+      category_id: null,
+      account_id: "itau",
+      card_id: null,
+      repasse_id: "r1",
+      repasse_pessoa: "Mãe",
+    });
+    expect(devolucoes).toHaveLength(1);
+    expect(devolucoes[0]).toMatchObject({
+      user_id: "u1",
+      type: "income",
+      description: "Moletom",
+      amount: 600,
+      date: "2027-01-10",
+      status: "pending",
+      category_id: null,
+      account_id: "itau",
+      card_id: null,
+      repasse_id: "r1",
+      repasse_pessoa: "Mãe",
+    });
+  });
+
+  it("em parcelas: os centavos que sobram vão para as primeiras, no mesmo dia dos meses seguintes", () => {
+    const [, ...devolucoes] = montarRepasse(
+      novo({ amountCents: 10000, devolve: { modo: "parcelas", quantidade: 3, primeira: "2027-01-10" } }),
+    );
+    expect(devolucoes.map((d) => d.amount)).toEqual([33.34, 33.33, 33.33]);
+    expect(devolucoes.map((d) => d.date)).toEqual(["2027-01-10", "2027-02-10", "2027-03-10"]);
+    expect(devolucoes.map((d) => d.description)).toEqual(["Moletom (1/3)", "Moletom (2/3)", "Moletom (3/3)"]);
+    expect(Math.round(devolucoes.reduce((sum, d) => sum + d.amount, 0) * 100)).toBe(10000);
+  });
+
+  it("no cartão: o gasto vai para a fatura (pendente, sem conta)", () => {
+    const [gasto] = montarRepasse(novo({ pagarCom: { tipo: "card", cardId: "nubank" } }));
+    expect(gasto).toMatchObject({ card_id: "nubank", account_id: null, status: "pending" });
+  });
+
+  it("gasto com data futura nasce pendente", () => {
+    const [gasto] = montarRepasse(novo({ dataGasto: "2026-12-20" }));
+    expect(gasto.status).toBe("pending");
+  });
+
+  it("limpa os espaços da pessoa e da descrição", () => {
+    const [gasto, devolucao] = montarRepasse(novo({ pessoa: "  João ", descricao: " Jantar  " }));
+    expect(gasto.repasse_pessoa).toBe("João");
+    expect(devolucao.description).toBe("Jantar");
+  });
+});
+
+describe("dicaDevolucoes", () => {
+  it("de uma vez", () => {
+    expect(sp(dicaDevolucoes(60000, { modo: "uma", data: "2027-01-10" }))).toBe("Volta R$ 600,00 de uma vez em 10/01/2027");
+  });
+
+  it("até 4 parcelas lista as datas", () => {
+    expect(sp(dicaDevolucoes(60000, { modo: "parcelas", quantidade: 3, primeira: "2027-01-10" }))).toBe(
+      "3× de R$ 200,00 · 10/01, 10/02 e 10/03",
+    );
+  });
+
+  it("sem divisão exata diz cerca de", () => {
+    expect(sp(dicaDevolucoes(10000, { modo: "parcelas", quantidade: 3, primeira: "2027-01-10" }))).toBe(
+      "3× de cerca de R$ 33,33 · 10/01, 10/02 e 10/03",
+    );
+  });
+
+  it("mais de 4 parcelas mostra o intervalo", () => {
+    expect(sp(dicaDevolucoes(120000, { modo: "parcelas", quantidade: 12, primeira: "2027-01-10" }))).toBe(
+      "12× de R$ 100,00 · de 10/01/2027 a 10/12/2027",
+    );
+  });
+});
+
+const linha = (over: Partial<RepasseTx>): RepasseTx => ({
+  id: "x",
+  user_id: "u1",
+  category_id: null,
+  card_id: null,
+  description: "Moletom",
+  amount: 600,
+  type: "expense",
+  status: "paid",
+  date: "2026-12-17",
+  repasse_id: "r1",
+  repasse_pessoa: "Mãe",
+  ...over,
+});
+
+const moletom = [
+  linha({ id: "g1" }),
+  linha({ id: "d3", type: "income", status: "pending", amount: 200, date: "2027-03-10", description: "Moletom (3/3)" }),
+  linha({ id: "d1", type: "income", status: "pending", amount: 200, date: "2027-01-10", description: "Moletom (1/3)" }),
+  linha({ id: "d2", type: "income", status: "pending", amount: 200, date: "2027-02-10", description: "Moletom (2/3)" }),
+];
+
+const concurso = [
+  linha({ id: "g2", repasse_id: "r2", description: "Gasto concurso", amount: 250, date: "2026-11-20" }),
+  linha({ id: "e1", repasse_id: "r2", type: "income", status: "paid", amount: 200, date: "2026-11-25", description: "Gasto concurso (1/2)" }),
+  linha({ id: "e2", repasse_id: "r2", type: "income", status: "pending", amount: 50, date: "2026-12-10", description: "Gasto concurso (2/2)" }),
+];
+
+const jantar = [
+  linha({ id: "g3", repasse_id: "r3", repasse_pessoa: "João", description: "Jantar", amount: 100, date: "2026-12-14" }),
+  linha({ id: "j1", repasse_id: "r3", repasse_pessoa: "João", type: "income", status: "pending", amount: 100, date: "2026-12-20", description: "Jantar" }),
+];
+
+const pai = [
+  linha({ id: "g4", repasse_id: "r4", repasse_pessoa: "Pai", description: "Remédio", amount: 420, date: "2026-10-02" }),
+  linha({ id: "p1", repasse_id: "r4", repasse_pessoa: "Pai", type: "income", status: "paid", amount: 420, date: "2026-12-05", description: "Remédio" }),
+];
+
+describe("agruparRepasses", () => {
+  const repasses = agruparRepasses([...moletom, ...concurso, ...jantar, ...pai], "2026-12-17");
+  const porId = (id: string) => repasses.find((r) => r.id === id)!;
+
+  it("um repasse por repasse_id, da data do gasto mais nova para a mais antiga", () => {
+    expect(repasses.map((r) => r.id)).toEqual(["r1", "r3", "r2", "r4"]);
+  });
+
+  it("soma o valor, o devolvido e o que falta, e acha a próxima devolução", () => {
+    const r = porId("r1");
+    expect(r).toMatchObject({ pessoa: "Mãe", amigo: false, descricao: "Moletom", data: "2026-12-17", valorCents: 60000, devolvidoCents: 0, faltaCents: 60000, quitado: false, atrasada: false });
+    expect(r.devolucoes.map((d) => d.id)).toEqual(["d1", "d2", "d3"]);
+    expect(r.proxima).toMatchObject({ indice: 1, total: 3 });
+    expect(r.proxima?.tx.id).toBe("d1");
+  });
+
+  it("devolução pendente com data passada fica atrasada", () => {
+    const r = porId("r2");
+    expect(r).toMatchObject({ devolvidoCents: 20000, faltaCents: 5000, atrasada: true });
+    expect(r.proxima).toMatchObject({ indice: 2, total: 2 });
+  });
+
+  it("sem devolução pendente está quitado", () => {
+    expect(porId("r4")).toMatchObject({ quitado: true, proxima: null, faltaCents: 0, devolvidoCents: 42000 });
+  });
+
+  it("amigo é quem não é Mãe, Pai ou Irmã", () => {
+    expect(porId("r3").amigo).toBe(true);
+  });
+
+  it("sem o gasto, a descrição vem da devolução, sem o (i/N)", () => {
+    const [r] = agruparRepasses([moletom[1], moletom[2]], "2026-12-17");
+    expect(r).toMatchObject({ descricao: "Moletom", gasto: null, valorCents: 0, data: "2027-01-10" });
+  });
+});
+
+describe("resumoPorPessoa", () => {
+  const repasses = agruparRepasses([...moletom, ...concurso, ...jantar, ...pai], "2026-12-17");
+
+  it("soma por pessoa, com quem deve mais primeiro", () => {
+    expect(resumoPorPessoa(repasses)).toEqual([
+      { pessoa: "Mãe", amigo: false, gastouCents: 85000, devolvidoCents: 20000, faltaCents: 65000, atrasados: 1 },
+      { pessoa: "João", amigo: true, gastouCents: 10000, devolvidoCents: 0, faltaCents: 10000, atrasados: 0 },
+      { pessoa: "Pai", amigo: false, gastouCents: 42000, devolvidoCents: 42000, faltaCents: 0, atrasados: 0 },
+    ]);
+  });
+});
+
+describe("recebidoNoMes e nomesDeAmigos", () => {
+  const repasses = agruparRepasses([...moletom, ...concurso, ...jantar, ...pai], "2026-12-17");
+
+  it("recebido no mês soma as devoluções recebidas com data no mês", () => {
+    expect(recebidoNoMes(repasses, "2026-12")).toBe(42000);
+    expect(recebidoNoMes(repasses, "2026-11")).toBe(20000);
+  });
+
+  it("os amigos já usados, do mais recente, sem repetir", () => {
+    const outro = agruparRepasses(
+      [...jantar, linha({ id: "g9", repasse_id: "r9", repasse_pessoa: "Pedro", date: "2026-09-01" }), linha({ id: "g8", repasse_id: "r8", repasse_pessoa: "João", date: "2026-08-01" })],
+      "2026-12-17",
+    );
+    expect(nomesDeAmigos(outro)).toEqual(["João", "Pedro"]);
+  });
+});
+
+describe("quem é amigo e o que é repasse", () => {
+  it("ehAmigo", () => {
+    expect(ehAmigo("Mãe")).toBe(false);
+    expect(ehAmigo("Pai")).toBe(false);
+    expect(ehAmigo("Irmã")).toBe(false);
+    expect(ehAmigo("João")).toBe(true);
+  });
+
+  it("isRepasse", () => {
+    expect(isRepasse({ repasse_id: "r1" })).toBe(true);
+    expect(isRepasse({ repasse_id: null })).toBe(false);
+    expect(isRepasse({})).toBe(false);
+  });
+});

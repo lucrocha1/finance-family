@@ -32,6 +32,9 @@ export type TransactionRow = {
   transfer_group_id?: string | null;
   investment_id?: string | null;
   transfer_direction?: string | null;
+  /** Liga o gasto de um repasse às devoluções (lib/repasses.ts). */
+  repasse_id?: string | null;
+  repasse_pessoa?: string | null;
   categories?: (Related & { color?: string | null; type?: string | null; icon?: string | null }) | Related[] | null;
   accounts?: (Related & { institution?: string | null }) | Related[] | null;
   cards?: (Related & { brand?: string | null }) | Related[] | null;
