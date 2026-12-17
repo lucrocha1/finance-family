@@ -33,3 +33,6 @@ dist-ssr
 
 # mockups do brainstorming
 .superpowers/
+
+# Supabase CLI
+supabase/.temp/
