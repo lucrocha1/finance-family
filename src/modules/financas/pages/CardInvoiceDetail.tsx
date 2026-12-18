@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CalendarClock, Gift } from "lucide-react";
+import { ArrowLeft, CalendarClock } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { EmptyState } from "@/components/base/EmptyState";
@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { lerComprasDosCartoes, lerPagamentosDeFatura } from "@/modules/financas/components/cartoes/carga";
+import { BeneficiosView } from "@/modules/financas/components/cartoes/BeneficiosView";
 import { CartaoCabecalho } from "@/modules/financas/components/cartoes/CartaoCabecalho";
 import { CartaoFormDialog } from "@/modules/financas/components/cartoes/CartaoFormDialog";
 import { hojeLocalIso, normalizarCartao, type CartaoBase, type CompraLinha } from "@/modules/financas/components/cartoes/cartao";
@@ -20,6 +21,7 @@ import { FaturaCompras } from "@/modules/financas/components/cartoes/FaturaCompr
 import { FaturaResumo } from "@/modules/financas/components/cartoes/FaturaResumo";
 import { FaturasFaixa } from "@/modules/financas/components/cartoes/FaturasFaixa";
 import { PagarFaturaDialog } from "@/modules/financas/components/cartoes/PagarFaturaDialog";
+import { useBeneficios } from "@/modules/financas/hooks/useBeneficios";
 import { computeSpentByCard, type CardCommitment } from "@/modules/financas/lib/cardSpent";
 import { acharPagamento, faturaInicial, montarFaturas, type PagamentoFatura } from "@/modules/financas/lib/faturas";
 
@@ -53,6 +55,8 @@ const CardInvoiceDetailPage = () => {
   const [payOpen, setPayOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [desfazendo, setDesfazendo] = useState(false);
+  const ano = Number(hojeIso.slice(0, 4));
+  const beneficios = useBeneficios(id, ano);
 
   const loadData = useCallback(async () => {
     if (!user?.id || !id) {
@@ -151,7 +155,17 @@ const CardInvoiceDetailPage = () => {
         onChange={(valor) => setParams(valor === "beneficios" ? { aba: "beneficios" } : {}, { replace: true })}
         options={[
           { value: "faturas", label: "Faturas" },
-          { value: "beneficios", label: "Benefícios" },
+          {
+            value: "beneficios",
+            label: (
+              <>
+                Benefícios
+                {!beneficios.erro && beneficios.beneficios.length > 0 && (
+                  <span className="ml-1.5 tabular-nums text-muted-foreground">{beneficios.beneficios.length}</span>
+                )}
+              </>
+            ),
+          },
         ]}
       />
 
@@ -182,7 +196,19 @@ const CardInvoiceDetailPage = () => {
           </>
         )
       ) : (
-        <EmptyState icon={Gift} title="Benefícios" description="Em construção." />
+        <BeneficiosView
+          beneficios={beneficios.beneficios}
+          usos={beneficios.usos}
+          erro={beneficios.erro}
+          carregando={beneficios.carregando}
+          totalFaturaAberta={faturas.find((f) => f.situacao === "aberta")?.total ?? 0}
+          ano={ano}
+          hojeIso={hojeIso}
+          onSalvar={beneficios.salvar}
+          onExcluir={beneficios.excluir}
+          onRegistrarUso={beneficios.registrarUso}
+          onExcluirUso={beneficios.excluirUso}
+        />
       )}
 
       <CompraEditDialog
