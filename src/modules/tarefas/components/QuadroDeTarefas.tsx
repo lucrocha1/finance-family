@@ -1,11 +1,12 @@
-import { KanbanBoard } from "@/components/base/KanbanBoard";
+import { KanbanBoard, type KanbanTone } from "@/components/base/KanbanBoard";
 import { fechadasRecentes } from "../lib/filtros";
 import { compararTarefas } from "../lib/ordem";
 import { STATUS_LABEL, type Task, type TaskStatus } from "../lib/tipos";
 import type { ChecklistResumo } from "./TarefaDetalhes";
 import { TarefaCartao } from "./TarefaCartao";
 
-const COLUNAS: TaskStatus[] = ["a_fazer", "fazendo", "feito"];
+const COLUNAS = ["a_fazer", "fazendo", "feito"] as const satisfies readonly TaskStatus[];
+const TOM_DA_COLUNA: Record<(typeof COLUNAS)[number], KanbanTone> = { a_fazer: "warning", fazendo: "data", feito: "success" };
 
 export const QuadroDeTarefas = ({
   tarefas,
@@ -26,6 +27,7 @@ export const QuadroDeTarefas = ({
   const colunas = COLUNAS.map((status) => ({
     id: status,
     title: STATUS_LABEL[status],
+    tone: TOM_DA_COLUNA[status],
     items: status === "feito" ? feitas : tarefas.filter((t) => t.status === status).sort(compararTarefas),
   }));
 

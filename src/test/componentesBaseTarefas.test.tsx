@@ -66,6 +66,24 @@ describe("KanbanBoard", () => {
     for (const t of ["A fazer", "Fazendo", "Feito"]) expect(screen.getByText(t)).toBeInTheDocument();
   });
 
+  it("pinta a coluna pelo tom e usa neutro quando não tem", () => {
+    render(
+      <KanbanBoard
+        columns={[
+          { id: "a", title: "Pendente", tone: "warning", items: [] as string[] },
+          { id: "b", title: "Sem tom", items: [] as string[] },
+        ]}
+        getKey={(i) => i}
+        renderCard={(i) => <span>{i}</span>}
+        onMove={vi.fn()}
+      />,
+    );
+    const pendente = screen.getByRole("region", { name: "Pendente" });
+    expect(pendente).toHaveAttribute("data-tone", "warning");
+    expect(pendente.className).toContain("border-t-warning/70");
+    expect(screen.getByRole("region", { name: "Sem tom" })).toHaveAttribute("data-tone", "neutral");
+  });
+
   it("soltar noutra coluna chama onMove e mostra 'Solte aqui' no alvo", () => {
     const onMove = setup();
     const dataTransfer = fakeDt();

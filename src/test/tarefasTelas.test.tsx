@@ -213,7 +213,8 @@ describe("Tarefas", () => {
     mockTarefas(LISTA);
     abrir("/tarefas");
     fireEvent.click(screen.getByRole("button", { name: "Quadro" }));
-    for (const coluna of ["A fazer", "Fazendo", "Feito"]) expect(screen.getByRole("region", { name: coluna })).toBeInTheDocument();
+    const tons = { "A fazer": "warning", Fazendo: "data", Feito: "success" };
+    for (const [coluna, tom] of Object.entries(tons)) expect(screen.getByRole("region", { name: coluna })).toHaveAttribute("data-tone", tom);
     expect(localStorage.getItem("flow.tarefas.vista")).toBe("quadro");
   });
 
