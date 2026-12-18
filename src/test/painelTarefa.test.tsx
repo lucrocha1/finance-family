@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -124,6 +126,15 @@ describe("CampoData", () => {
     fireEvent.click(screen.getByRole("button", { name: "Quando fazer" }));
     fireEvent.click(screen.getByRole("button", { name: "Sem data" }));
     expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it("o balão do calendário é sólido, sem vidro", () => {
+    render(<CampoData label="Quando fazer" valor={null} hoje="2026-12-17" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quando fazer" }));
+    expect(screen.getByRole("dialog")).toHaveClass("popover-solido");
+    // As duas regras usam !important: a do balão sólido tem que vir depois da do vidro para ganhar.
+    const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
+    expect(css.indexOf(".popover-solido {")).toBeGreaterThan(css.indexOf(".bg-popover {"));
   });
 });
 

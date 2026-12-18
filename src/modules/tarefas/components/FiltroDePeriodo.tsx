@@ -55,7 +55,7 @@ export const FiltroDePeriodo = ({ periodo, hoje, onChange }: FiltroDePeriodoProp
           <span className={cn(periodo.tipo === "personalizado" && "tabular-nums")}>{texto}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto border-border bg-popover p-0">
+      <PopoverContent align="end" className="popover-solido w-auto border-border p-0">
         <div role="group" aria-label="Períodos" className="grid grid-cols-2 gap-1 border-b border-border p-2">
           {PERIODOS_RAPIDOS.map((tipo) => (
             <Button

@@ -46,7 +46,7 @@ const CampoData = ({ id, label, value, onChange, prefixo }: { id: string; label:
         <span className="tabular-nums">{dataDe(value).toLocaleDateString("pt-BR")}</span>
       </Button>
     </PopoverTrigger>
-    <PopoverContent align="start" className="w-auto border-border bg-popover p-0">
+    <PopoverContent align="start" className="popover-solido w-auto border-border p-0">
       <Calendar mode="single" selected={dataDe(value)} onSelect={(date) => date && onChange(isoDe(date))} initialFocus className="pointer-events-auto p-3" />
     </PopoverContent>
   </Popover>
