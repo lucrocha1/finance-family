@@ -60,8 +60,8 @@ describe("EntregaveisDoProjeto", () => {
     ],
     hoje: HOJE,
     somenteLeitura: false,
-    onCriar: vi.fn(),
-    onAtualizar: vi.fn(),
+    onCriar: vi.fn(async () => true),
+    onAtualizar: vi.fn(async () => true),
     onMover: vi.fn(),
     onApagar: vi.fn(),
   });
@@ -83,6 +83,25 @@ describe("EntregaveisDoProjeto", () => {
     fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Prova de Cálculo" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(p.onCriar).toHaveBeenCalledWith("Prova de Cálculo");
+  });
+
+  it("se não gravar, o formulário fica aberto com o que foi digitado", async () => {
+    const p = props();
+    p.onCriar = vi.fn(async () => false);
+    render(<EntregaveisDoProjeto {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: "Novo entregável" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Prova de Cálculo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(p.onCriar).toHaveBeenCalled());
+    expect(screen.getByLabelText("Nome")).toHaveValue("Prova de Cálculo");
+  });
+
+  it("gravou: o formulário fecha", async () => {
+    render(<EntregaveisDoProjeto {...props()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Novo entregável" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "X" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByLabelText("Nome")).toBeNull());
   });
 
   it("sem nome o Salvar fica desligado", () => {
@@ -162,7 +181,7 @@ function mocks(opc: { tarefas?: Task[]; entregaveis?: Deliverable[]; projeto?: P
   const entApi = {
     entregaveis: opc.entregaveis ?? [MACRO], loading: false,
     criar: vi.fn(async (_p: string, name: string) => entregavel({ id: "e9", name })),
-    atualizar: vi.fn(async () => true), mover: vi.fn(async () => {}), apagar: vi.fn(async () => {}), recarregar: vi.fn(async () => {}),
+    atualizar: vi.fn(async () => true), mover: vi.fn(async () => {}), apagar: vi.fn(async () => true), recarregar: vi.fn(async () => {}),
   };
   vi.mocked(useEntregaveis).mockReturnValue(entApi as unknown as ReturnType<typeof useEntregaveis>);
   return { tarefasApi, entApi };
@@ -206,10 +225,20 @@ describe("Projeto com entregáveis", () => {
     await waitFor(() => expect(tarefasApi.criar).toHaveBeenCalledWith({ title: "Avulsa" }));
   });
 
-  it("o cartão do quadro e a linha da lista mostram o nome do entregável", () => {
+  it("a linha da tarefa na lista mostra o nome do entregável como contexto", () => {
     mocks();
     abrirProjeto();
-    expect(screen.getAllByText("Trabalho de Macro").length).toBeGreaterThan(1);
+    const linha = screen.getByText("Ler artigo").closest("div.rounded-lg") as HTMLElement;
+    expect(within(linha).getByText("Trabalho de Macro")).toBeInTheDocument();
+    expect(within(screen.getByText("Solta").closest("div.rounded-lg") as HTMLElement).queryByText("Trabalho de Macro")).toBeNull();
+  });
+
+  it("o cartão do quadro mostra o nome do entregável", () => {
+    localStorage.setItem("flow.tarefas.vista", "quadro");
+    mocks();
+    abrirProjeto();
+    const cartao = screen.getByText("Ler artigo").closest("div.rounded-lg") as HTMLElement;
+    expect(within(cartao).getByText("Trabalho de Macro")).toBeInTheDocument();
   });
 
   it("apagar o entregável pela lateral relê as tarefas", async () => {
@@ -222,6 +251,20 @@ describe("Projeto com entregáveis", () => {
     fireEvent.click(within(alerta).getByRole("button", { name: "Apagar" }));
     await waitFor(() => expect(entApi.apagar).toHaveBeenCalledWith("e1"));
     await waitFor(() => expect(tarefasApi.recarregar).toHaveBeenCalled());
+    expect(entApi.apagar.mock.invocationCallOrder[0]).toBeLessThan(tarefasApi.recarregar.mock.invocationCallOrder[0]);
+  });
+
+  it("se apagar falhar, as tarefas não são relidas", async () => {
+    const { tarefasApi, entApi } = mocks();
+    entApi.apagar.mockResolvedValue(false);
+    abrirProjeto();
+    fireEvent.click(screen.getByRole("button", { name: "Trabalho de Macro" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    const alerta = await screen.findByRole("alertdialog");
+    fireEvent.click(within(alerta).getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(entApi.apagar).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(tarefasApi.recarregar).not.toHaveBeenCalled();
   });
 
   it("projeto concluído não deixa criar entregável nem tarefa dentro dele", () => {

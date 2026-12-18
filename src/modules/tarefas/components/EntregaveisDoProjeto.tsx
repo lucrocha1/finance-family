@@ -13,10 +13,11 @@ export type EntregaveisDoProjetoProps = {
   tarefas: Task[];
   hoje: string;
   somenteLeitura: boolean;
-  onCriar: (name: string, due_date?: string | null) => void;
-  onAtualizar: (id: string, patch: { name?: string; due_date?: string | null }) => void;
+  /** Os dois devolvem se gravou (o dialog só fecha se sim). */
+  onCriar: (name: string, due_date?: string | null) => Promise<boolean>;
+  onAtualizar: (id: string, patch: { name?: string; due_date?: string | null }) => Promise<boolean>;
   onMover: (id: string, direcao: "cima" | "baixo") => void;
-  onApagar: (id: string) => void;
+  onApagar: (id: string) => Promise<boolean> | void;
 };
 
 // O bloco "Entregáveis" da lateral do projeto: nome, feitas/total, prazo, ordem; criar, editar e apagar.
@@ -51,7 +52,7 @@ export const EntregaveisDoProjeto = ({ entregaveis, tarefas, hoje, somenteLeitur
                       {e.name}
                     </button>
                   )}
-                  {completo && <Check aria-label="Concluído" className="h-3.5 w-3.5 shrink-0 text-success" />}
+                  {completo && <Check role="img" aria-label="Concluído" className="h-3.5 w-3.5 shrink-0 text-success" />}
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <span className="tabular-nums text-muted-foreground">
@@ -92,17 +93,25 @@ export const EntregaveisDoProjeto = ({ entregaveis, tarefas, hoje, somenteLeitur
             aberto={dialogo !== null && (dialogo === "novo" || !!editando)}
             entregavel={editando}
             tarefasDele={editando ? tarefas.filter((t) => t.deliverable_id === editando.id).length : 0}
-            onSalvar={({ name, due_date }) => {
+            onSalvar={async ({ name, due_date }) => {
+              let gravou = true;
               if (editando) {
                 const patch: { name?: string; due_date?: string | null } = {};
                 if (name !== editando.name) patch.name = name;
                 if (due_date !== editando.due_date) patch.due_date = due_date;
-                if (Object.keys(patch).length > 0) onAtualizar(editando.id, patch);
-              } else if (due_date) onCriar(name, due_date);
-              else onCriar(name);
-              setDialogo(null);
+                if (Object.keys(patch).length > 0) gravou = await onAtualizar(editando.id, patch);
+              } else gravou = due_date ? await onCriar(name, due_date) : await onCriar(name);
+              if (gravou) setDialogo(null);
+              return gravou;
             }}
-            onApagar={editando ? () => (onApagar(editando.id), setDialogo(null)) : undefined}
+            onApagar={
+              editando
+                ? () => {
+                    void onApagar(editando.id);
+                    setDialogo(null);
+                  }
+                : undefined
+            }
             onFechar={() => setDialogo(null)}
           />
         </>

@@ -39,7 +39,8 @@ export const EntregavelDialog = ({
   entregavel?: Deliverable;
   /** Quantas tarefas o entregável tem (as que ficam sem entregável ao apagar). */
   tarefasDele: number;
-  onSalvar: (dados: DadosDoEntregavel) => void;
+  /** Devolve se gravou: se não, o formulário fica aberto com o que foi digitado. */
+  onSalvar: (dados: DadosDoEntregavel) => Promise<boolean>;
   onApagar?: () => void;
   onFechar: () => void;
 }) => {
@@ -58,8 +59,15 @@ export const EntregavelDialog = ({
   }, [aberto]);
 
   const podeSalvar = name.trim() !== "";
-  const salvar = () => {
-    if (podeSalvar) onSalvar({ name: name.trim(), due_date: prazo });
+  const [salvando, setSalvando] = useState(false);
+  const salvar = async () => {
+    if (!podeSalvar || salvando) return;
+    setSalvando(true);
+    try {
+      await onSalvar({ name: name.trim(), due_date: prazo });
+    } finally {
+      setSalvando(false);
+    }
   };
 
   return (
@@ -79,7 +87,7 @@ export const EntregavelDialog = ({
                 maxLength={120}
                 autoFocus
                 onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => enterQueConfirma(e) && (e.preventDefault(), salvar())}
+                onKeyDown={(e) => enterQueConfirma(e) && (e.preventDefault(), void salvar())}
                 className="text-sm text-foreground"
               />
             </label>
@@ -100,7 +108,7 @@ export const EntregavelDialog = ({
               <Button type="button" variant="ghost" onClick={onFechar}>
                 Cancelar
               </Button>
-              <Button type="button" disabled={!podeSalvar} onClick={salvar}>
+              <Button type="button" disabled={!podeSalvar || salvando} onClick={() => void salvar()}>
                 Salvar
               </Button>
             </div>

@@ -35,10 +35,10 @@ export function useEntregaveis(opcoes: { projectId?: string } = {}) {
     void recarregar();
   }, [recarregar]);
 
-  const criar = async (projeto: string, name: string): Promise<Deliverable | null> => {
+  const criar = async (projeto: string, name: string, due_date?: string | null): Promise<Deliverable | null> => {
     if (!requireUser(user?.id)) return null;
     const position = ref.current.filter((e) => e.project_id === projeto).reduce((m, e) => Math.max(m, e.position), -1) + 1;
-    const { data, error } = await supabase.from("deliverables").insert({ project_id: projeto, name, position }).select(COLUNAS).single();
+    const { data, error } = await supabase.from("deliverables").insert({ project_id: projeto, name, position, ...(due_date ? { due_date } : {}) }).select(COLUNAS).single();
     if (error || !data) {
       toast.error(ERRO);
       return null;
@@ -92,16 +92,18 @@ export function useEntregaveis(opcoes: { projectId?: string } = {}) {
     }
   };
 
-  const apagar = async (id: string) => {
-    if (!requireUser(user?.id)) return;
+  const apagar = async (id: string): Promise<boolean> => {
+    if (!requireUser(user?.id)) return false;
     const antes = ref.current.find((e) => e.id === id);
-    if (!antes) return;
+    if (!antes) return false;
     mudar((l) => l.filter((e) => e.id !== id));
     const { error } = await supabase.from("deliverables").delete().eq("id", id);
     if (error) {
       mudar((l) => (l.some((e) => e.id === id) ? l : [...l, antes].sort(porPosicao)));
       toast.error(ERRO);
+      return false;
     }
+    return true;
   };
 
   return { entregaveis, loading, criar, atualizar, mover, apagar, recarregar };

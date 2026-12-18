@@ -129,14 +129,10 @@ const ProjetoPage = () => {
   const novaNoEntregavel = novaEm && (novaEm.id === null || nomeDoEntregavel(novaEm) !== undefined) ? novaEm : null;
   const nomesDosEntregaveis = new Map(entregaveis.map((e) => [e.id, e.name]));
 
-  const criarEntregavel = async (name: string, due_date?: string | null) => {
-    const novo = await entregaveisApi.criar(id, name);
-    if (novo && due_date) await entregaveisApi.atualizar(novo.id, { due_date });
-  };
-  // O banco deixa as tarefas do entregável sem ele: a lista relê.
+  const criarEntregavel = async (name: string, due_date?: string | null) => (await entregaveisApi.criar(id, name, due_date)) !== null;
+  // O banco deixa as tarefas do entregável sem ele: a lista relê, mas só se apagou.
   const apagarEntregavel = async (entregavelId: string) => {
-    await entregaveisApi.apagar(entregavelId);
-    await tarefasApi.recarregar();
+    if (await entregaveisApi.apagar(entregavelId)) await tarefasApi.recarregar();
   };
 
   return (
@@ -253,8 +249,8 @@ const ProjetoPage = () => {
             entregaveis,
             hoje,
             somenteLeitura: concluido,
-            onCriar: (name, due_date) => void criarEntregavel(name, due_date),
-            onAtualizar: (entregavelId, patch) => void entregaveisApi.atualizar(entregavelId, patch),
+            onCriar: criarEntregavel,
+            onAtualizar: entregaveisApi.atualizar,
             onMover: (entregavelId, direcao) => void entregaveisApi.mover(entregavelId, direcao),
             onApagar: (entregavelId) => void apagarEntregavel(entregavelId),
           }}

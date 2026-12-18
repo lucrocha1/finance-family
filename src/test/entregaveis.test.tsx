@@ -116,6 +116,15 @@ describe("useEntregaveis", () => {
     expect(result.current.entregaveis.map((e) => e.id)).toEqual(["e1", "e2", "e3"]);
   });
 
+  it("criar com prazo manda due_date no mesmo insert", async () => {
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    db.rows.deliverables = [{ id: "e3", project_id: "p1", name: "C", due_date: "2026-12-30", position: 2, created_at: "2026-12-02T00:00:00Z" }];
+    await act(async () => { await result.current.criar("p1", "C", "2026-12-30"); });
+    expect(db.calls.filter((c) => c.op === "insert")).toHaveLength(1);
+    expect(db.calls.find((c) => c.op === "insert")?.payload).toEqual({ project_id: "p1", name: "C", position: 2, due_date: "2026-12-30" });
+  });
+
   it("mover troca a position com o vizinho", async () => {
     const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
     await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
