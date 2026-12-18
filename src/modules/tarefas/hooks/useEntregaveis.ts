@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
 import type { Deliverable } from "../lib/tipos";
-import { useLista } from "./useLista";
+import { soAsChaves, useLista } from "./useLista";
 
 const ERRO = "Não deu para salvar. Tente de novo.";
 const COLUNAS = "id, project_id, name, due_date, position, created_at";
@@ -18,10 +18,14 @@ export function useEntregaveis(opcoes: { projectId?: string } = {}) {
   const [entregaveis, ref, mudar] = useLista<Deliverable>();
   const [loading, setLoading] = useState(true);
 
+  const pedido = useRef(0);
+
   const recarregar = useCallback(async () => {
+    const meu = ++pedido.current;
     let q = supabase.from("deliverables").select(COLUNAS);
     if (projectId) q = q.eq("project_id", projectId);
     const { data, error } = await q.order("position").order("created_at");
+    if (meu !== pedido.current) return;
     if (error) toast.error("Não deu para carregar os entregáveis.");
     else mudar(() => (data ?? []) as Deliverable[]);
     setLoading(false);
@@ -47,10 +51,11 @@ export function useEntregaveis(opcoes: { projectId?: string } = {}) {
     if (!requireUser(user?.id)) return false;
     const antes = ref.current.find((e) => e.id === id);
     if (!antes) return false;
+    const desfazer = soAsChaves(antes, Object.keys(patch));
     mudar((l) => l.map((e) => (e.id === id ? { ...e, ...patch } : e)));
     const { error } = await supabase.from("deliverables").update(patch).eq("id", id);
     if (error) {
-      mudar((l) => l.map((e) => (e.id === id ? antes : e)));
+      mudar((l) => l.map((e) => (e.id === id ? { ...e, ...desfazer } : e)));
       toast.error(ERRO);
       return false;
     }
@@ -76,6 +81,12 @@ export function useEntregaveis(opcoes: { projectId?: string } = {}) {
       supabase.from("deliverables").update({ position: atual.position }).eq("id", vizinho.id),
     ]);
     if (resultados.some((r) => r.error)) {
+      // Volta as duas posições antes de reler; se a releitura falhar, a tela não fica com a troca.
+      mudar((l) =>
+        l
+          .map((e) => (e.id === atual.id ? { ...e, position: atual.position } : e.id === vizinho.id ? { ...e, position: vizinho.position } : e))
+          .sort(porPosicao),
+      );
       toast.error(ERRO);
       await recarregar();
     }

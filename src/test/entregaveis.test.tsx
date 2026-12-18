@@ -137,4 +137,63 @@ describe("useEntregaveis", () => {
     expect(result.current.entregaveis[0].name).toBe("A");
     expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
   });
+
+  it("criar devolve null e avisa quando o banco recusa", async () => {
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    db.responder = (c) => (c.op === "insert" ? { data: null, error: { message: "negado" } } : { data: db.rows[c.table], error: null });
+    let r: unknown = "x";
+    await act(async () => { r = await result.current.criar("p1", "C"); });
+    expect(r).toBeNull();
+    expect(result.current.entregaveis).toHaveLength(2);
+    expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
+  });
+
+  it("apagar volta o entregável se o banco recusar", async () => {
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    db.responder = (c) => (c.op === "delete" ? { data: null, error: { message: "negado" } } : { data: db.rows[c.table], error: null });
+    await act(async () => { await result.current.apagar("e1"); });
+    expect(result.current.entregaveis.map((e) => e.id)).toEqual(["e1", "e2"]);
+    expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
+  });
+
+  it("mover com falha volta as posições mesmo se a releitura também falhar", async () => {
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    db.responder = () => ({ data: null, error: { message: "fora" } });
+    await act(async () => { await result.current.mover("e2", "cima"); });
+    expect(result.current.entregaveis.map((e) => [e.id, e.position])).toEqual([["e1", 0], ["e2", 1]]);
+    expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
+  });
+
+  it("mover nas pontas não grava nada", async () => {
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    await act(async () => { await result.current.mover("e1", "cima"); await result.current.mover("e2", "baixo"); });
+    expect(db.calls.filter((c) => c.op === "update")).toHaveLength(0);
+  });
+
+  it("mover só troca com vizinho do mesmo projeto", async () => {
+    db.rows.deliverables = [
+      { id: "e1", project_id: "p1", name: "A", due_date: null, position: 0, created_at: "2026-12-01T00:00:00Z" },
+      { id: "x1", project_id: "p2", name: "X", due_date: null, position: 1, created_at: "2026-12-01T00:00:00Z" },
+      { id: "e2", project_id: "p1", name: "B", due_date: null, position: 2, created_at: "2026-12-01T00:00:00Z" },
+    ];
+    const { result } = renderHook(() => useEntregaveis());
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(3));
+    await act(async () => { await result.current.mover("e2", "cima"); });
+    const ups = db.calls.filter((c) => c.op === "update");
+    expect(ups.map((c) => c.filters.id).sort()).toEqual(["e1", "e2"]);
+    expect(result.current.entregaveis.find((e) => e.id === "x1")?.position).toBe(1);
+  });
+
+  it("atualizar com falha desfaz só o campo que mudou", async () => {
+    db.updateError = { message: "negado" };
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    await act(async () => { await result.current.atualizar("e1", { due_date: "2026-12-30" }); });
+    expect(result.current.entregaveis[0].due_date).toBeNull();
+    expect(result.current.entregaveis[0].name).toBe("A");
+  });
 });
