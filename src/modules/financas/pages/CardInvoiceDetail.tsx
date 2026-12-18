@@ -16,6 +16,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cardGradient } from "@/modules/financas/lib/cardColors";
 import { computeSpentByCard, type CardSpentResult } from "@/modules/financas/lib/cardSpent";
+import { cicloQueFechaEm, type Fatura } from "@/modules/financas/lib/faturas";
+import { PagarFaturaDialog } from "@/modules/financas/components/cartoes/PagarFaturaDialog";
 import { toCategorySlices, type SliceInput } from "@/lib/categorySlices";
 import { usageBarClass } from "@/lib/usageBar";
 import { cn } from "@/lib/utils";
@@ -124,9 +126,6 @@ const CardInvoiceDetailPage = () => {
 
   const [accounts, setAccounts] = useState<Array<{ id: string; name: string }>>([]);
   const [payOpen, setPayOpen] = useState(false);
-  const [payAccountId, setPayAccountId] = useState<string>("");
-  const [payDate, setPayDate] = useState<string>(toISODate(new Date()));
-  const [payAmountDigits, setPayAmountDigits] = useState("");
   const [paying, setPaying] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -352,61 +351,20 @@ const CardInvoiceDetailPage = () => {
     await loadData();
   };
 
-  const openPayInvoice = () => {
-    if (!card || pendingTotal <= 0) return;
-    setPayAccountId(accounts[0]?.id ?? "");
-    // Data do pagamento = HOJE (o dia em que você está pagando), não o vencimento
-    // da fatura. Continua editável no dialog caso tenha pago em outro dia.
-    setPayDate(toISODate(new Date()));
-    // Valor = total EM ABERTO. Pagamento parcial não é suportado (pagar libera o
-    // limite de todo o ciclo), então usamos o pendente e não o invoiceTotal
-    // (que incluiria compras já pagas) — F2/F9.
-    setPayAmountDigits(String(Math.round(pendingTotal * 100)));
-    setPayOpen(true);
-  };
-
-  const payInvoice = async () => {
-    if (!card || !user?.id || !payAccountId) {
-      toast.error("Selecione uma conta para pagar a fatura");
-      return;
-    }
-    // Paga o total EM ABERTO da fatura. Pagamento parcial não é suportado (pagar
-    // libera o limite de todo o ciclo), então usamos a soma das transações
-    // PENDENTES e marcamos SOMENTE elas como pagas — antes marcava-se todas
-    // (inclusive já pagas) com um valor editável, permitindo pagamento parcial
-    // que sumia com o saldo restante e pagamento duplicado (F2/F9).
-    const pendingTxs = transactions.filter((tx) => tx.status !== "paid");
-    const pendingIds = pendingTxs.map((tx) => tx.id);
-    const amountValue = pendingTxs.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-    if (amountValue <= 0 || pendingIds.length === 0) {
-      toast.error("Esta fatura não tem valor em aberto");
-      return;
-    }
-
-    setPaying(true);
-
-    // Pagamento ATOMICO via RPC: marca as compras como pagas E registra o
-    // "Pagamento Fatura" na mesma transação. Antes eram 2 writes separados — se
-    // o 2º falhava, a fatura ficava repagável e a conta era debitada em dobro.
-    const { error: payError } = await supabase.rpc("pay_card_invoice", {
-      p_description: `Pagamento Fatura — ${card.name} (${formatMonthYear(selectedInvoiceMonth)})`,
-      p_amount: amountValue,
-      p_date: payDate,
-      p_account_id: payAccountId,
-      p_pending_ids: pendingIds,
-    });
-
-    if (payError) {
-      setPaying(false);
-      toast.error(payError.message || "Falha ao registrar pagamento");
-      return;
-    }
-
-    setPaying(false);
-    setPayOpen(false);
-    toast.success("Fatura paga!");
-    await loadData();
-  };
+  // A fatura escolhida no formato de lib/faturas, para o PagarFaturaDialog.
+  const faturaAtual = useMemo<Fatura | null>(() => {
+    if (!card) return null;
+    const ciclo = cicloQueFechaEm(Number(card.closing_day || 1), Number(card.due_day || 1), selectedInvoiceMonth.getFullYear(), selectedInvoiceMonth.getMonth());
+    const pendentes = transactions.filter((tx) => tx.status !== "paid");
+    return {
+      ...ciclo,
+      total: invoiceTotal,
+      pendente: pendingTotal,
+      compras: transactions.length,
+      idsPendentes: pendentes.map((tx) => tx.id),
+      situacao: pendingTotal > 0 ? "a_pagar" : "paga",
+    };
+  }, [card, invoiceTotal, pendingTotal, selectedInvoiceMonth, transactions]);
 
   // Desfaz o pagamento da fatura (ATÔMICO via RPC): reabre as compras do ciclo e
   // remove o lançamento "Pagamento Fatura", creditando a conta de volta.
@@ -472,7 +430,7 @@ const CardInvoiceDetailPage = () => {
           <ChevronRight className="h-4 w-4" />
         </Button>
         {pendingTotal > 0 && (
-          <Button onClick={openPayInvoice} className="ml-3 h-9 rounded-lg">
+          <Button onClick={() => setPayOpen(true)} className="ml-3 h-9 rounded-lg">
             Pagar Fatura
           </Button>
         )}
@@ -676,69 +634,15 @@ const CardInvoiceDetailPage = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={payOpen} onOpenChange={setPayOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Pagar Fatura — {card.name}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <p className="text-sm text-muted-foreground">
-              Cria uma despesa na conta selecionada e marca todas as parcelas desta fatura como pagas (libera o limite do cartão).
-            </p>
-
-            <div className="space-y-2">
-              <Label>Conta de débito</Label>
-              {accounts.length === 0 ? (
-                <p className="text-sm text-destructive">Nenhuma conta cadastrada. Cadastre uma conta antes de pagar a fatura.</p>
-              ) : (
-                <Select value={payAccountId} onValueChange={setPayAccountId}>
-                  <SelectTrigger className="h-[42px] rounded-lg border-border bg-secondary text-foreground">
-                    <SelectValue placeholder="Selecione" />
-                  </SelectTrigger>
-                  <SelectContent className="border-border bg-card text-card-foreground">
-                    {accounts.map((account) => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label>Valor</Label>
-              <Input
-                inputMode="numeric"
-                readOnly
-                value={ptCurrency.format(Number(payAmountDigits || "0") / 100)}
-                className="h-[42px] rounded-lg border-border bg-secondary text-muted-foreground"
-              />
-              <p className="text-xs text-muted-foreground">Valor em aberto da fatura. Pagar quita a fatura inteira e libera o limite — pagamento parcial não é suportado.</p>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Data do pagamento</Label>
-              <Input
-                type="date"
-                value={payDate}
-                onChange={(event) => setPayDate(event.target.value)}
-                className="h-[42px] rounded-lg border-border bg-secondary text-foreground"
-              />
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setPayOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" onClick={() => void payInvoice()} disabled={paying || accounts.length === 0}>
-              {paying ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Confirmar pagamento
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PagarFaturaDialog
+        open={payOpen}
+        onOpenChange={setPayOpen}
+        cartao={{ id: card.id, name: card.name }}
+        fatura={faturaAtual}
+        contas={accounts}
+        hojeIso={toISODate(new Date())}
+        onPago={() => void loadData()}
+      />
     </div>
   );
 };

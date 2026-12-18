@@ -1,31 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
+import { CreditCard, Pencil, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { z } from "zod";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { EmptyState } from "@/components/base/EmptyState";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { CartaoFormDialog } from "@/modules/financas/components/cartoes/CartaoFormDialog";
 import { computeSpentByCard, type CardSpentResult } from "@/modules/financas/lib/cardSpent";
-import { requireUser } from "@/lib/authGuard";
-import { CARD_COLORS, cardDefaultColor, cardGradient, cardOwnColor } from "@/modules/financas/lib/cardColors";
+import { cardGradient } from "@/modules/financas/lib/cardColors";
 import { usageBarClass } from "@/lib/usageBar";
 
 type CardBrand = "visa" | "mastercard" | "elo" | "amex" | "hipercard" | "outro";
@@ -61,19 +46,6 @@ const BRAND_OPTIONS: { value: CardBrand; label: string; icon: string }[] = [
   { value: "outro", label: "Outro", icon: "•" },
 ];
 
-const formSchema = z.object({
-  name: z.string().trim().min(2, "Nome obrigatório").max(80, "Máximo de 80 caracteres"),
-  last4: z
-    .string()
-    .trim()
-    .refine((value) => value === "" || /^\d{4}$/.test(value), "Últimos 4 dígitos devem ter 4 números"),
-  brand: z.enum(["visa", "mastercard", "elo", "amex", "hipercard", "outro"]),
-  creditLimitCents: z.number().int().min(1, "Limite obrigatório"),
-  closingDay: z.number().int().min(1, "Dia inválido").max(31, "Dia inválido"),
-  dueDay: z.number().int().min(1, "Dia inválido").max(31, "Dia inválido"),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-});
-
 const CardsPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -82,20 +54,8 @@ const CardsPage = () => {
   const [cards, setCards] = useState<CardRow[]>([]);
   const [spentMap, setSpentMap] = useState<Map<string, CardSpentResult>>(new Map());
 
-  const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CardRow | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const [name, setName] = useState("");
-  const [last4, setLast4] = useState("");
-  const [brand, setBrand] = useState<CardBrand>("visa");
-  const [creditLimitDigits, setCreditLimitDigits] = useState("");
-  const [closingDay, setClosingDay] = useState("15");
-  const [dueDay, setDueDay] = useState("22");
-  const [color, setColor] = useState(cardDefaultColor("visa"));
-  const [formError, setFormError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user?.id) {
@@ -180,118 +140,14 @@ const CardsPage = () => {
     void loadData();
   }, [loadData]);
 
-  const resetForm = () => {
-    setEditing(null);
-    setName("");
-    setLast4("");
-    setBrand("visa");
-    setCreditLimitDigits("");
-    setClosingDay("15");
-    setDueDay("22");
-    setColor(cardDefaultColor("visa"));
-    setFormError(null);
-  };
-
   const openCreate = () => {
-    resetForm();
-    setOpen(true);
+    setEditing(null);
+    setFormOpen(true);
   };
 
   const openEdit = (card: CardRow) => {
     setEditing(card);
-    setName(card.name ?? "");
-    setLast4((card.last4 ?? "").replace(/\D/g, "").slice(0, 4));
-    setBrand((card.brand ?? "outro") as CardBrand);
-    setCreditLimitDigits(String(Math.round(Number(card.credit_limit || 0) * 100)));
-    setClosingDay(String(card.closing_day ?? 1));
-    setDueDay(String(card.due_day ?? 1));
-    setColor(cardOwnColor(card.color) ?? cardDefaultColor(card.brand));
-    setFormError(null);
-    setOpen(true);
-  };
-
-  const creditLimitCents = Number(creditLimitDigits || "0");
-  const creditLimitLabel = ptCurrency.format(creditLimitCents / 100);
-
-  const canSave = name.trim().length >= 2 && creditLimitCents > 0 && Number(closingDay) >= 1 && Number(closingDay) <= 31 && Number(dueDay) >= 1 && Number(dueDay) <= 31;
-
-  const saveCard = async () => {
-    const ctx = requireUser(user?.id);
-    if (!ctx) return;
-
-    const parsed = formSchema.safeParse({
-      name,
-      last4,
-      brand,
-      creditLimitCents,
-      closingDay: Number(closingDay),
-      dueDay: Number(dueDay),
-      color,
-    });
-
-    if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message ?? "Dados inválidos");
-      return;
-    }
-
-    setSaving(true);
-    setFormError(null);
-
-    const payloadBase = {
-      name: parsed.data.name,
-      brand: parsed.data.brand,
-      credit_limit: parsed.data.creditLimitCents / 100,
-      closing_day: parsed.data.closingDay,
-      due_day: parsed.data.dueDay,
-      color: parsed.data.color,
-    };
-
-    const payloadWithLast4 = { ...payloadBase, last4: parsed.data.last4 || null };
-    const payloadWithLastDigits = { ...payloadBase, last_digits: parsed.data.last4 || null };
-
-    let result;
-    if (editing) {
-      result = await supabase.from("cards").update(payloadWithLast4).eq("id", editing.id);
-      if (result.error && result.error.message.toLowerCase().includes("last4")) {
-        result = await supabase.from("cards").update(payloadWithLastDigits).eq("id", editing.id);
-      }
-    } else {
-      result = await supabase.from("cards").insert({ ...payloadWithLast4, user_id: ctx.userId });
-      if (result.error && result.error.message.toLowerCase().includes("last4")) {
-        result = await supabase.from("cards").insert({ ...payloadWithLastDigits, user_id: ctx.userId });
-      }
-    }
-
-    setSaving(false);
-
-    if (result.error) {
-      toast.error(result.error.message || "Não foi possível salvar o cartão");
-      return;
-    }
-
-    setOpen(false);
-    toast.success(editing ? "Cartão atualizado!" : "Cartão criado!");
-    await loadData();
-  };
-
-  const deleteCard = async () => {
-    if (!editing) return;
-    setDeleting(true);
-    // Desvincula as transações do cartão antes de excluí-lo: sem isso a FK
-    // bloquearia a exclusão (ou deixaria compras órfãs). Elas viram despesas
-    // avulsas (não afetam saldo — card_id e account_id nulos não entram no
-    // recompute de conta).
-    await supabase.from("transactions").update({ card_id: null }).eq("card_id", editing.id);
-    const { error } = await supabase.from("cards").delete().eq("id", editing.id);
-    setDeleting(false);
-    if (error) {
-      toast.error(error.message || "Não foi possível excluir");
-      return;
-    }
-    setDeleteOpen(false);
-    setOpen(false);
-    toast.success("Cartão excluído!");
-    await loadData();
+    setFormOpen(true);
   };
 
   const cardsWithUsage = useMemo(
@@ -400,144 +256,7 @@ const CardsPage = () => {
         </div>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-[480px] rounded-2xl border bg-card text-card-foreground">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Editar Cartão" : "Novo Cartão"}</DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label>Nome do cartão</Label>
-              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex: Nubank Gold, Itaú Platinum..." className="h-10" />
-            </div>
-
-            <div className="space-y-2">
-              <Label>Últimos 4 dígitos</Label>
-              <Input
-                value={last4}
-                onChange={(event) => setLast4(event.target.value.replace(/\D/g, "").slice(0, 4))}
-                placeholder="0000"
-                maxLength={4}
-                inputMode="numeric"
-                className="h-10"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label>Bandeira</Label>
-              <Select
-                value={brand}
-                onValueChange={(value) => {
-                  const nextBrand = value as CardBrand;
-                  setBrand(nextBrand);
-                  if (!editing) setColor(cardDefaultColor(nextBrand));
-                }}
-              >
-                <SelectTrigger className="h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {BRAND_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      <span className="inline-flex items-center gap-2">
-                        <span className="inline-flex h-5 min-w-6 items-center justify-center rounded bg-secondary px-1 text-[10px] font-semibold">{option.icon}</span>
-                        <span>{option.label}</span>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Limite de crédito</Label>
-              <Input
-                value={creditLimitLabel}
-                onChange={(event) => setCreditLimitDigits(event.target.value.replace(/\D/g, ""))}
-                placeholder="R$ 0,00"
-                inputMode="numeric"
-                className="h-10"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label>Dia de fechamento</Label>
-                <Input value={closingDay} onChange={(event) => setClosingDay(event.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="Ex: 15" inputMode="numeric" className="h-10" />
-              </div>
-              <div className="space-y-2">
-                <Label>Dia de vencimento</Label>
-                <Input value={dueDay} onChange={(event) => setDueDay(event.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="Ex: 22" inputMode="numeric" className="h-10" />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Cor do cartão</Label>
-              <div className="flex flex-wrap gap-2">
-                {CARD_COLORS.map((option) => {
-                  const active = option.toLowerCase() === color.toLowerCase();
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => setColor(option)}
-                      className="relative h-7 w-7 rounded-full border border-white/30 transition-transform hover:scale-105"
-                      style={{ backgroundColor: option }}
-                      aria-label={`Selecionar cor ${option}`}
-                      aria-pressed={active}
-                    >
-                      {active ? <Check className="absolute left-1/2 top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 text-white" /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
-          </div>
-
-          <DialogFooter className="mt-2 flex items-center justify-between sm:justify-between">
-            {editing ? (
-              <Button type="button" variant="destructive" onClick={() => setDeleteOpen(true)}>
-                <Trash2 className="mr-2 h-4 w-4" />
-                Excluir
-              </Button>
-            ) : (
-              <span />
-            )}
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-                Cancelar
-              </Button>
-              <Button type="button" onClick={() => void saveCard()} disabled={!canSave || saving}>
-                {editing ? "Salvar alterações" : "Salvar"}
-              </Button>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Tem certeza?</AlertDialogTitle>
-            <AlertDialogDescription>Transações associadas a este cartão ficarão sem cartão.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive-strong text-white hover:bg-destructive-strong/90"
-              onClick={(event) => {
-                event.preventDefault();
-                if (!deleting) void deleteCard();
-              }}
-            >
-              {deleting ? "Excluindo..." : "Excluir"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <CartaoFormDialog open={formOpen} onOpenChange={setFormOpen} editando={editing} onSalvo={() => void loadData()} />
     </div>
   );
 };
