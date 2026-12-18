@@ -10,16 +10,18 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToday } from "@/hooks/useToday";
 import { AreasDaTela } from "../components/AreasDaTela";
+import { FiltroDePeriodo } from "../components/FiltroDePeriodo";
 import { NovaTarefaInput } from "../components/NovaTarefaInput";
 import { PainelDaTarefaAberta } from "../components/PainelDaTarefaAberta";
 import { VistaDasTarefas } from "../components/VistaDasTarefas";
 import { useAreas } from "../hooks/useAreas";
-import { useAreaEscolhida, useVistaDasTarefas, VISTAS, type Vista } from "../hooks/useEscolhasDaTela";
+import { useAreaEscolhida, usePeriodoEscolhido, useVistaDasTarefas, VISTAS, type Vista } from "../hooks/useEscolhasDaTela";
 import { useProjetos } from "../hooks/useProjetos";
 import { useTarefaNaRota } from "../hooks/useTarefaNaRota";
 import { useTarefas } from "../hooks/useTarefas";
 import { isoDoDia } from "../lib/datas";
 import { agruparAbertas, filtrarTarefas } from "../lib/filtros";
+import { filtrarPorPeriodo, intervaloDoPeriodo } from "../lib/periodo";
 import type { Task } from "../lib/tipos";
 
 // Tarefas: todas as tarefas soltas e as dos projetos em andamento ou planejados, por data.
@@ -35,6 +37,7 @@ const TarefasPage = () => {
   const tarefasApi = useTarefas();
   const { vista, mudarVista, temQuadro } = useVistaDasTarefas();
   const [areaId, escolherArea] = useAreaEscolhida(areasApi.areas);
+  const [periodo, escolherPeriodo] = usePeriodoEscolhido();
   const painel = useTarefaNaRota();
   const [projetoEscolhido, setProjetoEscolhido] = useState(TODOS);
   const [busca, setBusca] = useState("");
@@ -52,7 +55,11 @@ const TarefasPage = () => {
     projetoEscolhido === TODOS || projetoEscolhido === SEM || projetosDoFiltro.some((p) => p.id === projetoEscolhido)
       ? projetoEscolhido
       : TODOS;
-  const filtradas = filtrarTarefas(tarefasApi.tarefas, projetosPorId, { areaId, projeto, busca });
+  const filtradas = filtrarPorPeriodo(
+    filtrarTarefas(tarefasApi.tarefas, projetosPorId, { areaId, projeto, busca }),
+    intervaloDoPeriodo(periodo, hoje),
+    hoje,
+  );
   const grupos = agruparAbertas(filtradas, hoje);
   const abertas = grupos.reduce((n, g) => n + g.tarefas.length, 0);
   const paraHoje = grupos.filter((g) => g.id === "atrasadas" || g.id === "hoje").reduce((n, g) => n + g.tarefas.length, 0);
@@ -111,6 +118,7 @@ const TarefasPage = () => {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <FiltroDePeriodo periodo={periodo} hoje={hoje} onChange={escolherPeriodo} />
             <Select value={projeto} onValueChange={setProjetoEscolhido}>
               <SelectTrigger aria-label="Projeto" className="h-9 w-auto min-w-40 gap-1.5 rounded-full">
                 <span className="text-muted-foreground">Projeto:</span>
@@ -154,7 +162,13 @@ const TarefasPage = () => {
         feitas={todasAsFeitas ? "todas" : "recentes"}
         onVerTodasFeitas={todasAsFeitas ? undefined : () => void verTodasAsFeitas()}
         className="glass-card rounded-xl p-3 md:p-4"
-        vazio={<EmptyState icon={ListTodo} title="Nenhuma tarefa por aqui" action={!criando && botaoNovaTarefa} />}
+        vazio={
+          <EmptyState
+            icon={ListTodo}
+            title={periodo.tipo === "todas" ? "Nenhuma tarefa por aqui" : "Nenhuma tarefa neste período"}
+            action={!criando && botaoNovaTarefa}
+          />
+        }
       />
 
       <PainelDaTarefaAberta

@@ -1,4 +1,7 @@
+import { useState } from "react";
+
 import { useIsMobile } from "@/hooks/use-mobile";
+import { PERIODOS_RAPIDOS, type Intervalo, type Periodo, type PeriodoRapido } from "../lib/periodo";
 import type { Area } from "../lib/tipos";
 import { usePreferencia } from "./usePreferencia";
 
@@ -23,4 +26,21 @@ export function useAreaEscolhida(areas: Area[]) {
   const [salva, guardar] = usePreferencia<string | null>("flow.tarefas.area", null);
   const areaId = salva !== null && areas.some((a) => a.id === salva) ? salva : null;
   return [areaId, guardar] as const;
+}
+
+// O período de Tarefas. Hoje, Esta semana e Este mês ficam salvos no aparelho; o personalizado vale até sair da tela.
+export function usePeriodoEscolhido() {
+  const [salvo, guardar] = usePreferencia<string>("flow.tarefas.periodo", "todas");
+  const [personalizado, setPersonalizado] = useState<Intervalo | null>(null);
+  const rapido: PeriodoRapido = PERIODOS_RAPIDOS.find((p) => p === salvo) ?? "todas";
+  const periodo: Periodo = personalizado ? { tipo: "personalizado", ...personalizado } : { tipo: rapido };
+  const escolher = (p: Periodo) => {
+    if (p.tipo === "personalizado") {
+      setPersonalizado({ de: p.de, ate: p.ate });
+    } else {
+      setPersonalizado(null);
+      guardar(p.tipo);
+    }
+  };
+  return [periodo, escolher] as const;
 }

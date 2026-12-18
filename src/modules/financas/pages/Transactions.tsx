@@ -1204,7 +1204,7 @@ const TransactionsPage = () => {
                       <span className="tabular-nums">{date.toLocaleDateString("pt-BR")}</span>
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent align="start" className="w-auto border-border bg-card p-0">
+                  <PopoverContent align="start" className="w-auto border-border bg-popover p-0">
                     <Calendar mode="single" selected={date} onSelect={(value) => { if (value) { setDate(value); if (toISODate(value) > toISODate(new Date())) setStatus("pending"); } }} initialFocus className="p-3 pointer-events-auto" />
                   </PopoverContent>
                 </Popover>

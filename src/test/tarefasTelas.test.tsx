@@ -207,6 +207,63 @@ describe("Tarefas", () => {
     expect(api.atualizar).toHaveBeenCalledWith("t1", { title: "Ler cap. 5" });
   });
 
+  describe("período", () => {
+    const COM_DATAS = [
+      ...LISTA,
+      tarefa({ id: "t5", title: "Revisar prova", do_date: "2026-12-28" }),
+      tarefa({ id: "t6", title: "Sem data nenhuma" }),
+    ];
+    const abrirPeriodo = () => fireEvent.click(screen.getByRole("button", { name: /^Período:/ }));
+
+    it("Esta semana (segunda a domingo) deixa as atrasadas e tira as de depois e as sem data; a escolha fica salva", () => {
+      mockAreas();
+      mockProjetos(PROJETOS);
+      mockTarefas(COM_DATAS);
+      abrir("/tarefas");
+      expect(titulosDeGrupo()).toEqual(["Atrasadas · 1", "Hoje · 1", "Amanhã · 1", "Depois · 1", "Sem data · 1"]);
+      abrirPeriodo();
+      fireEvent.click(screen.getByRole("button", { name: "Esta semana" }));
+      expect(titulosDeGrupo()).toEqual(["Atrasadas · 1", "Hoje · 1", "Amanhã · 1"]);
+      expect(screen.getByRole("button", { name: "Período: Esta semana" })).toBeInTheDocument();
+      expect(localStorage.getItem("flow.tarefas.periodo")).toBe("semana");
+    });
+
+    it("Hoje mostra as atrasadas e as de hoje", () => {
+      localStorage.setItem("flow.tarefas.periodo", "hoje");
+      mockAreas();
+      mockProjetos(PROJETOS);
+      mockTarefas(COM_DATAS);
+      abrir("/tarefas");
+      expect(titulosDeGrupo()).toEqual(["Atrasadas · 1", "Hoje · 1"]);
+    });
+
+    it("personalizado: o primeiro e o último dia no calendário, que começa na segunda e fala português", () => {
+      mockAreas();
+      mockProjetos(PROJETOS);
+      mockTarefas(COM_DATAS);
+      abrir("/tarefas");
+      abrirPeriodo();
+      expect(screen.getByText("dezembro 2026")).toBeInTheDocument();
+      const cabecalho = screen.getAllByRole("columnheader").map((c) => c.textContent);
+      expect(cabecalho[0]).toBe("seg");
+      fireEvent.click(screen.getByRole("gridcell", { name: "28" }));
+      expect(screen.getByText("Agora escolha o último dia")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("gridcell", { name: "31" }));
+      expect(screen.getByRole("button", { name: "Período: 28/12 – 31/12" })).toBeInTheDocument();
+      expect(titulosDeGrupo()).toEqual(["Depois · 1"]);
+      expect(screen.getByText("Revisar prova")).toBeInTheDocument();
+    });
+
+    it("período sem nenhuma tarefa mostra o vazio do período", () => {
+      localStorage.setItem("flow.tarefas.periodo", "hoje");
+      mockAreas();
+      mockProjetos(PROJETOS);
+      mockTarefas([tarefa({ id: "x", title: "Mais tarde", do_date: "2027-01-10" })]);
+      abrir("/tarefas");
+      expect(screen.getByText("Nenhuma tarefa neste período")).toBeInTheDocument();
+    });
+  });
+
   it("trocar para Quadro mostra as colunas e a escolha fica salva", () => {
     mockAreas();
     mockProjetos(PROJETOS);
