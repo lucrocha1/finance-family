@@ -32,6 +32,7 @@ const CardsPage = () => {
   const [compras, setCompras] = useState<CompraRow[]>([]);
   const [pagamentos, setPagamentos] = useState<PagamentoFatura[]>([]);
   const [contas, setContas] = useState<{ id: string; name: string }[]>([]);
+  const [comprasErro, setComprasErro] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editando, setEditando] = useState<CartaoBase | null>(null);
   const [pagar, setPagar] = useState<{ cartao: CartaoBase; fatura: Fatura } | null>(null);
@@ -63,9 +64,10 @@ const CardsPage = () => {
         COLUNAS,
         hojeIso,
       ),
-      lerPagamentosDeFatura(hojeIso),
+      lerPagamentosDeFatura(),
     ]);
     if (comprasRes.error) toast.error("Erro ao carregar as faturas dos cartões");
+    setComprasErro(Boolean(comprasRes.error));
     setCompras(comprasRes.data);
     setPagamentos(pagamentosRes.data);
     setLoading(false);
@@ -159,6 +161,7 @@ const CardsPage = () => {
               maisVencidas={linha.maisVencidas}
               pagoEm={linha.pagoEm}
               hojeIso={hojeIso}
+              dadosIncompletos={comprasErro}
               onPagar={(fatura) => setPagar({ cartao: linha.cartao, fatura })}
               onEditar={() => {
                 setEditando(linha.cartao);

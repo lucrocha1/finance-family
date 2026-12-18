@@ -14,6 +14,8 @@ type FaturaResumoProps = {
   /** Data do lançamento de pagamento da fatura paga; null se foi marcada como paga fora do app. */
   pagoEm: string | null;
   ocupado: boolean;
+  /** As compras não foram lidas inteiras: pagar ou desfazer agiria sobre parte da fatura. */
+  dadosIncompletos?: boolean;
   onPagar: () => void;
   onDesfazer: () => void;
 };
@@ -27,10 +29,11 @@ const Numero = ({ rotulo, children }: { rotulo: string; children: ReactNode }) =
 
 // O topo da fatura escolhida: o nome pelo dia do fechamento, a situação, total, vencimento e compras, e o
 // botão de pagar (só fatura já fechada com pendência) ou de desfazer (fatura paga).
-export const FaturaResumo = ({ fatura, hojeIso, pagoEm, ocupado, onPagar, onDesfazer }: FaturaResumoProps) => {
+export const FaturaResumo = ({ fatura, hojeIso, pagoEm, ocupado, dadosIncompletos = false, onPagar, onDesfazer }: FaturaResumoProps) => {
   const dias = diasEntre(hojeIso, fatura.vencimento);
-  const podePagar = fatura.situacao === "a_pagar" || fatura.situacao === "vencida";
+  const podePagar = !dadosIncompletos && (fatura.situacao === "a_pagar" || fatura.situacao === "vencida");
   const paga = fatura.situacao === "paga";
+  const podeDesfazer = paga && !dadosIncompletos;
 
   return (
     <div className="space-y-4">
@@ -44,7 +47,7 @@ export const FaturaResumo = ({ fatura, hojeIso, pagoEm, ocupado, onPagar, onDesf
             Pagar fatura
           </Button>
         )}
-        {paga && (
+        {podeDesfazer && (
           <Button
             type="button"
             variant="outline"
@@ -57,6 +60,8 @@ export const FaturaResumo = ({ fatura, hojeIso, pagoEm, ocupado, onPagar, onDesf
           </Button>
         )}
       </div>
+
+      {dadosIncompletos && <p className="text-[12.5px] text-destructive">Não deu para ler todas as compras. Recarregue a página para pagar.</p>}
 
       <div className="flex flex-wrap gap-y-3">
         <Numero rotulo="Total">

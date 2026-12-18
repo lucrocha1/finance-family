@@ -23,6 +23,8 @@ type CartaoLinhaProps = {
   /** Data do lançamento "Pagamento Fatura" da `fechada` paga; null se foi marcada como paga fora do app. */
   pagoEm: string | null;
   hojeIso: string;
+  /** As compras não foram lidas inteiras: sem o botão de pagar (pagaria parte da fatura). */
+  dadosIncompletos?: boolean;
   onPagar: (fatura: Fatura) => void;
   onEditar: () => void;
 };
@@ -34,7 +36,7 @@ const Rotulo = ({ children }: { children: ReactNode }) => (
   <span className="text-[11px] font-semibold uppercase tracking-[0.5px] text-muted-foreground">{children}</span>
 );
 
-const FechadaBloco = ({ fatura, pagoEm, hojeIso, onPagar }: { fatura: Fatura; pagoEm: string | null; hojeIso: string; onPagar: () => void }) => {
+const FechadaBloco = ({ fatura, pagoEm, hojeIso, podePagar, onPagar }: { fatura: Fatura; pagoEm: string | null; hojeIso: string; podePagar: boolean; onPagar: () => void }) => {
   const dias = diasEntre(hojeIso, fatura.vencimento);
   if (fatura.situacao === "paga") {
     return (
@@ -69,23 +71,25 @@ const FechadaBloco = ({ fatura, pagoEm, hojeIso, onPagar }: { fatura: Fatura; pa
           <span className="text-warning">{`(${quandoEm(dias)})`}</span>
         </p>
       )}
-      <div className="mt-1">
-        <Button type="button" size="sm" className="h-9 rounded-full px-4" onClick={onPagar}>
-          Pagar fatura
-        </Button>
-      </div>
+      {podePagar && (
+        <div className="mt-1">
+          <Button type="button" size="sm" className="h-9 rounded-full px-4" onClick={onPagar}>
+            Pagar fatura
+          </Button>
+        </div>
+      )}
     </Bloco>
   );
 };
 
 // Uma linha da lista de Cartões: o cartão, a fatura fechada, a aberta e o limite.
-export const CartaoLinha = ({ cartao, limite, aberta, fechada, maisVencidas, pagoEm, hojeIso, onPagar, onEditar }: CartaoLinhaProps) => (
+export const CartaoLinha = ({ cartao, limite, aberta, fechada, maisVencidas, pagoEm, hojeIso, dadosIncompletos = false, onPagar, onEditar }: CartaoLinhaProps) => (
   <section aria-label={cartao.name} className="glass flex flex-wrap items-stretch gap-y-4 rounded-xl p-4 sm:p-5">
     <MiniCartao cartao={cartao} className="sm:mr-1" />
 
     {fechada && (
       <div className="flex min-w-0 flex-[1_1_200px] flex-col">
-        <FechadaBloco fatura={fechada} pagoEm={pagoEm} hojeIso={hojeIso} onPagar={() => onPagar(fechada)} />
+        <FechadaBloco fatura={fechada} pagoEm={pagoEm} hojeIso={hojeIso} podePagar={!dadosIncompletos} onPagar={() => onPagar(fechada)} />
         {maisVencidas.quantidade > 0 && (
           <Link to={`/cards/${cartao.id}`} className="mt-1 text-xs font-medium text-destructive hover:underline sm:px-5">
             {`e mais ${plural(maisVencidas.quantidade, "fatura vencida", "faturas vencidas")} (${brl(maisVencidas.valor)}) →`}

@@ -50,6 +50,8 @@ const CardInvoiceDetailPage = () => {
   const [compras, setCompras] = useState<CompraDaTela[]>([]);
   const [pagamentos, setPagamentos] = useState<PagamentoFatura[]>([]);
   const [pagamentosErro, setPagamentosErro] = useState(false);
+  const [comprasErro, setComprasErro] = useState(false);
+  const [nomesDosCartoes, setNomesDosCartoes] = useState<string[]>([]);
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const [compraEditando, setCompraEditando] = useState<CompraLinha | null>(null);
   const [payOpen, setPayOpen] = useState(false);
@@ -64,10 +66,11 @@ const CardInvoiceDetailPage = () => {
       return;
     }
     // A RLS (user_id = auth.uid()) já isola o cartão, as contas e as compras do usuário.
-    const [cardRes, categoriasRes, contasRes] = await Promise.all([
+    const [cardRes, categoriasRes, contasRes, nomesRes] = await Promise.all([
       supabase.from("cards").select("*").eq("id", id).maybeSingle(),
       supabase.from("categories").select("id, name").eq("type", "expense").order("name", { ascending: true }),
       supabase.from("accounts").select("id, name").order("name", { ascending: true }),
+      supabase.from("cards").select("name"),
     ]);
     if (cardRes.error || !cardRes.data) {
       toast.error("Cartão não encontrado");
@@ -78,9 +81,11 @@ const CardInvoiceDetailPage = () => {
     setCartao(atual);
     setCategorias((categoriasRes.data as { id: string; name: string }[] | null) ?? []);
     setContas((contasRes.data as { id: string; name: string }[] | null) ?? []);
+    setNomesDosCartoes(((nomesRes.data as { name: string }[] | null) ?? []).map((c) => c.name));
 
-    const [comprasRes, pagamentosRes] = await Promise.all([lerComprasDosCartoes<CompraDaTela>([atual.id], COLUNAS, hojeIso), lerPagamentosDeFatura(hojeIso)]);
+    const [comprasRes, pagamentosRes] = await Promise.all([lerComprasDosCartoes<CompraDaTela>([atual.id], COLUNAS, hojeIso), lerPagamentosDeFatura()]);
     if (comprasRes.error) toast.error("Erro ao carregar as faturas");
+    setComprasErro(Boolean(comprasRes.error));
     setCompras(comprasRes.data);
     setPagamentos(pagamentosRes.data);
     setPagamentosErro(Boolean(pagamentosRes.error));
@@ -114,14 +119,18 @@ const CardInvoiceDetailPage = () => {
 
   const desfazer = async () => {
     if (!cartao || !fatura) return;
-    if (pagamentosErro) {
+    if (pagamentosErro || comprasErro) {
       // Sem a lista de pagamentos não dá para saber se o dinheiro saiu de uma conta: melhor não mexer.
       toast.error("Não foi possível conferir o pagamento desta fatura. Recarregue a página.");
       return;
     }
     setDesfazendo(true);
-    const { error } = await desfazerPagamento({ cartao, fatura, pagamentos });
+    const { error, ambiguo } = await desfazerPagamento({ cartao, fatura, pagamentos, nomesDosCartoes });
     setDesfazendo(false);
+    if (ambiguo) {
+      toast.error("Achei um pagamento deste mês com outro nome de cartão. Apague esse lançamento em Transações e desfaça aqui de novo.");
+      return;
+    }
     if (error) {
       toast.error("Não foi possível desfazer o pagamento");
       return;
@@ -183,6 +192,7 @@ const CardInvoiceDetailPage = () => {
                     hojeIso={hojeIso}
                     pagoEm={pagoEm}
                     ocupado={desfazendo}
+                    dadosIncompletos={comprasErro}
                     onPagar={() => setPayOpen(true)}
                     onDesfazer={() => void desfazer()}
                   />

@@ -45,17 +45,17 @@ export const lerComprasDosCartoes = async <T>(cardIds: string[], colunas: string
 };
 
 /**
- * Os lançamentos "Pagamento Fatura" desde o corte (para o "paga em dd/mm" e para o desfazer). Procura pela
- * descrição, que é como o desfazer acha o pagamento, e não pela coluna is_invoice_payment.
+ * Todos os lançamentos "Pagamento Fatura" (para o "paga em dd/mm" e para o desfazer), sem corte de data: um
+ * pagamento antigo que ficasse de fora faria o desfazer achar que a fatura foi paga fora do app. São poucos
+ * por mês. Procura pela descrição, que é como o desfazer acha o pagamento, e não pela coluna is_invoice_payment.
  */
-export const lerPagamentosDeFatura = async (hojeIso: string): Promise<{ data: PagamentoFatura[]; error: unknown }> =>
+export const lerPagamentosDeFatura = async (): Promise<{ data: PagamentoFatura[]; error: unknown }> =>
   fetchAllRows<PagamentoFatura>((from, to) =>
     supabase
       .from("transactions")
       .select("id, description, date")
       .is("card_id", null)
       .like("description", "Pagamento Fatura — %")
-      .gte("date", corteDasFaturas(hojeIso))
       .order("date", { ascending: false })
       .order("id", { ascending: true })
       .range(from, to) as unknown as PromiseLike<{ data: PagamentoFatura[] | null; error: unknown }>,

@@ -258,6 +258,11 @@ describe("CartaoLinha", () => {
     expect(props.onEditar).toHaveBeenCalled();
   });
 
+  it("com erro na leitura das compras, a lista não oferece pagar", () => {
+    linha({ dadosIncompletos: true });
+    expect(screen.queryByRole("button", { name: "Pagar fatura" })).not.toBeInTheDocument();
+  });
+
   it("sem fatura fechada com compra, o bloco não aparece", () => {
     linha({ fechada: null });
     expect(screen.queryByText("Fatura fechada")).not.toBeInTheDocument();
@@ -324,6 +329,11 @@ describe("FaturaResumo", () => {
     expect(screen.getByText("Paga em 19/11")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Desfazer pagamento" }));
     expect(props.onDesfazer).toHaveBeenCalled();
+  });
+  it("com erro na leitura das compras, não deixa pagar nem desfazer", () => {
+    render(<FaturaResumo fatura={fatura} hojeIso="2026-12-18" pagoEm={null} ocupado={false} dadosIncompletos onPagar={vi.fn()} onDesfazer={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Pagar fatura" })).not.toBeInTheDocument();
+    expect(screen.getByText("Não deu para ler todas as compras. Recarregue a página para pagar.")).toBeInTheDocument();
   });
   it("paga fora do app: marcada como paga", () => {
     resumo(fatPaga, null);
@@ -394,6 +404,7 @@ describe("desfazerPagamento", () => {
       cartao: { id: "c1", name: "Nubank" },
       fatura: pago,
       pagamentos: [{ id: "p1", description: "Pagamento Fatura — Nubank (Dezembro de 2026)", date: "2026-12-19" }],
+      nomesDosCartoes: ["Nubank"],
     });
     expect(sb.rpc).toHaveBeenCalledWith("undo_card_invoice_payment", {
       p_card_id: "c1",
@@ -403,8 +414,29 @@ describe("desfazerPagamento", () => {
     });
     expect(sb.update).not.toHaveBeenCalled();
   });
+  it("sem o lançamento deste cartão, mas com um pagamento do mesmo mês de um nome que não é de nenhum cartão (renomeado): não mexe em nada", async () => {
+    const r = await desfazerPagamento({
+      cartao: { id: "c1", name: "Nubank" },
+      fatura: pago,
+      pagamentos: [{ id: "p1", description: "Pagamento Fatura — Nubank Gold (Dezembro de 2026)", date: "2026-12-19" }],
+      nomesDosCartoes: ["Nubank", "Itaú"],
+    });
+    expect(r.ambiguo).toBe(true);
+    expect(sb.rpc).not.toHaveBeenCalled();
+    expect(sb.update).not.toHaveBeenCalled();
+  });
+  it("o pagamento do mesmo mês de outro cartão que existe não atrapalha", async () => {
+    const r = await desfazerPagamento({
+      cartao: { id: "c1", name: "Nubank" },
+      fatura: pago,
+      pagamentos: [{ id: "p2", description: "Pagamento Fatura — Itaú (Dezembro de 2026)", date: "2026-12-05" }],
+      nomesDosCartoes: ["Nubank", "Itaú"],
+    });
+    expect(r.ambiguo).toBeFalsy();
+    expect(sb.update).toHaveBeenCalledWith({ status: "pending" });
+  });
   it("marcada como paga fora do app: volta as compras do ciclo a pendente", async () => {
-    await desfazerPagamento({ cartao: { id: "c1", name: "Nubank" }, fatura: pago, pagamentos: [] });
+    await desfazerPagamento({ cartao: { id: "c1", name: "Nubank" }, fatura: pago, pagamentos: [], nomesDosCartoes: ["Nubank"] });
     expect(sb.rpc).not.toHaveBeenCalled();
     expect(sb.update).toHaveBeenCalledWith({ status: "pending" });
     expect(sb.eq).toHaveBeenCalledWith("card_id", "c1");
