@@ -259,3 +259,32 @@ describe("useBeneficios", () => {
     expect(insert.payload).toEqual({ benefit_id: "b1", usado_em: "2026-12-18", lugar: "Guarulhos", convidados: 1 });
   });
 });
+
+describe("BeneficioDialog: acertos de 18/12", () => {
+  it("não pisca ao salvar: a lista de tipos livres muda com o formulário aberto e ele fica como está", () => {
+    const props = { open: true, onOpenChange: vi.fn(), beneficio: null, hojeIso: "2026-12-18", onSalvar: vi.fn(async () => true), onExcluir: vi.fn() };
+    const { rerender } = render(<BeneficioDialog {...props} tiposLivres={["sala_vip", "anuidade"]} />);
+    fireEvent.change(screen.getByLabelText("Acessos grátis por ano"), { target: { value: "4" } });
+    // Depois de salvar, o hook recarrega e a sala VIP deixa de ser um tipo livre, ainda com o formulário aberto.
+    rerender(<BeneficioDialog {...props} tiposLivres={["anuidade"]} />);
+    expect(screen.getByLabelText("Acessos grátis por ano")).toHaveValue("4");
+  });
+
+  it("ao abrir de novo, começa no primeiro tipo livre", () => {
+    const props = { onOpenChange: vi.fn(), beneficio: null, hojeIso: "2026-12-18", onSalvar: vi.fn(async () => true), onExcluir: vi.fn() };
+    const { rerender } = render(<BeneficioDialog {...props} open tiposLivres={["sala_vip", "anuidade"]} />);
+    rerender(<BeneficioDialog {...props} open={false} tiposLivres={["anuidade"]} />);
+    rerender(<BeneficioDialog {...props} open tiposLivres={["anuidade"]} />);
+    expect(screen.getByLabelText("Isenta quando a fatura passa de")).toBeInTheDocument();
+  });
+
+  it("isenção da anuidade: o campo para em 9 dígitos e passar de R$ 1.000.000,00 avisa em português", async () => {
+    const onSalvar = vi.fn(async () => true);
+    render(<BeneficioDialog open onOpenChange={vi.fn()} beneficio={null} tiposLivres={["anuidade"]} hojeIso="2026-12-18" onSalvar={onSalvar} onExcluir={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Isenta quando a fatura passa de"), { target: { value: "12345678901234" } });
+    expect(screen.getByLabelText("Isenta quando a fatura passa de")).toHaveValue("R$\u00a01.234.567,89");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Isenção até R$ 1.000.000,00")).toBeInTheDocument();
+    expect(onSalvar).not.toHaveBeenCalled();
+  });
+});

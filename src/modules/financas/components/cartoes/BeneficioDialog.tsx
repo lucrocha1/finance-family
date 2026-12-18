@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
 
 import {
@@ -68,11 +68,18 @@ export const BeneficioDialog = ({ open, onOpenChange, beneficio, tiposLivres, ho
   const [salvando, setSalvando] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
 
-  // Ao abrir: os valores do benefício em edição, ou o primeiro tipo livre no novo. (Só o primeiro tipo livre
-  // entra nas dependências: a lista chega nova a cada desenho da tela e apagaria o que está sendo digitado.)
+  // Ao abrir: os valores do benefício em edição, ou o primeiro tipo livre no novo. Só na abertura: ao salvar,
+  // o hook recarrega a lista antes de o formulário fechar, o primeiro tipo livre muda e o formulário
+  // trocava de tipo e se apagava na frente do Lucas (o piscar).
   const primeiroLivre = tiposLivres[0] ?? "outros";
+  const jaAberto = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      jaAberto.current = false;
+      return;
+    }
+    if (jaAberto.current) return;
+    jaAberto.current = true;
     setErro(null);
     const t = beneficio?.tipo ?? primeiroLivre;
     setTipo(t);
@@ -236,7 +243,7 @@ export const BeneficioDialog = ({ open, onOpenChange, beneficio, tiposLivres, ho
                   <Input
                     id="beneficio-isencao"
                     value={minimoDigits ? ptCurrency.format(Number(minimoDigits) / 100) : ""}
-                    onChange={(event) => setMinimoDigits(event.target.value.replace(/\D/g, ""))}
+                    onChange={(event) => setMinimoDigits(event.target.value.replace(/\D/g, "").slice(0, 9))}
                     placeholder="Opcional"
                     inputMode="numeric"
                     className={campo}

@@ -83,3 +83,10 @@ it("saldo de pontos guarda a data quando muda", () => {
   expect(saldoEmAoSalvar({ saldo: 40000 }, { saldo: 40000, saldoEm: "2026-11-01" }, "2026-12-18").saldoEm).toBe("2026-11-01");
   expect(saldoEmAoSalvar({}, { saldo: 40000, saldoEm: "2026-11-01" }, "2026-12-18").saldoEm).toBeUndefined();
 });
+
+it("mensagens em português nos limites dos números (saldo de pontos e isenção da anuidade)", () => {
+  const msg = (r: { success: boolean; error?: { issues: { message: string }[] } }) => (r.success ? null : r.error!.issues[0].message);
+  expect(msg(dadosSchema("pontos").safeParse({ saldo: 2_000_000_000 }))).toBe("Saldo até 1.000.000.000 de pontos");
+  expect(msg(dadosSchema("anuidade").safeParse({ isencaoMinimo: 2_000_000 }))).toBe("Isenção até R$ 1.000.000,00");
+  expect(msg(dadosSchema("sala_vip").safeParse({ acessosPorAno: 4, convidadosPorAno: 2.5, convidadoGastaAcesso: false }))).toBe("Convidados de 0 a 99");
+});

@@ -48,7 +48,8 @@ vi.mock("@/integrations/supabase/client", () => {
 });
 vi.mock("@/modules/financas/hooks/useEnsureRecurrencesUpTo", () => ({ useEnsureRecurrencesUpTo: () => ({ version: 0 }) }));
 
-import { lerPagamentosDeFatura } from "@/modules/financas/components/cartoes/carga";
+import { corteDasFaturas, lerPagamentosDeFatura } from "@/modules/financas/components/cartoes/carga";
+import { cicloQueFechaEm } from "@/modules/financas/lib/faturas";
 import { useVisaoGeralData } from "@/modules/financas/hooks/useVisaoGeralData";
 
 // Datas fixas: uma data nova a cada desenho faria o hook ler de novo sem parar.
@@ -71,4 +72,22 @@ it("a Visão geral lê os compromissos do cartão em páginas: o limite não cor
   const { result } = renderHook(() => useVisaoGeralData("u1", inicio, fim, hoje));
   await waitFor(() => expect(result.current.loaded).toBe(true));
   expect(result.current.cardCommitments).toHaveLength(1005);
+});
+
+it("o corte das faturas não pula dias no fim do mês (31/03 menos 13 meses não vira 03/03)", () => {
+  // A fatura que fechou em 31/03/2025 começa em 28/02/2025: as compras desse começo precisam ser lidas.
+  expect(corteDasFaturas("2026-03-31")).toBe("2025-02-01");
+  expect(corteDasFaturas("2026-03-31") <= cicloQueFechaEm(31, 10, 2025, 2).inicio).toBe(true);
+});
+
+it("o corte das faturas alcança o começo de toda fatura que a faixa mostra, em qualquer dia e fechamento", () => {
+  // A faixa mostra as pagas que fecharam de 12 meses atrás para cá: a mais antiga fecha no mesmo mês, um ano antes.
+  for (let t = new Date(2026, 0, 1); t <= new Date(2028, 11, 31); t.setDate(t.getDate() + 1)) {
+    const hojeIso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    const corte = corteDasFaturas(hojeIso);
+    for (let fechamento = 1; fechamento <= 31; fechamento++) {
+      const maisAntiga = cicloQueFechaEm(fechamento, 10, t.getFullYear() - 1, t.getMonth());
+      expect(corte <= maisAntiga.inicio, `${hojeIso}, fecha dia ${fechamento}`).toBe(true);
+    }
+  }
 });

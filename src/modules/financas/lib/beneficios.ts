@@ -29,7 +29,7 @@ export type Beneficio = {
 };
 export type UsoSalaVip = { id: string; benefit_id: string; usado_em: string; lugar: string | null; convidados: number };
 
-const textoOpcional = (max: number) => z.string().trim().max(max).optional();
+const textoOpcional = (max: number) => z.string().trim().max(max, `Texto com até ${max} caracteres`).optional();
 
 export const linhasSchema = z
   .array(
@@ -43,22 +43,27 @@ export const linhasSchema = z
 const salaVipSchema = z.object({
   programa: textoOpcional(40),
   acessosPorAno: z.number({ required_error: "Informe os acessos grátis por ano", invalid_type_error: "Informe os acessos grátis por ano" })
-    .int()
+    .int("Acessos de 0 a 99")
     .min(0, "Acessos de 0 a 99")
     .max(99, "Acessos de 0 a 99"),
-  convidadosPorAno: z.number().int().min(0, "Convidados de 0 a 99").max(99, "Convidados de 0 a 99").optional(),
+  convidadosPorAno: z.number().int("Convidados de 0 a 99").min(0, "Convidados de 0 a 99").max(99, "Convidados de 0 a 99").optional(),
   convidadoGastaAcesso: z.boolean(),
 });
 const anuidadeSchema = z.object({
   valor: textoOpcional(60),
-  isencaoMinimo: z.number().min(0).max(1_000_000).optional(),
+  isencaoMinimo: z.number().min(0, "Isenção até R$ 1.000.000,00").max(1_000_000, "Isenção até R$ 1.000.000,00").optional(),
 });
 const pontosSchema = z.object({
   programa: textoOpcional(40),
   acumulo: textoOpcional(60),
   validade: textoOpcional(60),
-  saldo: z.number().int().min(0).max(1_000_000_000).optional(),
-  saldoEm: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  saldo: z
+    .number()
+    .int("Saldo até 1.000.000.000 de pontos")
+    .min(0, "Saldo até 1.000.000.000 de pontos")
+    .max(1_000_000_000, "Saldo até 1.000.000.000 de pontos")
+    .optional(),
+  saldoEm: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida").optional(),
 });
 const semDados = z.object({}).strip();
 
@@ -72,7 +77,7 @@ export const dadosSchema = (tipo: TipoBeneficio): z.ZodTypeAny => {
 export const usoSchema = z.object({
   usado_em: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
   lugar: z.string().trim().max(60, "Lugar com até 60 caracteres").nullable(),
-  convidados: z.number().int().min(0, "Convidados de 0 a 20").max(20, "Convidados de 0 a 20"),
+  convidados: z.number().int("Convidados de 0 a 20").min(0, "Convidados de 0 a 20").max(20, "Convidados de 0 a 20"),
 });
 
 // Lê o `dados` do banco; o que não passa na validação vira o padrão (a tela nunca quebra por um jsonb ruim).

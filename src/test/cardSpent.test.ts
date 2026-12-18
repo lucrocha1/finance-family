@@ -1,4 +1,4 @@
-import { computeSpentByCard, type CardCommitment, type CardSpentInput } from "@/modules/financas/lib/cardSpent";
+import { computeSpentByCard, resumoDosLimites, type CardCommitment, type CardSpentInput } from "@/modules/financas/lib/cardSpent";
 
 // Limite usado = tudo o que não foi pago (decisão do Lucas, 18/12/2026):
 // docs/superpowers/specs/2026-12-18-flow-financas-cartoes-design.md, seção "Limite usado".
@@ -66,4 +66,30 @@ it("cartão sem dia de fechamento: tudo pendente conta como aberta", () => {
   expect(r.spent).toBe(30);
   expect(r.openPending).toBe(30);
   expect(r.unpaidInvoices).toEqual([]);
+});
+
+it("resumo: o disponível soma o que sobra em cada cartão; o estouro de um não come o limite do outro", () => {
+  const hoje = new Date(2026, 11, 18);
+  const itau: CardSpentInput = { id: "i", credit_limit: 5000, closing_day: 12, due_day: 20 };
+  const limites = computeSpentByCard(
+    [{ ...nubank, credit_limit: 1000 }, itau],
+    [pend("2026-12-15", 1200), { ...pend("2026-12-15", 500), card_id: "i" }],
+    hoje,
+  );
+  const resumo = resumoDosLimites([...limites.values()], "2026-12-18");
+  expect(resumo.limiteTotal).toBe(6000);
+  expect(resumo.usado).toBe(1700);
+  expect(resumo.disponivel).toBe(4500);
+});
+
+it("resumo: faturas a pagar, vencidas e dias até o próximo vencimento", () => {
+  const limites = computeSpentByCard(
+    [nubank],
+    [pend("2026-10-20", 100), pend("2026-12-05", 300), pend("2026-12-15", 50)],
+    new Date(2026, 11, 18),
+  );
+  const resumo = resumoDosLimites([...limites.values()], "2026-12-18");
+  expect(resumo.aPagar).toBe(400);
+  expect(resumo.vencidas).toBe(1);
+  expect(resumo.proximoVencimentoEmDias).toBe(2);
 });

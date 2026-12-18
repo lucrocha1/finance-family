@@ -14,8 +14,8 @@ import { CartaoLinha } from "@/modules/financas/components/cartoes/CartaoLinha";
 import { CartoesResumo } from "@/modules/financas/components/cartoes/CartoesResumo";
 import { hojeLocalIso, normalizarCartao, type CartaoBase } from "@/modules/financas/components/cartoes/cartao";
 import { PagarFaturaDialog } from "@/modules/financas/components/cartoes/PagarFaturaDialog";
-import { computeSpentByCard, type CardCommitment } from "@/modules/financas/lib/cardSpent";
-import { acharPagamento, diasEntre, montarFaturas, type Fatura, type PagamentoFatura } from "@/modules/financas/lib/faturas";
+import { computeSpentByCard, resumoDosLimites, type CardCommitment } from "@/modules/financas/lib/cardSpent";
+import { acharPagamento, montarFaturas, type Fatura, type PagamentoFatura } from "@/modules/financas/lib/faturas";
 
 // Lista de Cartões: resumo e uma linha por cartão com a fatura fechada, a aberta e o limite.
 // Desenho: docs/superpowers/specs/2026-12-18-flow-financas-cartoes-design.md ("Lista de Cartões").
@@ -104,20 +104,7 @@ const CardsPage = () => {
     });
   }, [cartoes, compras, pagamentos, hojeIso]);
 
-  const resumo = useMemo(() => {
-    const limiteTotal = linhas.reduce((sum, l) => sum + l.limite.limit, 0);
-    const usado = linhas.reduce((sum, l) => sum + l.limite.spent, 0);
-    const naoPagas = linhas.flatMap((l) => l.limite.unpaidInvoices);
-    const aVencer = naoPagas.filter((f) => f.situacao === "a_pagar").map((f) => diasEntre(hojeIso, f.vencimento));
-    return {
-      limiteTotal,
-      usado,
-      disponivel: Math.max(limiteTotal - usado, 0),
-      aPagar: naoPagas.reduce((sum, f) => sum + f.pendente, 0),
-      vencidas: naoPagas.filter((f) => f.situacao === "vencida").length,
-      proximoVencimentoEmDias: aVencer.length ? Math.min(...aVencer) : null,
-    };
-  }, [linhas, hojeIso]);
+  const resumo = useMemo(() => resumoDosLimites(linhas.map((l) => l.limite), hojeIso), [linhas, hojeIso]);
 
   const novoCartao = () => {
     setEditando(null);

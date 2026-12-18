@@ -1,4 +1,4 @@
-import { cicloDaData, situacaoDoCiclo } from "@/modules/financas/lib/faturas";
+import { cicloDaData, diasEntre, situacaoDoCiclo } from "@/modules/financas/lib/faturas";
 
 // computeSpentByCard — fonte única do "limite usado" do cartão (lista de Cartões, tela do cartão e
 // Visão geral). Regra decidida pelo Lucas em 18/12/2026 (docs/superpowers/specs/
@@ -122,4 +122,19 @@ export const computeSpentByCard = (
   }
 
   return result;
+};
+
+// Topo da lista de Cartões. O disponível é a soma do que sobra em cada cartão: um cartão estourado fica em
+// zero e não desconta do limite dos outros (limite total menos usado dava menos que a soma das linhas).
+export const resumoDosLimites = (limites: CardSpentResult[], hojeIso: string) => {
+  const naoPagas = limites.flatMap((l) => l.unpaidInvoices);
+  const aVencer = naoPagas.filter((f) => f.situacao === "a_pagar").map((f) => diasEntre(hojeIso, f.vencimento));
+  return {
+    limiteTotal: limites.reduce((sum, l) => sum + l.limit, 0),
+    usado: limites.reduce((sum, l) => sum + l.spent, 0),
+    disponivel: limites.reduce((sum, l) => sum + l.available, 0),
+    aPagar: naoPagas.reduce((sum, f) => sum + f.pendente, 0),
+    vencidas: naoPagas.filter((f) => f.situacao === "vencida").length,
+    proximoVencimentoEmDias: aVencer.length ? Math.min(...aVencer) : null,
+  };
 };
