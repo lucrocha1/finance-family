@@ -78,9 +78,10 @@ Nas três, os hábitos têm tabela própria com a marcação de cada dia: não r
 
 ## Chamadas minhas
 
-1. A coluna do meio se chama **"Fazendo"** nos dois quadros, Hábitos e Tarefas, para as duas telas falarem
-   igual (o Lucas disse "Em andamento"; perguntei qual nome usar nas duas e ele não escolheu). Trocar é um
-   texto.
+1. A coluna do meio do quadro de Hábitos se chama **"Fazendo"**, como a situação das tarefas já se chama
+   em todo o módulo de Tarefas (quadro, painel), para as duas telas falarem igual. O Lucas disse "Em
+   andamento"; perguntei qual nome usar nas duas e ele ainda não escolheu. "Em andamento" em Tarefas hoje é
+   a situação de um **projeto**, que não muda. Trocar o nome é um texto.
 2. **Um cronômetro por vez**, contando os três (trabalho, estudo e meditação). Ligar outro para o que está
    rodando no mesmo instante e avisa ("Trabalho parado: 2h15"). O banco garante: não aceita dois rodando.
 3. **Selo no menu** com o cronômetro rodando, e dá para parar dali de qualquer tela.
@@ -107,6 +108,19 @@ Nas três, os hábitos têm tabela própria com a marcação de cada dia: não r
 14. As peças genéricas que estão dentro do módulo de tarefas e o de hábitos também precisa saem para o
     compartilhado: `usePreferencia` e `useLista` (com `soAsChaves`) para `src/hooks/`, `enterQueConfirma`
     para `src/lib/teclado.ts`. Tarefas passa a importar de lá.
+15. Sessões podem se **sobrepor** (Trabalho 9h–12h e Estudo 10h–11h): o total é a soma simples, sem regra
+    no banco. Ao corrigir início ou fim, a tela avisa se a sessão passa a encostar em outra, mas deixa
+    gravar. O lançado à mão não tem horário, então não entra no aviso.
+16. Mudar os **dias de um hábito** vale também para o histórico: a grade e o "18 de 20" usam os dias atuais
+    (não se guardam versões dos dias).
+17. A grade do histórico é **clicável**: tocar num dia passado das últimas 4 semanas marca ou desmarca feito
+    (o dia em que esqueceu de marcar). Só feito ou não feito; Fazendo é coisa do dia de hoje.
+18. O **"hoje" do app é o do aparelho**, como em Tarefas (`useToday`); o banco usa São Paulo para o dia da
+    sessão. Os dois só discordam com o aparelho fora do fuso do Brasil, o que fica aceito.
+19. **Ligar um cronômetro é uma chamada só ao banco** (a função do item "Ligar e parar", abaixo): fecha o
+    que está rodando e abre o novo na mesma transação, sem esbarrar no "um rodando por vez".
+20. Trocar ou arquivar o hábito ligado à meditação **não mexe nos dias passados**: o gatilho age dali em
+    diante, no hábito ligado no momento.
 
 ## O banco
 
@@ -155,6 +169,11 @@ houver, no `day` do registro):
 - Sessão terminou (ganhou fim) ou lançamento à mão (`value`): o dia vai para `feito`.
 - Sessão apagada enquanto rodava (o "Cancelar" da aba Meditar): se o dia estava `fazendo`, a linha some.
 - Não há volta automática de `feito` para A fazer: apagar uma sessão terminada deixa o hábito como está.
+
+**Ligar e parar, no banco.** Uma função `start_metric_timer(p_metric text, p_planned_minutes int)`, com os
+direitos de quem chama e `grant execute` para `authenticated`, numa transação: fecha o registro rodando do
+usuário, se houver (uma meditação com tempo já vencida fecha em início + tempo; as outras, agora), e insere
+o novo com `started_at = now()`. Devolve o registro novo. Parar é um update comum de `ended_at`.
 
 **Meditação com tempo que passou da hora.** Quem primeiro vê uma meditação com `planned_minutes` cujo
 início + tempo já passou (a aba Meditar, o selo ou Métricas, em qualquer aparelho) grava o fim como início
