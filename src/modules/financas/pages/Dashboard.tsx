@@ -15,7 +15,7 @@ import { ProximosDiasPanel } from "@/modules/financas/components/visao-geral/Pro
 import { ResultadoPanel } from "@/modules/financas/components/visao-geral/ResultadoPanel";
 import { useUpcomingDueDates } from "@/modules/financas/hooks/useUpcomingDueDates";
 import { useVisaoGeralData } from "@/modules/financas/hooks/useVisaoGeralData";
-import { getOpenInvoiceWindow } from "@/modules/financas/lib/cardCycle";
+import { cicloDaData, diasEntre } from "@/modules/financas/lib/faturas";
 import { computeSpentByCard } from "@/modules/financas/lib/cardSpent";
 import { buildCashSeries, monthNetChange } from "@/modules/financas/lib/cashSeries";
 import { computeMonthResult, summarizeMonthExtras } from "@/modules/financas/lib/monthResult";
@@ -30,7 +30,7 @@ const toISODate = (date: Date) => {
 };
 const startOfMonth = (base: Date) => new Date(base.getFullYear(), base.getMonth(), 1);
 const endOfMonth = (base: Date) => new Date(base.getFullYear(), base.getMonth() + 1, 0);
-const daysBetween = (a: Date, b: Date) => Math.ceil((b.getTime() - a.getTime()) / 86400000);
+const isoToDate = (iso: string) => new Date(`${iso}T00:00:00`);
 
 const DashboardPage = () => {
   const { user } = useAuth();
@@ -95,29 +95,39 @@ const DashboardPage = () => {
   const extras = useMemo(() => summarizeMonthExtras(data.transactions, data.scheduledMonth), [data.scheduledMonth, data.transactions]);
   const previousMonthLabel = capitalize(new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1).toLocaleDateString("pt-BR", { month: "long" }));
 
-  // Cartões: limite usado e ciclos passados (computeSpentByCard, o mesmo da tela Cartões) e a fatura aberta.
-  const spentByCard = useMemo(() => computeSpentByCard(data.cards, data.cardCommitments), [data.cardCommitments, data.cards]);
+  // Cartões: limite usado (computeSpentByCard, o mesmo da tela Cartões), a fatura aberta e as fechadas não pagas.
+  const spentByCard = useMemo(() => computeSpentByCard(data.cards, data.cardCommitments, today), [data.cardCommitments, data.cards, today]);
   const cardOverviews = useMemo<CardOverview[]>(
     () =>
       data.cards.map((card) => {
         const spent = spentByCard.get(card.id);
+        const closingDay = Number(card.closing_day);
+        const dueDay = Number(card.due_day);
         let openInvoice: CardOverview["openInvoice"] = null;
-        if (Number(card.closing_day) > 0 && Number(card.due_day) > 0) {
-          const window = getOpenInvoiceWindow(Number(card.closing_day), Number(card.due_day), today);
-          const startIso = toISODate(window.invoiceStart);
-          const endIso = toISODate(window.invoiceEnd);
+        if (closingDay > 0 && dueDay > 0) {
+          const ciclo = cicloDaData(closingDay, dueDay, todayIso);
           // Só o que ainda não foi pago: parte quitada sai do total a pagar.
-          const open = data.cardTransactions.filter((tx) => tx.card_id === card.id && tx.date >= startIso && tx.date <= endIso && tx.status !== "paid");
+          const open = data.cardTransactions.filter((tx) => tx.card_id === card.id && tx.date >= ciclo.inicio && tx.date <= ciclo.fim && tx.status !== "paid");
           const total = open.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
           openInvoice = {
             total,
             count: open.length,
-            invoiceEnd: window.invoiceEnd,
-            dueDate: window.dueDate,
-            daysToClose: daysBetween(today, window.invoiceEnd),
-            daysToDue: daysBetween(today, window.dueDate),
+            closesOn: isoToDate(ciclo.fechamento),
+            dueDate: isoToDate(ciclo.vencimento),
+            daysToClose: diasEntre(todayIso, ciclo.fechamento),
+            daysToDue: diasEntre(todayIso, ciclo.vencimento),
           };
         }
+        // Fechadas não pagas: o valor soma todas; o vencimento e a situação são os da mais antiga.
+        const unpaid = spent?.unpaidInvoices ?? [];
+        const faturaFechada: CardOverview["faturaFechada"] = unpaid.length
+          ? {
+              pendente: unpaid.reduce((sum, f) => sum + f.pendente, 0),
+              vencimento: isoToDate(unpaid[0].vencimento),
+              situacao: unpaid[0].situacao,
+              diasAteVencer: diasEntre(todayIso, unpaid[0].vencimento),
+            }
+          : null;
         return {
           id: card.id,
           name: card.name,
@@ -126,19 +136,14 @@ const DashboardPage = () => {
           spent: spent?.spent ?? 0,
           futureCycles: spent?.futureCycles ?? 0,
           futureCount: spent?.futureCount ?? 0,
-          overdue: spent?.overdue ?? 0,
-          overdueCount: spent?.overdueCount ?? 0,
           limit: spent?.limit ?? Number(card.credit_limit || 0),
           available: spent?.available ?? 0,
           ratio: spent?.ratio ?? 0,
+          faturaFechada,
           openInvoice,
         };
       }),
-    [data.cardTransactions, data.cards, spentByCard, today],
-  );
-  const totalOverdue = useMemo(
-    () => [...spentByCard.values()].reduce((acc, r) => ({ amount: acc.amount + r.overdue, count: acc.count + r.overdueCount }), { amount: 0, count: 0 }),
-    [spentByCard],
+    [data.cardTransactions, data.cards, spentByCard, todayIso],
   );
 
   const investmentTotals = useMemo(() => {
@@ -222,7 +227,7 @@ const DashboardPage = () => {
               <CategoriasPanel transactions={data.transactions} debtPaymentTxIds={data.debtPaymentTxIds} loading={data.loading} />
             </div>
             <div className="lg:col-span-7">
-              <CartoesPanel cards={cardOverviews} totalOverdue={totalOverdue} />
+              <CartoesPanel cards={cardOverviews} />
             </div>
             <div className="lg:col-span-12">
               <InvestimentosPanel totals={investmentTotals} patrimonio={totalBankBalance + investmentTotals.current} />

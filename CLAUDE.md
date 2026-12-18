@@ -89,7 +89,9 @@ Referência visual: `docs/design/flow-referencia.html`. Tudo em `src/index.css`:
 **Marca:** `FlowWordmark` e `FlowMark` em `src/components/brand/FlowLogo.tsx` (SVG em `currentColor`).
 
 ## Tabelas no Supabase
-profiles, categories, accounts, cards, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, areas, projects, deliverables, tasks, task_checklist_items
+profiles, categories, accounts, cards, card_benefits, card_benefit_uses, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, areas, projects, deliverables, tasks, task_checklist_items
+
+Cartões: `card_benefits` guarda os benefícios de cada cartão (um bloco por tipo, campos do tipo em `dados`) e `card_benefit_uses` os usos da sala VIP. O limite usado soma tudo o que não foi pago (`computeSpentByCard`), e a fatura é chamada pelo dia do fechamento (`lib/faturas.ts`).
 
 Tarefas: a função `conclude_project` conclui o projeto e cancela as tarefas que sobraram. A repetição de tarefa (criar a próxima) roda num gatilho do banco, não no app. A próxima copia também o entregável (migration `20261218110000_entregaveis_repeticao.sql`). Entregáveis (`deliverables`) são de um projeto (nome, prazo opcional, posição); `tasks.deliverable_id` tem chave composta com `project_id`, então a tarefa só aponta para entregável do mesmo projeto.
 

@@ -1,5 +1,5 @@
-// Helpers de ciclo de fatura de cartão. Extraído de Dashboard.tsx pra
-// permitir reuso entre Dashboard, Transactions e CardInvoiceDetail.
+// Ciclo da fatura pelo mês do VENCIMENTO, para a Agenda, os próximos vencimentos e o caixa projetado. As telas de cartão e a
+// Visão geral usam o ciclo pelo mês do FECHAMENTO, em lib/faturas.ts.
 //
 // Convenção: compras feitas NO dia do fechamento entram na PRÓXIMA fatura
 // (igual padrão de banco real). Ou seja, o ciclo de uma fatura M é:
@@ -32,35 +32,4 @@ export const getInvoiceCycleForMonth = (
   const cycleEnd = new Date(closingDate);
   cycleEnd.setDate(cycleEnd.getDate() - 1);
   return { dueDate, cycleStart, cycleEnd };
-};
-
-// Retorna a janela do ciclo de fatura ABERTA agora (a próxima a vencer).
-export const getOpenInvoiceWindow = (
-  closingDay: number,
-  dueDay: number,
-  today: Date = new Date(),
-): { invoiceStart: Date; invoiceEnd: Date; dueDate: Date } => {
-  const year = today.getFullYear();
-  const month = today.getMonth();
-  const day = today.getDate();
-  // closingDay EFETIVO do mês corrente (clampado ao último dia do mês): sem
-  // isso, em meses curtos com closingDay 29-31, `day >= closingDay` nunca é
-  // verdade no último dia e a janela aberta volta um ciclo, divergindo da
-  // fatura exibida e deixando compras de hoje fora do limite (F10/F11).
-  const lastDayThisMonth = new Date(year, month + 1, 0).getDate();
-  const effectiveClosing = Math.min(closingDay, lastDayThisMonth);
-  // Com regra de "closingDay vai pra próxima", se hoje >= fechamento efetivo já
-  // estamos no ciclo que fecha no PRÓXIMO mês.
-  const nextClosing = day >= effectiveClosing
-    ? clampDay(year, month + 1, closingDay)
-    : clampDay(year, month, closingDay);
-  const prevClosing = clampDay(nextClosing.getFullYear(), nextClosing.getMonth() - 1, closingDay);
-  // invoiceStart = dia do fechamento anterior (compra nesse dia entra aqui)
-  const invoiceStart = new Date(prevClosing);
-  // invoiceEnd = dia ANTERIOR ao próximo fechamento
-  const invoiceEnd = new Date(nextClosing);
-  invoiceEnd.setDate(invoiceEnd.getDate() - 1);
-  const dueOffset = dueDay >= closingDay ? 0 : 1;
-  const dueDate = clampDay(nextClosing.getFullYear(), nextClosing.getMonth() + dueOffset, dueDay);
-  return { invoiceStart, invoiceEnd, dueDate };
 };
