@@ -236,9 +236,7 @@ const CardInvoiceDetailPage = () => {
       );
     }
 
-    // Limite utilizado do cartão usando a mesma lógica da Dashboard:
-    // ciclo aberto + parcelas/avulsas em ciclos futuros (recorrentes
-    // futuras não inflam — só a próxima ocorrência conta).
+    // Limite usado de hoje: a mesma regra da lista e da Visão geral (computeSpentByCard).
     const spentTxsRes = await supabase
       .from("transactions")
       .select("card_id, amount, status, date, is_recurring, recurrence_parent_id, is_installment")
@@ -246,11 +244,6 @@ const CardInvoiceDetailPage = () => {
       .eq("type", "expense")
       .neq("status", "paid");
     if (!spentTxsRes.error) {
-      // Passamos o cycleStart da fatura selecionada como "today virtual"
-      // pra que o LIMITE reflita a perspectiva DAQUELA fatura: o ciclo
-      // aberto vira o da fatura visualizada, e as faturas anteriores
-      // (que já fecharam) saem do spent.
-      const virtualToday = new Date(`${cycle.start}T00:00:00`);
       const map = computeSpentByCard(
         [{
           id: currentCard.id,
@@ -259,7 +252,6 @@ const CardInvoiceDetailPage = () => {
           due_day: currentCard.due_day,
         }],
         ((spentTxsRes.data as Array<{ card_id: string | null; amount: number; status: string | null; date: string; is_recurring: boolean | null; recurrence_parent_id: string | null; is_installment: boolean | null }> | null) ?? []),
-        virtualToday,
       );
       setCardSpent(map.get(currentCard.id) ?? null);
     }
@@ -521,19 +513,9 @@ const CardInvoiceDetailPage = () => {
                 />
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
-                {cardSpent.currentCycle > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-secondary/60 px-1.5 py-0.5">
-                    Aberta: <span className="font-semibold text-foreground tabular-nums">{ptCurrency.format(cardSpent.currentCycle)}</span>
-                  </span>
-                )}
                 {cardSpent.futureCycles > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-info/15 px-1.5 py-0.5 text-info">
                     Próximas: <span className="font-semibold tabular-nums">{ptCurrency.format(cardSpent.futureCycles)}</span>
-                  </span>
-                )}
-                {cardSpent.overdue > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-warning">
-                    Atraso: <span className="font-semibold tabular-nums">{ptCurrency.format(cardSpent.overdue)}</span>
                   </span>
                 )}
               </div>

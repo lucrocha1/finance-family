@@ -1,35 +1,17 @@
-import { getOpenInvoiceWindow } from "@/modules/financas/lib/cardCycle";
+import { cicloDaData, situacaoDoCiclo } from "@/modules/financas/lib/faturas";
 
-// computeSpentByCard — fonte da verdade pro "limite utilizado" em cartão.
+// computeSpentByCard — fonte única do "limite usado" do cartão (lista de Cartões, tela do cartão e
+// Visão geral). Regra decidida pelo Lucas em 18/12/2026 (docs/superpowers/specs/
+// 2026-12-18-flow-financas-cartoes-design.md): o limite usado soma tudo o que ainda não foi pago, como
+// o banco faz.
 //
-// Definição: limite comprometido = soma de despesas pending no cartão
-// COM data >= cycleStart_aberto (ciclo de fatura atualmente em aberto).
+// Soma as compras PENDENTES do cartão:
+// - de qualquer ciclo já fechado (fatura a pagar ou vencida);
+// - do ciclo aberto, todas;
+// - de ciclos futuros, só as parcelas (compra parcelada já contratada: o banco reserva o limite).
+//   Assinaturas (recorrentes) e compras avulsas futuras não contam: só entram quando o ciclo chega.
 //
-// Isso captura:
-// - Compras do ciclo atual (próxima fatura a fechar)
-// - Parcelas e recorrentes em ciclos FUTUROS (banco real cobra do limite)
-//
-// E EXCLUI:
-// - Compras de ciclos PASSADOS que ainda estão pending (faturas que o
-//   usuário esqueceu de marcar como pagas via "Pagar Fatura"). Essas
-//   ficam separadas como "Em atraso" — exigem reconciliação manual mas
-//   não inflacionam o limite atual.
-//
-// Retorna por cartão:
-//   spent: total no ciclo aberto + futuros
-//   overdue: total em ciclos passados não pagos (lixo a reconciliar)
-//   ratio, available: derivados do limit do cartão
-//   overdueCount: quantas transações em atraso
-
-const toIso = (d: Date) => {
-  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-};
-
-// (helper isCommittedCardTx removido — toda compra pending no cartão
-// conta no limite e aparece na fatura, independente de date > today.
-// Recorrentes futuras seguem sendo puladas dentro de computeSpentByCard
-// porque assinatura mensal não é compromisso firme do banco.)
+// Cartão sem dia de fechamento ou vencimento: tudo o que está pendente conta como fatura aberta.
 
 export type CardSpentInput = {
   id: string;
@@ -43,37 +25,31 @@ export type CardCommitment = {
   amount: number | null;
   status: string | null;
   date: string;
-  // Distingue 3 categorias de pending no futuro:
-  // - Parcelas (is_installment=true): compra parcelada já contratada;
-  //   todas as parcelas futuras bloqueiam o limite (banco reserva).
-  // - Recorrentes (is_recurring=true OU recurrence_parent_id != null):
-  //   assinatura mensal; ocorrências futuras NÃO bloqueiam (a cobrança
-  //   só acontece quando o mês chega e pode ser cancelada).
-  // - Compra avulsa agendada (nenhum dos dois, date > today):
-  //   ainda NÃO foi feita — só entra na fatura quando o dia chegar.
-  //   NÃO bloqueia o limite agora.
   is_recurring: boolean | null;
   recurrence_parent_id: string | null;
   is_installment: boolean | null;
 };
 
+export type FaturaNaoPaga = { fechamento: string; vencimento: string; pendente: number; situacao: "a_pagar" | "vencida" };
+
 export type CardSpentResult = {
   cardId: string;
   spent: number;
-  // Quebra de spent: ciclo aberto vs ciclos futuros (parcelas/recorrentes
-  // que ainda não chegaram). Ajuda o usuário a identificar de onde vem o
-  // valor quando o total parece alto demais.
-  currentCycle: number;
-  currentCycleCount: number;
+  // Divisão do usado: fechadas não pagas, ciclo aberto e parcelas de ciclos futuros.
+  closedPending: number;
+  openPending: number;
   futureCycles: number;
   futureCount: number;
-  // Lixo de ciclos passados (não conta no spent)
-  overdue: number;
-  overdueCount: number;
+  // Faturas fechadas com compra pendente, a mais antiga primeiro.
+  unpaidInvoices: FaturaNaoPaga[];
   limit: number;
   available: number;
   ratio: number;
 };
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const toIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const cents = (value: number | null) => Math.round(Number(value || 0) * 100);
 
 export const computeSpentByCard = (
   cards: CardSpentInput[],
@@ -81,75 +57,67 @@ export const computeSpentByCard = (
   today: Date = new Date(),
 ): Map<string, CardSpentResult> => {
   const result = new Map<string, CardSpentResult>();
-  const todayLocal = new Date(today);
-  todayLocal.setHours(0, 0, 0, 0);
+  const hojeIso = toIso(today);
 
   for (const card of cards) {
     const closingDay = Number(card.closing_day || 0);
     const dueDay = Number(card.due_day || 0);
     const limit = Number(card.credit_limit || 0);
+    const temCiclo = closingDay > 0 && dueDay > 0;
+    const aberto = temCiclo ? cicloDaData(closingDay, dueDay, hojeIso) : null;
 
-    let cycleStartIso: string | null = null;
-    let cycleEndIso: string | null = null;
-    if (closingDay > 0 && dueDay > 0) {
-      const cycle = getOpenInvoiceWindow(closingDay, dueDay, todayLocal);
-      cycleStartIso = toIso(cycle.invoiceStart);
-      cycleEndIso = toIso(cycle.invoiceEnd);
-    }
-
-    let spent = 0;
-    let currentCycle = 0;
-    let currentCycleCount = 0;
-    let futureCycles = 0;
+    let closed = 0;
+    let open = 0;
+    let future = 0;
     let futureCount = 0;
-    let overdue = 0;
-    let overdueCount = 0;
+    const fechadas = new Map<string, { vencimento: string; inicio: string; fim: string; pendente: number }>();
 
     for (const tx of commitments) {
-      if (tx.card_id !== card.id) continue;
-      if (tx.status === "paid") continue;
-      const amount = Number(tx.amount || 0);
-      const isRecurring = Boolean(tx.is_recurring) || tx.recurrence_parent_id != null;
-      const isInstallment = Boolean(tx.is_installment);
-
-      if (cycleStartIso && tx.date < cycleStartIso) {
-        overdue += amount;
-        overdueCount += 1;
-      } else if (cycleEndIso && tx.date > cycleEndIso) {
-        // Ciclo futuro:
-        // - Parcelas: contam (compra parcelada já contratada — banco
-        //   reserva o limite por todas as parcelas).
-        // - Recorrentes: NÃO contam (assinatura mensal pode ser cancelada).
-        // - Compras avulsas em ciclos futuros: NÃO contam pra LIMITE
-        //   deste ciclo. Só vão contar quando a gente olhar a fatura
-        //   delas (cycleStart muda, e elas viram currentCycle).
-        if (isRecurring) continue;
-        if (!isInstallment) continue;
-        futureCycles += amount;
-        futureCount += 1;
-        spent += amount;
+      if (tx.card_id !== card.id || tx.status === "paid") continue;
+      const amount = cents(tx.amount);
+      if (!aberto) {
+        open += amount;
+        continue;
+      }
+      const ciclo = cicloDaData(closingDay, dueDay, tx.date);
+      if (ciclo.fechamento === aberto.fechamento) {
+        open += amount;
+      } else if (ciclo.fechamento < aberto.fechamento) {
+        closed += amount;
+        const grupo = fechadas.get(ciclo.fechamento) ?? { vencimento: ciclo.vencimento, inicio: ciclo.inicio, fim: ciclo.fim, pendente: 0 };
+        grupo.pendente += amount;
+        fechadas.set(ciclo.fechamento, grupo);
       } else {
-        currentCycle += amount;
-        currentCycleCount += 1;
-        spent += amount;
+        const recorrente = Boolean(tx.is_recurring) || tx.recurrence_parent_id != null;
+        if (recorrente || !tx.is_installment) continue;
+        future += amount;
+        futureCount += 1;
       }
     }
 
-    const available = Math.max(limit - spent, 0);
-    const ratio = limit > 0 ? Math.min((spent / limit) * 100, 100) : 0;
+    const unpaidInvoices: FaturaNaoPaga[] = [...fechadas.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([fechamento, g]) => ({
+        fechamento,
+        vencimento: g.vencimento,
+        pendente: g.pendente / 100,
+        situacao: situacaoDoCiclo({ fechamento, vencimento: g.vencimento, inicio: g.inicio, fim: g.fim }, g.pendente, 1, hojeIso, closingDay, dueDay) as
+          | "a_pagar"
+          | "vencida",
+      }));
 
+    const spent = (closed + open + future) / 100;
     result.set(card.id, {
       cardId: card.id,
       spent,
-      currentCycle,
-      currentCycleCount,
-      futureCycles,
+      closedPending: closed / 100,
+      openPending: open / 100,
+      futureCycles: future / 100,
       futureCount,
-      overdue,
-      overdueCount,
+      unpaidInvoices,
       limit,
-      available,
-      ratio,
+      available: Math.max(limit - spent, 0),
+      ratio: limit > 0 ? Math.min((spent / limit) * 100, 100) : 0,
     });
   }
 

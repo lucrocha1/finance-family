@@ -7,8 +7,6 @@ describe("ajustes do Flow depois da revisão", () => {
   it("next-themes saiu das dependências", () => expect(read("package.json")).not.toContain("next-themes"));
   it("Ajustes não oferece mais troca de tema", () => expect(read("src/pages/Settings.tsx")).not.toMatch(/Light \(Em breve\)|<Label>Tema<\/Label>/));
   it("o menu lateral rola em tela baixa", () => expect(read("src/components/layout/AppLayout.tsx")).toMatch(/<nav className="[^"]*overflow-y-auto/));
-  it("o aviso de compras de ciclos passados no cartão é amarelo", () =>
-    expect(read("src/modules/financas/pages/Cards.tsx")).toMatch(/text-warning[^"]*">\s*⚠ \{card\.overdueCount\}/));
   it("o número principal da Visão geral (Saldo atual) é Inter leve, como na referência", () => {
     const hero = read("src/modules/financas/components/visao-geral/CaixaPanel.tsx").match(/<p className=\{cn\("([^"]*)", totalBankBalance < 0/)?.[1] ?? "";
     expect(hero).toMatch(/font-light/);

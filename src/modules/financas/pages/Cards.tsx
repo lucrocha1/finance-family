@@ -299,14 +299,12 @@ const CardsPage = () => {
       cards.map((card) => {
         const r = spentMap.get(card.id);
         const spent = r?.spent ?? 0;
-        const overdue = r?.overdue ?? 0;
-        const overdueCount = r?.overdueCount ?? 0;
         const limit = Number(card.credit_limit ?? 0);
         const usedPct = limit > 0 ? Math.min((spent / limit) * 100, 100) : 0;
         const available = Math.max(limit - spent, 0);
         const overLimit = limit > 0 && spent > limit;
         const overAmount = Math.max(spent - limit, 0);
-        return { ...card, spent, overdue, overdueCount, limit, usedPct, available, overLimit, overAmount };
+        return { ...card, spent, limit, usedPct, available, overLimit, overAmount };
       }),
     [cards, spentMap],
   );
@@ -314,9 +312,7 @@ const CardsPage = () => {
   const summary = useMemo(() => {
     const totalLimit = cardsWithUsage.reduce((sum, card) => sum + card.limit, 0);
     const totalUsed = cardsWithUsage.reduce((sum, card) => sum + card.spent, 0);
-    const totalOverdue = cardsWithUsage.reduce((sum, card) => sum + card.overdue, 0);
-    const totalOverdueCount = cardsWithUsage.reduce((sum, card) => sum + card.overdueCount, 0);
-    return { totalLimit, totalUsed, totalAvailable: Math.max(totalLimit - totalUsed, 0), totalOverdue, totalOverdueCount };
+    return { totalLimit, totalUsed, totalAvailable: Math.max(totalLimit - totalUsed, 0) };
   }, [cardsWithUsage]);
 
   return (
@@ -343,15 +339,6 @@ const CardsPage = () => {
         </div>
       </div>
 
-      {summary.totalOverdue > 0 && (
-        <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
-          <p className="font-semibold text-warning">Reconciliação pendente</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {summary.totalOverdueCount} {summary.totalOverdueCount === 1 ? "compra antiga" : "compras antigas"} no cartão continua pending ({ptCurrency.format(summary.totalOverdue)}).
-            Elas <span className="font-medium text-foreground">não estão inflando o limite atual</span>, mas o ideal é abrir cada cartão, navegar pra a fatura do ciclo correspondente e clicar em "Pagar Fatura" pra marcar como pagas.
-          </p>
-        </div>
-      )}
 
       {loading ? (
         <PageSkeleton rows={3} />
@@ -395,11 +382,6 @@ const CardsPage = () => {
                   </div>
                   {card.overLimit && (
                     <p className="mt-1 text-xs font-semibold text-destructive">⚠ Limite estourado em {ptCurrency.format(card.overAmount)}</p>
-                  )}
-                  {card.overdue > 0 && (
-                    <p className="mt-2 text-[11px] text-warning">
-                      ⚠ {card.overdueCount} {card.overdueCount === 1 ? "compra" : "compras"} de ciclos passados não pagas ({ptCurrency.format(card.overdue)})
-                    </p>
                   )}
                 </div>
 
