@@ -1,6 +1,7 @@
 import { Textarea } from "@/components/ui/textarea";
 import { progresso } from "../lib/projetos";
 import type { Project, Task } from "../lib/tipos";
+import { EntregaveisDoProjeto, type EntregaveisDoProjetoProps } from "./EntregaveisDoProjeto";
 import { LinksDoProjeto } from "./LinksDoProjeto";
 
 // O lado da página de um projeto: progresso, descrição (editável no lugar) e links.
@@ -8,10 +9,13 @@ export const LateralDoProjeto = ({
   projeto,
   tarefas,
   onChange,
+  entregaveis,
 }: {
   projeto: Project;
   tarefas: Task[];
   onChange: (patch: Partial<Project>) => void;
+  /** O bloco de entregáveis (sem `tarefas`, que a lateral já tem). */
+  entregaveis: Omit<EntregaveisDoProjetoProps, "tarefas">;
 }) => {
   const { feitas, total, pct } = progresso(tarefas);
   return (
@@ -32,6 +36,8 @@ export const LateralDoProjeto = ({
           <div className="h-full rounded-full bg-data" style={{ width: `${pct}%` }} />
         </div>
       </section>
+
+      <EntregaveisDoProjeto {...entregaveis} tarefas={tarefas} />
 
       <section className="glass-card space-y-2 rounded-xl p-4">
         <h3 className="text-sm font-semibold">Descrição</h3>

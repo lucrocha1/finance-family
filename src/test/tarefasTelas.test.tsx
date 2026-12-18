@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/sonner";
 import { useAreas } from "@/modules/tarefas/hooks/useAreas";
+import { useEntregaveis } from "@/modules/tarefas/hooks/useEntregaveis";
 import { useProjetos } from "@/modules/tarefas/hooks/useProjetos";
 import { useTarefas } from "@/modules/tarefas/hooks/useTarefas";
 import type { Area, Project, Task } from "@/modules/tarefas/lib/tipos";
@@ -14,6 +15,7 @@ import TarefasPage from "@/modules/tarefas/pages/Tarefas";
 // As três telas de Tarefas & Projetos, com os hooks de leitura e gravação no lugar do banco.
 
 vi.mock("@/modules/tarefas/hooks/useAreas", () => ({ useAreas: vi.fn() }));
+vi.mock("@/modules/tarefas/hooks/useEntregaveis", () => ({ useEntregaveis: vi.fn() }));
 vi.mock("@/modules/tarefas/hooks/useProjetos", () => ({ useProjetos: vi.fn() }));
 vi.mock("@/modules/tarefas/hooks/useTarefas", () => ({ useTarefas: vi.fn() }));
 vi.mock("@/hooks/useToday", () => ({ useToday: () => new Date(2026, 11, 17) }));
@@ -98,6 +100,7 @@ const paragrafo = (texto: string) => screen.getByText((_, el) => el?.tagName ===
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
+  vi.mocked(useEntregaveis).mockReturnValue({ entregaveis: [], loading: false, criar: vi.fn(), atualizar: vi.fn(), mover: vi.fn(), apagar: vi.fn(), recarregar: vi.fn() } as unknown as ReturnType<typeof useEntregaveis>);
   // Radix Select precisa disto no jsdom.
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.scrollIntoView ??= () => {};

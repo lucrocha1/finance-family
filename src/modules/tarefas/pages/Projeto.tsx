@@ -26,6 +26,7 @@ import { PainelDaTarefaAberta } from "../components/PainelDaTarefaAberta";
 import { ProjetoDialog, type DadosDoProjeto } from "../components/ProjetoDialog";
 import { VistaDasTarefas } from "../components/VistaDasTarefas";
 import { useAreas } from "../hooks/useAreas";
+import { useEntregaveis } from "../hooks/useEntregaveis";
 import { useVistaDasTarefas, VISTAS, type Vista } from "../hooks/useEscolhasDaTela";
 import { useProjetos } from "../hooks/useProjetos";
 import { useTarefaNaRota } from "../hooks/useTarefaNaRota";
@@ -56,13 +57,16 @@ const ProjetoPage = () => {
   const areasApi = useAreas();
   const projetosApi = useProjetos();
   const tarefasApi = useTarefas({ projectId: id });
+  const entregaveisApi = useEntregaveis({ projectId: id });
   const { vista, mudarVista, temQuadro } = useVistaDasTarefas();
   const painel = useTarefaNaRota();
   const [editando, setEditando] = useState(false);
   const [confirmandoConclusao, setConfirmandoConclusao] = useState(false);
   const [confirmandoApagar, setConfirmandoApagar] = useState(false);
+  // O [+] de um grupo: o campo de nova tarefa daquele entregável (`null` = o grupo "Sem entregável").
+  const [novaEm, setNovaEm] = useState<{ id: string | null } | null>(null);
 
-  if (areasApi.loading || projetosApi.loading || tarefasApi.loading) return <PageSkeleton />;
+  if (areasApi.loading || projetosApi.loading || tarefasApi.loading || entregaveisApi.loading) return <PageSkeleton />;
 
   const projeto = projetosApi.projetos.find((p) => p.id === id);
   if (!projeto) {
@@ -115,9 +119,24 @@ const ProjetoPage = () => {
     navigate("/tarefas/projetos", { replace: true });
   };
 
-  const criarTarefa = async (title: string) => {
-    const nova = await tarefasApi.criar({ title });
+  const criarTarefa = async (title: string, deliverable_id?: string) => {
+    const nova = await tarefasApi.criar(deliverable_id ? { title, deliverable_id } : { title });
     if (!nova) throw new Error("A tarefa não foi criada.");
+  };
+
+  const entregaveis = entregaveisApi.entregaveis;
+  const nomeDoEntregavel = (e: { id: string | null }) => entregaveis.find((x) => x.id === e.id)?.name;
+  const novaNoEntregavel = novaEm && (novaEm.id === null || nomeDoEntregavel(novaEm) !== undefined) ? novaEm : null;
+  const nomesDosEntregaveis = new Map(entregaveis.map((e) => [e.id, e.name]));
+
+  const criarEntregavel = async (name: string, due_date?: string | null) => {
+    const novo = await entregaveisApi.criar(id, name);
+    if (novo && due_date) await entregaveisApi.atualizar(novo.id, { due_date });
+  };
+  // O banco deixa as tarefas do entregável sem ele: a lista relê.
+  const apagarEntregavel = async (entregavelId: string) => {
+    await entregaveisApi.apagar(entregavelId);
+    await tarefasApi.recarregar();
   };
 
   return (
@@ -201,21 +220,45 @@ const ProjetoPage = () => {
             {temQuadro && <SegmentedControl<Vista> size="sm" aria-label="Vista" value={vista} onChange={mudarVista} options={VISTAS} />}
           </div>
           {/* Projeto concluído não recebe tarefa nova (reabrir volta o campo). */}
-          {!concluido && <NovaTarefaInput placeholder="Nova tarefa neste projeto" onCriar={criarTarefa} />}
+          {!concluido && <NovaTarefaInput placeholder="Nova tarefa neste projeto" onCriar={(title) => criarTarefa(title)} />}
+          {!concluido && novaNoEntregavel && (
+            <NovaTarefaInput
+              key={novaNoEntregavel.id ?? "sem"}
+              autoFocus
+              placeholder={novaNoEntregavel.id ? `Nova tarefa em ${nomeDoEntregavel(novaNoEntregavel)}` : "Nova tarefa sem entregável"}
+              onCriar={(title) => criarTarefa(title, novaNoEntregavel.id ?? undefined)}
+              onFechar={() => setNovaEm(null)}
+            />
+          )}
           <VistaDasTarefas
             vista={vista}
             tarefas={tarefas}
             hoje={hoje}
             checklist={tarefasApi.checklist}
-            contextoDe={() => null}
+            contextoDe={(t) => (t.deliverable_id ? (nomesDosEntregaveis.get(t.deliverable_id) ?? null) : null)}
             onAtualizar={(tarefaId, patch) => void tarefasApi.atualizar(tarefaId, patch)}
             onAbrir={(t) => painel.abrir(t.id)}
             feitas="todas"
+            entregaveis={entregaveis}
+            onNovaNoEntregavel={concluido ? undefined : (entregavelId) => setNovaEm({ id: entregavelId })}
             vazio={<EmptyState compact icon={ListTodo} title="Nenhuma tarefa por aqui" />}
           />
         </section>
 
-        <LateralDoProjeto projeto={projeto} tarefas={tarefas} onChange={atualizar} />
+        <LateralDoProjeto
+          projeto={projeto}
+          tarefas={tarefas}
+          onChange={atualizar}
+          entregaveis={{
+            entregaveis,
+            hoje,
+            somenteLeitura: concluido,
+            onCriar: (name, due_date) => void criarEntregavel(name, due_date),
+            onAtualizar: (entregavelId, patch) => void entregaveisApi.atualizar(entregavelId, patch),
+            onMover: (entregavelId, direcao) => void entregaveisApi.mover(entregavelId, direcao),
+            onApagar: (entregavelId) => void apagarEntregavel(entregavelId),
+          }}
+        />
       </div>
 
       <ProjetoDialog
@@ -265,6 +308,7 @@ const ProjetoPage = () => {
         api={tarefasApi}
         areas={areasApi.areas}
         projetos={projetosApi.projetos}
+        entregaveis={entregaveis}
         hoje={hoje}
       />
     </div>

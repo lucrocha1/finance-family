@@ -49,6 +49,9 @@ export function desde(t: Pick<Task, "do_date">, hoje: string): string | null {
   return `desde ${formatarData(t.do_date, hoje)}`;
 }
 
+/** Cor do texto do prazo (design system: vencido vermelho, hoje amarelo). */
+export const COR_DO_PRAZO = { atrasado: "text-destructive", hoje: "text-warning", normal: "text-muted-foreground" } as const;
+
 export function textoDoPrazo(due: string, hoje: string): { texto: string; tom: Tom } {
   const dias = diasAte(due, hoje);
   if (dias < -1) return { texto: `prazo venceu há ${-dias} dias`, tom: "atrasado" };

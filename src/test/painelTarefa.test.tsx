@@ -20,7 +20,7 @@ const projetos: Project[] = [
 function elemento(t: Task | null, onChange = vi.fn(), onOpenChange = vi.fn()) {
   return (
     <PainelTarefa
-      tarefa={t} checklist={[]} areas={areas} projetos={projetos} hoje="2026-12-17"
+      tarefa={t} checklist={[]} areas={areas} projetos={projetos} entregaveis={[]} hoje="2026-12-17"
       onOpenChange={onOpenChange} onChange={onChange} onCancelar={vi.fn()} onApagar={vi.fn()}
       onAdicionar={vi.fn()} onAlternar={vi.fn()} onEditar={vi.fn()} onMover={vi.fn()} onRemover={vi.fn()}
     />

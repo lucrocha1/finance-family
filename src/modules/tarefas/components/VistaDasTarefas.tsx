@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { Vista } from "../hooks/useEscolhasDaTela";
 import { fechadasRecentes } from "../lib/filtros";
-import type { ChecklistItem, Task } from "../lib/tipos";
+import type { ChecklistItem, Deliverable, Task } from "../lib/tipos";
 import { BotaoVerTodasFeitas, ListaDeTarefas } from "./ListaDeTarefas";
 import { QuadroDeTarefas } from "./QuadroDeTarefas";
 import type { ChecklistResumo } from "./TarefaDetalhes";
@@ -22,6 +22,8 @@ export const VistaDasTarefas = ({
   onVerTodasFeitas,
   vazio,
   className,
+  entregaveis,
+  onNovaNoEntregavel,
 }: {
   vista: Vista;
   tarefas: Task[];
@@ -35,6 +37,9 @@ export const VistaDasTarefas = ({
   vazio: ReactNode;
   /** Moldura da lista (o quadro já tem as colunas). */
   className?: string;
+  /** Na Lista, com pelo menos um, as abertas se agrupam por entregável. */
+  entregaveis?: Deliverable[];
+  onNovaNoEntregavel?: (id: string | null) => void;
 }) => {
   const checklistDe = (t: Task): ChecklistResumo => {
     const itens = checklist.get(t.id);
@@ -79,6 +84,8 @@ export const VistaDasTarefas = ({
         feitas={feitas}
         onVerTodasFeitas={onVerTodasFeitas}
         vazio={vazio}
+        entregaveis={entregaveis}
+        onNovaNoEntregavel={onNovaNoEntregavel}
       />
     </div>
   );

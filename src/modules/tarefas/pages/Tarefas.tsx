@@ -15,6 +15,7 @@ import { NovaTarefaInput } from "../components/NovaTarefaInput";
 import { PainelDaTarefaAberta } from "../components/PainelDaTarefaAberta";
 import { VistaDasTarefas } from "../components/VistaDasTarefas";
 import { useAreas } from "../hooks/useAreas";
+import { useEntregaveis } from "../hooks/useEntregaveis";
 import { useAreaEscolhida, usePeriodoEscolhido, useVistaDasTarefas, VISTAS, type Vista } from "../hooks/useEscolhasDaTela";
 import { useProjetos } from "../hooks/useProjetos";
 import { useTarefaNaRota } from "../hooks/useTarefaNaRota";
@@ -34,6 +35,7 @@ const TarefasPage = () => {
   const hoje = isoDoDia(useToday());
   const areasApi = useAreas();
   const projetosApi = useProjetos();
+  const entregaveisApi = useEntregaveis();
   const tarefasApi = useTarefas();
   const { vista, mudarVista, temQuadro } = useVistaDasTarefas();
   const [areaId, escolherArea] = useAreaEscolhida(areasApi.areas);
@@ -47,7 +49,9 @@ const TarefasPage = () => {
   const projetosPorId = useMemo(() => new Map(projetosApi.projetos.map((p) => [p.id, p])), [projetosApi.projetos]);
   const nomesDasAreas = useMemo(() => new Map(areasApi.areas.map((a) => [a.id, a.name])), [areasApi.areas]);
 
-  if (areasApi.loading || projetosApi.loading || tarefasApi.loading) return <PageSkeleton />;
+  const nomesDosEntregaveis = useMemo(() => new Map(entregaveisApi.entregaveis.map((e) => [e.id, e.name])), [entregaveisApi.entregaveis]);
+
+  if (areasApi.loading || projetosApi.loading || tarefasApi.loading || entregaveisApi.loading) return <PageSkeleton />;
 
   // O filtro de projeto mostra só os em andamento e os planejados; um que saiu da lista volta para Todos.
   const projetosDoFiltro = projetosApi.projetos.filter((p) => p.status === "em_andamento" || p.status === "planejado");
@@ -65,7 +69,11 @@ const TarefasPage = () => {
   const paraHoje = grupos.filter((g) => g.id === "atrasadas" || g.id === "hoje").reduce((n, g) => n + g.tarefas.length, 0);
 
   const contextoDe = (t: Task) => {
-    if (t.project_id) return projetosPorId.get(t.project_id)?.name ?? null;
+    if (t.project_id) {
+      const nome = projetosPorId.get(t.project_id)?.name ?? null;
+      const entregavel = t.deliverable_id ? nomesDosEntregaveis.get(t.deliverable_id) : null;
+      return nome && entregavel ? `${nome} · ${entregavel}` : nome;
+    }
     return t.area_id ? (nomesDasAreas.get(t.area_id) ?? null) : null;
   };
 
@@ -178,6 +186,7 @@ const TarefasPage = () => {
         api={tarefasApi}
         areas={areasApi.areas}
         projetos={projetosApi.projetos}
+        entregaveis={entregaveisApi.entregaveis}
         hoje={hoje}
       />
     </div>
