@@ -60,3 +60,24 @@ export const quandoEm = (dias: number) => {
   if (dias === -1) return "há 1 dia";
   return `há ${-dias} dias`;
 };
+
+/** Uma compra da fatura, como a aba Faturas lê do banco. */
+export type CompraLinha = {
+  id: string;
+  description: string | null;
+  amount: number;
+  date: string;
+  status: string | null;
+  category_id: string | null;
+  notes: string | null;
+  repasse_id: string | null;
+  repasse_pessoa: string | null;
+  categories: { id: string; name: string } | { id: string; name: string }[] | null;
+};
+
+/** O nome da categoria da compra; repasse aparece como "Repasse · Pessoa". */
+export const categoriaDaCompra = (compra: CompraLinha) => {
+  if (compra.repasse_id) return `Repasse · ${compra.repasse_pessoa ?? ""}`;
+  const categoria = Array.isArray(compra.categories) ? (compra.categories[0] ?? null) : compra.categories;
+  return categoria?.name ?? "Sem categoria";
+};

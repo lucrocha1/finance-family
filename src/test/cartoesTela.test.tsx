@@ -6,14 +6,25 @@ import { vi } from "vitest";
 
 const sb = vi.hoisted(() => {
   const inFn = vi.fn(async () => ({ error: null }));
-  const update = vi.fn(() => ({ in: inFn }));
-  return { rpc: vi.fn(async () => ({ error: null })), inFn, update, from: vi.fn(() => ({ update })) };
+  const lte = vi.fn(async () => ({ error: null }));
+  const upd: Record<string, unknown> = {};
+  const eq = vi.fn(() => upd);
+  const gte = vi.fn(() => upd);
+  Object.assign(upd, { in: inFn, eq, gte, lte });
+  const update = vi.fn(() => upd);
+  return { rpc: vi.fn(async () => ({ error: null })), inFn, eq, gte, lte, update, from: vi.fn(() => ({ update })) };
 });
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: sb.rpc, from: sb.from } }));
 
 import type { CartaoBase } from "@/modules/financas/components/cartoes/cartao";
 import { CartaoLinha } from "@/modules/financas/components/cartoes/CartaoLinha";
 import { CartoesResumo } from "@/modules/financas/components/cartoes/CartoesResumo";
+import type { CompraLinha } from "@/modules/financas/components/cartoes/cartao";
+import { desfazerPagamento } from "@/modules/financas/components/cartoes/desfazerPagamento";
+import { FaturaCategorias } from "@/modules/financas/components/cartoes/FaturaCategorias";
+import { FaturaCompras } from "@/modules/financas/components/cartoes/FaturaCompras";
+import { FaturaResumo } from "@/modules/financas/components/cartoes/FaturaResumo";
+import { FaturasFaixa } from "@/modules/financas/components/cartoes/FaturasFaixa";
 import { LimiteBarra } from "@/modules/financas/components/cartoes/LimiteBarra";
 import { MiniCartao } from "@/modules/financas/components/cartoes/MiniCartao";
 import { PagarFaturaDialog } from "@/modules/financas/components/cartoes/PagarFaturaDialog";
@@ -251,5 +262,154 @@ describe("CartaoLinha", () => {
     linha({ fechada: null });
     expect(screen.queryByText("Fatura fechada")).not.toBeInTheDocument();
     expect(screen.queryByText("Última fatura")).not.toBeInTheDocument();
+  });
+});
+
+const fatAberta: Fatura = {
+  fechamento: "2027-01-12",
+  inicio: "2026-12-12",
+  fim: "2027-01-11",
+  vencimento: "2027-01-20",
+  total: 418.9,
+  pendente: 418.9,
+  compras: 6,
+  idsPendentes: [],
+  situacao: "aberta",
+};
+const fatPaga: Fatura = { ...fatura, fechamento: "2026-11-12", inicio: "2026-10-12", fim: "2026-11-11", vencimento: "2026-11-20", pendente: 0, idsPendentes: [], situacao: "paga" };
+
+describe("FaturasFaixa", () => {
+  it("um botão por fatura, com nome, total e situação; a escolhida marcada", () => {
+    const onEscolher = vi.fn();
+    render(<FaturasFaixa faturas={[fatPaga, fatura, fatAberta]} escolhida="2026-12-12" onEscolher={onEscolher} />);
+    expect(screen.getByRole("button", { name: /Fechou 12\/11/ })).toHaveAttribute("aria-pressed", "false");
+    const escolhida = screen.getByRole("button", { name: /Fechou 12\/12/ });
+    expect(escolhida).toHaveAttribute("aria-pressed", "true");
+    expect(escolhida).toHaveTextContent("A pagar");
+    expect(escolhida).toHaveTextContent(/R\$\s2\.340,18/);
+    fireEvent.click(screen.getByRole("button", { name: /Fecha 12\/01/ }));
+    expect(onEscolher).toHaveBeenCalledWith("2027-01-12");
+  });
+});
+
+describe("FaturaResumo", () => {
+  const resumo = (f: Fatura, pagoEm: string | null = null) => {
+    const props = { fatura: f, hojeIso: "2026-12-18", pagoEm, ocupado: false, onPagar: vi.fn(), onDesfazer: vi.fn() };
+    render(<FaturaResumo {...props} />);
+    return props;
+  };
+  it("fatura a pagar: total, vencimento, compras e o botão de pagar", () => {
+    const props = resumo({ ...fatura, compras: 9 });
+    expect(screen.getByRole("heading", { name: "Fatura · fechou 12/12" })).toBeInTheDocument();
+    expect(screen.getByText("A pagar")).toBeInTheDocument();
+    expect(screen.getByText("R$ 2.340,18")).toBeInTheDocument();
+    expect(screen.getByText("20/12")).toBeInTheDocument();
+    expect(screen.getByText("em 2 dias")).toHaveClass("text-warning");
+    expect(screen.getByText("9 compras")).toBeInTheDocument();
+    expect(screen.getByText("de 12/11 a 11/12")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pagar fatura" }));
+    expect(props.onPagar).toHaveBeenCalled();
+  });
+  it("aberta e próxima não têm botão de pagar", () => {
+    resumo(fatAberta);
+    expect(screen.getByRole("heading", { name: "Fatura · fecha 12/01" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pagar fatura" })).not.toBeInTheDocument();
+  });
+  it("próxima não tem botão de pagar", () => {
+    resumo({ ...fatAberta, fechamento: "2027-02-12", situacao: "proxima", compras: 1 });
+    expect(screen.queryByRole("button", { name: "Pagar fatura" })).not.toBeInTheDocument();
+  });
+  it("paga: data do pagamento e desfazer", () => {
+    const props = resumo(fatPaga, "2026-11-19");
+    expect(screen.getByText("Paga em 19/11")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer pagamento" }));
+    expect(props.onDesfazer).toHaveBeenCalled();
+  });
+  it("paga fora do app: marcada como paga", () => {
+    resumo(fatPaga, null);
+    expect(screen.getByText("Marcada como paga")).toBeInTheDocument();
+  });
+});
+
+const compra = (over: Partial<CompraLinha>): CompraLinha => ({
+  id: "x",
+  description: "X",
+  amount: 10,
+  date: "2026-12-05",
+  status: "pending",
+  category_id: null,
+  notes: null,
+  repasse_id: null,
+  repasse_pessoa: null,
+  categories: null,
+  ...over,
+});
+
+describe("FaturaCompras", () => {
+  it("parcela com selo, repasse com a pessoa, total no pé e clique para editar", () => {
+    const onEditar = vi.fn();
+    const notebook = compra({ id: "1", description: "Notebook (3/10)", amount: 200, category_id: "k", categories: { id: "k", name: "Compras" } });
+    const farmacia = compra({ id: "2", description: "Farmácia", amount: 320, date: "2026-12-07", repasse_id: "r", repasse_pessoa: "Mãe" });
+    render(<FaturaCompras compras={[farmacia, notebook]} total={2340.18} onEditar={onEditar} />);
+    expect(screen.getByText("Notebook")).toBeInTheDocument();
+    expect(screen.getByText("3/10")).toBeInTheDocument();
+    expect(screen.getByText("Repasse · Mãe")).toBeInTheDocument();
+    expect(screen.getByText("Total da fatura")).toBeInTheDocument();
+    expect(screen.getByText("R$ 2.340,18")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Notebook/ }));
+    expect(onEditar).toHaveBeenCalledWith(notebook);
+  });
+});
+
+describe("FaturaCategorias", () => {
+  it("5 maiores em barras, o resto em Outros, repasses juntos", () => {
+    const cat = (id: string, name: string, amount: number) => compra({ id: `${id}${amount}`, amount, category_id: id, categories: { id, name } });
+    render(
+      <FaturaCategorias
+        compras={[
+          cat("e", "Esportes", 590.9),
+          cat("m", "Mercado", 534.28),
+          cat("a", "Alimentação", 86.4),
+          cat("a", "Alimentação", 289.1),
+          compra({ id: "r", amount: 320, repasse_id: "r1", repasse_pessoa: "Mãe" }),
+          cat("t", "Transporte", 297.6),
+          cat("c", "Compras", 200),
+          cat("s", "Assinaturas", 21.9),
+        ]}
+      />,
+    );
+    for (const nome of ["Esportes", "Mercado", "Alimentação", "Repasses", "Transporte", "Outros (2)"]) expect(screen.getByText(nome)).toBeInTheDocument();
+    expect(screen.queryByText("Assinaturas")).not.toBeInTheDocument();
+    expect(screen.getByText("Repasse aparece na fatura, mas fica fora do resultado do mês.")).toBeInTheDocument();
+  });
+});
+
+describe("desfazerPagamento", () => {
+  beforeEach(() => {
+    for (const f of [sb.rpc, sb.from, sb.update, sb.eq, sb.gte, sb.lte]) f.mockClear();
+  });
+  const pago = { ...fatura, situacao: "paga" as const, pendente: 0, idsPendentes: [] };
+  it("com o lançamento de pagamento: o RPC de sempre", async () => {
+    await desfazerPagamento({
+      cartao: { id: "c1", name: "Nubank" },
+      fatura: pago,
+      pagamentos: [{ id: "p1", description: "Pagamento Fatura — Nubank (Dezembro de 2026)", date: "2026-12-19" }],
+    });
+    expect(sb.rpc).toHaveBeenCalledWith("undo_card_invoice_payment", {
+      p_card_id: "c1",
+      p_cycle_start: "2026-11-12",
+      p_cycle_end: "2026-12-11",
+      p_payment_description: "Pagamento Fatura — Nubank (Dezembro de 2026)",
+    });
+    expect(sb.update).not.toHaveBeenCalled();
+  });
+  it("marcada como paga fora do app: volta as compras do ciclo a pendente", async () => {
+    await desfazerPagamento({ cartao: { id: "c1", name: "Nubank" }, fatura: pago, pagamentos: [] });
+    expect(sb.rpc).not.toHaveBeenCalled();
+    expect(sb.update).toHaveBeenCalledWith({ status: "pending" });
+    expect(sb.eq).toHaveBeenCalledWith("card_id", "c1");
+    expect(sb.eq).toHaveBeenCalledWith("type", "expense");
+    expect(sb.gte).toHaveBeenCalledWith("date", "2026-11-12");
+    expect(sb.lte).toHaveBeenCalledWith("date", "2026-12-11");
   });
 });

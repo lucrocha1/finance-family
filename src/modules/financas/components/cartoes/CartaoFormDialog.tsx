@@ -45,11 +45,13 @@ type CartaoFormDialogProps = {
   /** null = novo cartão. */
   editando: CartaoBase | null;
   onSalvo: () => void;
+  /** Depois de excluir (a tela do cartão volta para a lista); sem ele, chama onSalvo. */
+  onExcluido?: () => void;
 };
 
 // Novo cartão e editar cartão (nome, final, bandeira, limite, fechamento, vencimento e cor). O cartão
 // mantém a cor escolhida (decisão do Lucas, 15/12). Excluir desvincula as compras antes.
-export const CartaoFormDialog = ({ open, onOpenChange, editando, onSalvo }: CartaoFormDialogProps) => {
+export const CartaoFormDialog = ({ open, onOpenChange, editando, onSalvo, onExcluido }: CartaoFormDialogProps) => {
   const { user } = useAuth();
   const [name, setName] = useState("");
   const [last4, setLast4] = useState("");
@@ -164,7 +166,7 @@ export const CartaoFormDialog = ({ open, onOpenChange, editando, onSalvo }: Cart
     setDeleteOpen(false);
     onOpenChange(false);
     toast.success("Cartão excluído!");
-    onSalvo();
+    (onExcluido ?? onSalvo)();
   };
 
   return (
