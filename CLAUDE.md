@@ -91,7 +91,7 @@ Referência visual: `docs/design/flow-referencia.html`. Tudo em `src/index.css`:
 ## Tabelas no Supabase
 profiles, categories, accounts, cards, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, areas, projects, deliverables, tasks, task_checklist_items
 
-Tarefas: a função `conclude_project` conclui o projeto e cancela as tarefas que sobraram. A repetição de tarefa (criar a próxima) roda num gatilho do banco, não no app. Entregáveis (`deliverables`) são de um projeto (nome, prazo opcional, posição); `tasks.deliverable_id` tem chave composta com `project_id`, então a tarefa só aponta para entregável do mesmo projeto.
+Tarefas: a função `conclude_project` conclui o projeto e cancela as tarefas que sobraram. A repetição de tarefa (criar a próxima) roda num gatilho do banco, não no app. A próxima copia também o entregável (migration `20261218110000_entregaveis_repeticao.sql`). Entregáveis (`deliverables`) são de um projeto (nome, prazo opcional, posição); `tasks.deliverable_id` tem chave composta com `project_id`, então a tarefa só aponta para entregável do mesmo projeto.
 
 `csv_imports` ficou sem uso pelo app: o Importar CSV saiu em 16/12/2026.
 

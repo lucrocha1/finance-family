@@ -13,7 +13,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { isoDoDia } from "../lib/datas";
 import { enterQueConfirma } from "../lib/teclado";
 import type { Deliverable } from "../lib/tipos";
 import { CampoData } from "./CampoData";
@@ -31,6 +30,7 @@ export const EntregavelDialog = ({
   aberto,
   entregavel,
   tarefasDele,
+  hoje,
   onSalvar,
   onApagar,
   onFechar,
@@ -39,6 +39,7 @@ export const EntregavelDialog = ({
   entregavel?: Deliverable;
   /** Quantas tarefas o entregável tem (as que ficam sem entregável ao apagar). */
   tarefasDele: number;
+  hoje: string;
   /** Devolve se gravou: se não, o formulário fica aberto com o que foi digitado. */
   onSalvar: (dados: DadosDoEntregavel) => Promise<boolean>;
   onApagar?: () => void;
@@ -93,7 +94,7 @@ export const EntregavelDialog = ({
             </label>
             <div className="space-y-1 text-xs text-muted-foreground">
               <span>Prazo</span>
-              <CampoData label="Prazo" valor={prazo} hoje={isoDoDia(new Date())} onChange={setPrazo} />
+              <CampoData label="Prazo" valor={prazo} hoje={hoje} onChange={setPrazo} />
             </div>
           </div>
           <DialogFooter className="sm:justify-between">

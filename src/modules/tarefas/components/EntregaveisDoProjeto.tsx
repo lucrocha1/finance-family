@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Check, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { COR_DO_PRAZO, textoDoPrazo } from "../lib/datas";
-import { progresso } from "../lib/projetos";
+import { compararEntregaveis, progresso } from "../lib/projetos";
 import type { Deliverable, Task } from "../lib/tipos";
 import { EntregavelDialog } from "./EntregavelDialog";
 
@@ -25,7 +25,7 @@ export const EntregaveisDoProjeto = ({ entregaveis, tarefas, hoje, somenteLeitur
   // "novo" = criando; um id = editando esse; null = fechado.
   const [dialogo, setDialogo] = useState<string | null>(null);
   const editando = entregaveis.find((e) => e.id === dialogo);
-  const ordenados = [...entregaveis].sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+  const ordenados = [...entregaveis].sort(compararEntregaveis);
 
   return (
     <section className="glass-card space-y-2 rounded-xl p-4">
@@ -34,9 +34,9 @@ export const EntregaveisDoProjeto = ({ entregaveis, tarefas, hoje, somenteLeitur
       <ul className="space-y-1">
         {ordenados.map((e, i) => {
           const dele = tarefas.filter((t) => t.deliverable_id === e.id);
-          const { feitas, total, pct } = progresso(dele);
-          const prazo = e.due_date ? textoDoPrazo(e.due_date, hoje) : null;
-          const completo = total > 0 && pct === 100;
+          const { feitas, total } = progresso(dele);
+          const completo = total > 0 && feitas === total;
+          const prazo = e.due_date && !completo ? textoDoPrazo(e.due_date, hoje) : null;
           return (
             <li key={e.id} className="glass-inner flex items-center gap-2 rounded-lg px-2.5 py-1.5">
               <div className="min-w-0 flex-1">
@@ -92,6 +92,7 @@ export const EntregaveisDoProjeto = ({ entregaveis, tarefas, hoje, somenteLeitur
           <EntregavelDialog
             aberto={dialogo !== null && (dialogo === "novo" || !!editando)}
             entregavel={editando}
+            hoje={hoje}
             tarefasDele={editando ? tarefas.filter((t) => t.deliverable_id === editando.id).length : 0}
             onSalvar={async ({ name, due_date }) => {
               let gravou = true;

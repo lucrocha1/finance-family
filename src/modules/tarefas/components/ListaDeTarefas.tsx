@@ -51,6 +51,8 @@ export const ListaDeTarefas = ({
   const porEntregavel = entregaveis.length > 0;
   const grupos = porEntregavel ? [] : agruparAbertas(tarefas, hoje);
   const gruposDeEntregavel = porEntregavel ? agruparPorEntregavel(tarefas, entregaveis) : [];
+  // Nos grupos de entregável o nome do grupo já está no título: a linha não o repete (nas feitas, sim).
+  const emGrupo = new Set(gruposDeEntregavel.flatMap((g) => g.abertas.map((t) => t.id)));
   const feitas = fechadasRecentes(tarefas, hoje, quaisFeitas === "todas" ? Infinity : undefined);
   // Sem feitas recentes a seção some, mas as antigas continuam a um clique.
   const verTodas = onVerTodasFeitas ? <BotaoVerTodasFeitas onClick={onVerTodasFeitas} /> : null;
@@ -109,7 +111,7 @@ export const ListaDeTarefas = ({
         renderItem={(t) => (
           <TarefaLinha
             tarefa={t}
-            contexto={contextoDe(t)}
+            contexto={emGrupo.has(t.id) ? null : contextoDe(t)}
             checklist={checklistDe(t)}
             hoje={hoje}
             onAlternar={() => onAlternar(t)}

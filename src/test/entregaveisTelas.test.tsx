@@ -76,6 +76,37 @@ describe("EntregaveisDoProjeto", () => {
     expect(marcas[0].getAttribute("class")).toContain("text-success");
   });
 
+  it("100% arredondado não é concluído: 199 de 200 não mostra o ✓", () => {
+    const p = props();
+    p.entregaveis = [MACRO];
+    p.tarefas = Array.from({ length: 200 }, (_, i) => tarefa({ id: `m${i}`, deliverable_id: "e1", status: i < 199 ? "feito" : "a_fazer" }));
+    render(<EntregaveisDoProjeto {...p} />);
+    expect(screen.getByText("199/200")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Concluído")).toBeNull();
+  });
+
+  it("entregável concluído com prazo vencido não mostra o prazo", () => {
+    const p = props();
+    p.entregaveis = [entregavel({ due_date: "2026-12-10" })];
+    p.tarefas = [tarefa({ id: "f1", deliverable_id: "e1", status: "feito" })];
+    render(<EntregaveisDoProjeto {...p} />);
+    expect(screen.getByLabelText("Concluído")).toBeInTheDocument();
+    expect(screen.queryByText(/prazo/)).toBeNull();
+  });
+
+  it("a ordem da lateral desempata como a lista (created_at, depois nome)", () => {
+    const p = props();
+    p.entregaveis = [
+      entregavel({ id: "c", name: "Beta", position: 0, created_at: "2026-12-02T10:00:00" }),
+      entregavel({ id: "b", name: "Alfa", position: 0, created_at: "2026-12-02T10:00:00" }),
+      entregavel({ id: "a", name: "Zeta", position: 0, created_at: "2026-12-01T10:00:00" }),
+    ];
+    p.tarefas = [];
+    render(<EntregaveisDoProjeto {...p} />);
+    const nomes = screen.getAllByRole("listitem").map((li) => within(li).getAllByRole("button")[0].textContent);
+    expect(nomes).toEqual(["Zeta", "Alfa", "Beta"]);
+  });
+
   it("novo entregável: nome + Salvar chama onCriar", () => {
     const p = props();
     render(<EntregaveisDoProjeto {...p} />);
@@ -158,6 +189,7 @@ describe("EntregaveisDoProjeto", () => {
   it("prazo vencido sai em vermelho e o de hoje em amarelo", () => {
     const p = props();
     p.entregaveis = [entregavel({ due_date: "2026-12-10" }), entregavel({ id: "e2", name: "Prova", due_date: HOJE })];
+    p.tarefas = [];
     render(<EntregaveisDoProjeto {...p} />);
     expect(screen.getByText("prazo venceu há 7 dias").className).toContain("text-destructive");
     expect(screen.getByText("prazo hoje").className).toContain("text-warning");
@@ -225,12 +257,28 @@ describe("Projeto com entregáveis", () => {
     await waitFor(() => expect(tarefasApi.criar).toHaveBeenCalledWith({ title: "Avulsa" }));
   });
 
-  it("a linha da tarefa na lista mostra o nome do entregável como contexto", () => {
+  it("na lista agrupada a linha não repete o nome do grupo; nas feitas, sim", () => {
     mocks();
     abrirProjeto();
     const linha = screen.getByText("Ler artigo").closest("div.rounded-lg") as HTMLElement;
-    expect(within(linha).getByText("Trabalho de Macro")).toBeInTheDocument();
+    expect(within(linha).queryByText("Trabalho de Macro")).toBeNull();
     expect(within(screen.getByText("Solta").closest("div.rounded-lg") as HTMLElement).queryByText("Trabalho de Macro")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Feitas/ }));
+    const feita = screen.getByText("Entregar").closest("div.rounded-lg") as HTMLElement;
+    expect(within(feita).getByText("Trabalho de Macro")).toBeInTheDocument();
+  });
+
+  it("a caixa do [+] fecha ao sair do foco vazia e fica se tem texto", () => {
+    mocks();
+    abrirProjeto();
+    fireEvent.click(screen.getByRole("button", { name: "Nova tarefa em Trabalho de Macro" }));
+    const campo = screen.getByPlaceholderText("Nova tarefa em Trabalho de Macro");
+    fireEvent.change(campo, { target: { value: "Rascunho" } });
+    fireEvent.blur(campo);
+    expect(screen.getByPlaceholderText("Nova tarefa em Trabalho de Macro")).toBeInTheDocument();
+    fireEvent.change(campo, { target: { value: "" } });
+    fireEvent.blur(campo);
+    expect(screen.queryByPlaceholderText("Nova tarefa em Trabalho de Macro")).toBeNull();
   });
 
   it("o cartão do quadro mostra o nome do entregável", () => {

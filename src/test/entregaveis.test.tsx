@@ -51,7 +51,7 @@ vi.mock("@/integrations/supabase/client", () => {
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
 
-import { agruparPorEntregavel } from "@/modules/tarefas/lib/projetos";
+import { agruparPorEntregavel, compararEntregaveis } from "@/modules/tarefas/lib/projetos";
 import type { Deliverable, Task } from "@/modules/tarefas/lib/tipos";
 import { useEntregaveis } from "@/modules/tarefas/hooks/useEntregaveis";
 
@@ -84,6 +84,24 @@ describe("agruparPorEntregavel", () => {
     expect(grupos[0].progresso).toMatchObject({ feitas: 1, total: 3 });
     expect(grupos[1].entregavel).toBeNull();
     expect(grupos[1].abertas.map((t) => t.id)).toEqual(["e"]);
+  });
+
+  it("tarefa cujo entregável não está na lista vai para Sem entregável", () => {
+    const grupos = agruparPorEntregavel([tarefa({ id: "x", deliverable_id: "fantasma" })], [macro]);
+    expect(grupos.map((g) => g.id)).toEqual(["sem"]);
+    expect(grupos[0].abertas.map((t) => t.id)).toEqual(["x"]);
+  });
+
+  it("empate de position: created_at, depois o nome, igual ao comparador compartilhado", () => {
+    const a = entregavel({ id: "a", name: "Zeta", position: 0, created_at: "2026-12-01T00:00:00Z" });
+    const b = entregavel({ id: "b", name: "Alfa", position: 0, created_at: "2026-12-02T00:00:00Z" });
+    const c = entregavel({ id: "c", name: "Beta", position: 0, created_at: "2026-12-02T00:00:00Z" });
+    const grupos = agruparPorEntregavel(
+      [tarefa({ id: "1", deliverable_id: "c" }), tarefa({ id: "2", deliverable_id: "b" }), tarefa({ id: "3", deliverable_id: "a" })],
+      [c, b, a],
+    );
+    expect(grupos.map((g) => g.id)).toEqual(["a", "b", "c"]);
+    expect([c, b, a].sort(compararEntregaveis).map((e) => e.id)).toEqual(["a", "b", "c"]);
   });
 
   it("sem tarefa sem entregável não há grupo sem", () => {
@@ -173,6 +191,34 @@ describe("useEntregaveis", () => {
     db.responder = () => ({ data: null, error: { message: "fora" } });
     await act(async () => { await result.current.mover("e2", "cima"); });
     expect(result.current.entregaveis.map((e) => [e.id, e.position])).toEqual([["e1", 0], ["e2", 1]]);
+    expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
+  });
+
+  it("mover desfaz o empate de position e grava só as linhas que mudaram", async () => {
+    db.rows.deliverables = [
+      { id: "e1", project_id: "p1", name: "A", due_date: null, position: 0, created_at: "2026-12-01T00:00:00Z" },
+      { id: "e2", project_id: "p1", name: "B", due_date: null, position: 0, created_at: "2026-12-02T00:00:00Z" },
+      { id: "e3", project_id: "p1", name: "C", due_date: null, position: 0, created_at: "2026-12-03T00:00:00Z" },
+    ];
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(3));
+    await act(async () => { await result.current.mover("e3", "cima"); });
+    const ups = db.calls.filter((c) => c.op === "update");
+    expect(ups.map((c) => [c.filters.id, c.payload])).toEqual([["e3", { position: 1 }], ["e2", { position: 2 }]]);
+    expect(result.current.entregaveis.map((e) => [e.id, e.position])).toEqual([["e1", 0], ["e3", 1], ["e2", 2]]);
+  });
+
+  it("mover com falha parcial volta todas as linhas que mudaram", async () => {
+    db.rows.deliverables = [
+      { id: "e1", project_id: "p1", name: "A", due_date: null, position: 0, created_at: "2026-12-01T00:00:00Z" },
+      { id: "e2", project_id: "p1", name: "B", due_date: null, position: 0, created_at: "2026-12-02T00:00:00Z" },
+      { id: "e3", project_id: "p1", name: "C", due_date: null, position: 0, created_at: "2026-12-03T00:00:00Z" },
+    ];
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(3));
+    db.responder = (c) => (c.op === "update" && c.filters.id === "e2" ? { data: null, error: { message: "fora" } } : c.op === "select" ? { data: null, error: { message: "fora" } } : { data: null, error: null });
+    await act(async () => { await result.current.mover("e3", "cima"); });
+    expect(result.current.entregaveis.map((e) => [e.id, e.position])).toEqual([["e1", 0], ["e2", 0], ["e3", 0]]);
     expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
   });
 

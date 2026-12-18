@@ -51,6 +51,10 @@ export function ordenarProjetos(projetos: Project[], aba: "ativos" | "concluidos
     });
 }
 
+// A ordem dos entregáveis em toda a tela: position, depois created_at, depois o nome.
+export const compararEntregaveis = (a: Deliverable, b: Deliverable) =>
+  a.position - b.position || a.created_at.localeCompare(b.created_at) || a.name.localeCompare(b.name);
+
 export type GrupoEntregavel = {
   id: string;
   entregavel: Deliverable | null;
@@ -62,7 +66,7 @@ const estaAberta = (t: Task) => t.status === "a_fazer" || t.status === "fazendo"
 
 // Um grupo por entregável que ainda tem tarefa aberta (na ordem dele) e, por último, as abertas sem entregável.
 export function agruparPorEntregavel(tarefas: Task[], entregaveis: Deliverable[]): GrupoEntregavel[] {
-  const ordenados = [...entregaveis].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+  const ordenados = [...entregaveis].sort(compararEntregaveis);
   const grupos: GrupoEntregavel[] = [];
   for (const e of ordenados) {
     const dele = tarefas.filter((t) => t.deliverable_id === e.id);
