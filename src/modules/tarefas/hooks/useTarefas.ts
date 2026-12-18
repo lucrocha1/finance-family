@@ -13,7 +13,7 @@ const ERRO = "Não deu para salvar. Tente de novo.";
 const JANELA_DIAS = 14;
 const LOTE_IDS = 150;
 
-export type NovaTarefa = { title: string; area_id?: string | null; project_id?: string | null };
+export type NovaTarefa = { title: string; area_id?: string | null; project_id?: string | null; deliverable_id?: string | null };
 type Opcoes = { projectId?: string };
 
 const inicioDaJanela = () => startOfDay(subDays(new Date(), JANELA_DIAS)).toISOString();
@@ -92,7 +92,7 @@ export function useTarefas(opcoes: Opcoes = {}) {
     if (!requireUser(user?.id)) return null;
     const { data, error } = await supabase
       .from("tasks")
-      .insert({ title: n.title, area_id: n.area_id ?? null, project_id: n.project_id ?? projectId ?? null })
+      .insert({ title: n.title, area_id: n.area_id ?? null, project_id: n.project_id ?? projectId ?? null, ...(n.deliverable_id ? { deliverable_id: n.deliverable_id } : {}) })
       .select("*")
       .single();
     if (error || !data) {

@@ -1,0 +1,140 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { vi } from "vitest";
+
+type Chamada = { table: string; op: string; payload: unknown; filters: Record<string, unknown> };
+type Resposta = { data: unknown; error: unknown };
+const db = vi.hoisted(() => ({
+  calls: [] as { table: string; op: string; payload: unknown; filters: Record<string, unknown> }[],
+  rows: {} as Record<string, Record<string, unknown>[]>,
+  updateError: null as unknown,
+  // Deixa o teste decidir (ou segurar) a resposta de uma gravação.
+  responder: null as null | ((c: { table: string; op: string; payload: unknown; filters: Record<string, unknown> }) => unknown),
+}));
+const toastError = vi.hoisted(() => vi.fn());
+
+vi.mock("@/integrations/supabase/client", () => {
+  const padrao = (c: Chamada): Resposta => {
+    const rows = db.rows[c.table] ?? [];
+    if (c.op === "select") return { data: rows, error: null };
+    if (c.op === "insert") return { data: rows[0] ?? null, error: null };
+    if (db.updateError) return { data: null, error: db.updateError };
+    if (c.op === "delete") return { data: null, error: null };
+    const atual = rows.find((r) => r.id === c.filters.id) ?? {};
+    const completed = (c.payload as { status?: string }).status === "feito" ? { completed_at: "2026-12-17T10:00:00Z" } : {};
+    return { data: { ...atual, ...(c.payload as object), ...completed }, error: null };
+  };
+  const make = (table: string) => {
+    let chamada: Chamada | null = null;
+    const builder: Record<string, unknown> = new Proxy({}, {
+      get: (_t, prop: string) => {
+        if (prop === "then") {
+          return (resolve: (v: unknown) => void, reject: (e: unknown) => void) => {
+            const c = chamada ?? { table, op: "select", payload: null, filters: {} };
+            return Promise.resolve(db.responder?.(c) ?? padrao(c)).then(resolve, reject);
+          };
+        }
+        return (...args: unknown[]) => {
+          if (!chamada && ["select", "insert", "update", "delete"].includes(prop)) {
+            chamada = { table, op: prop, payload: args[0], filters: {} };
+            db.calls.push(chamada);
+          }
+          if (prop === "eq" && chamada) chamada.filters[args[0] as string] = args[1];
+          if (prop === "or" && chamada) chamada.filters.or = args[0];
+          return builder;
+        };
+      },
+    });
+    return builder;
+  };
+  return { supabase: { from: (table: string) => make(table), rpc: vi.fn() } };
+});
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
+vi.mock("@/components/ui/sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
+
+import { agruparPorEntregavel } from "@/modules/tarefas/lib/projetos";
+import type { Deliverable, Task } from "@/modules/tarefas/lib/tipos";
+import { useEntregaveis } from "@/modules/tarefas/hooks/useEntregaveis";
+
+const tarefa = (extra: Partial<Task> = {}): Task => ({
+  id: "t", title: "T", description: null, status: "a_fazer", priority: "media", do_date: null, due_date: null,
+  area_id: null, project_id: "p1", deliverable_id: null, repeat_every: null, repeat_unit: null, repeated_from_id: null,
+  completed_at: null, created_at: "2026-12-01T00:00:00Z", ...extra,
+});
+const entregavel = (extra: Partial<Deliverable> = {}): Deliverable => ({
+  id: "e1", project_id: "p1", name: "Macro", due_date: null, position: 0, created_at: "2026-12-01T00:00:00Z", ...extra,
+});
+
+describe("agruparPorEntregavel", () => {
+  const macro = entregavel({ id: "e1", name: "Macro", position: 0 });
+  const micro = entregavel({ id: "e2", name: "Micro", position: 1 });
+
+  it("um grupo por entregável com aberta, mais o sem entregável; progresso conta todas", () => {
+    const grupos = agruparPorEntregavel(
+      [
+        tarefa({ id: "a", deliverable_id: "e1" }),
+        tarefa({ id: "b", deliverable_id: "e1" }),
+        tarefa({ id: "c", deliverable_id: "e1", status: "feito" }),
+        tarefa({ id: "d", deliverable_id: "e2", status: "feito" }),
+        tarefa({ id: "e" }),
+      ],
+      [micro, macro],
+    );
+    expect(grupos.map((g) => g.id)).toEqual(["e1", "sem"]);
+    expect(grupos[0].abertas.map((t) => t.id)).toEqual(["a", "b"]);
+    expect(grupos[0].progresso).toMatchObject({ feitas: 1, total: 3 });
+    expect(grupos[1].entregavel).toBeNull();
+    expect(grupos[1].abertas.map((t) => t.id)).toEqual(["e"]);
+  });
+
+  it("sem tarefa sem entregável não há grupo sem", () => {
+    const grupos = agruparPorEntregavel([tarefa({ deliverable_id: "e1" })], [macro]);
+    expect(grupos.map((g) => g.id)).toEqual(["e1"]);
+  });
+});
+
+describe("useEntregaveis", () => {
+  beforeEach(() => {
+    db.calls = [];
+    db.rows = {
+      deliverables: [
+        { id: "e1", project_id: "p1", name: "A", due_date: null, position: 0, created_at: "2026-12-01T00:00:00Z" },
+        { id: "e2", project_id: "p1", name: "B", due_date: null, position: 1, created_at: "2026-12-01T00:00:00Z" },
+      ],
+    };
+    db.updateError = null;
+    db.responder = null;
+    toastError.mockClear();
+  });
+
+  it("criar manda project_id, name e position, sem user_id", async () => {
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    db.rows.deliverables = [{ id: "e3", project_id: "p1", name: "C", due_date: null, position: 2, created_at: "2026-12-02T00:00:00Z" }];
+    await act(async () => { await result.current.criar("p1", "C"); });
+    const ins = db.calls.find((c) => c.op === "insert");
+    expect(ins?.payload).toEqual({ project_id: "p1", name: "C", position: 2 });
+    expect(result.current.entregaveis.map((e) => e.id)).toEqual(["e1", "e2", "e3"]);
+  });
+
+  it("mover troca a position com o vizinho", async () => {
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    await act(async () => { await result.current.mover("e2", "cima"); });
+    const ups = db.calls.filter((c) => c.op === "update");
+    expect(ups).toHaveLength(2);
+    expect(ups.find((c) => c.filters.id === "e2")?.payload).toEqual({ position: 0 });
+    expect(ups.find((c) => c.filters.id === "e1")?.payload).toEqual({ position: 1 });
+    expect(result.current.entregaveis.map((e) => e.id)).toEqual(["e2", "e1"]);
+  });
+
+  it("falha ao atualizar volta atrás e avisa", async () => {
+    db.updateError = { message: "negado" };
+    const { result } = renderHook(() => useEntregaveis({ projectId: "p1" }));
+    await waitFor(() => expect(result.current.entregaveis).toHaveLength(2));
+    let ok = true;
+    await act(async () => { ok = await result.current.atualizar("e1", { name: "Novo" }); });
+    expect(ok).toBe(false);
+    expect(result.current.entregaveis[0].name).toBe("A");
+    expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
+  });
+});

@@ -21,7 +21,7 @@ const tarefa = (p: Partial<Task> = {}): Task => ({
   project_id: null,
   repeat_every: null,
   repeat_unit: null,
-  repeated_from_id: null,
+  repeated_from_id: null, deliverable_id: null,
   completed_at: null,
   created_at: "2026-12-01T10:00:00Z",
   ...p,

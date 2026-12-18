@@ -10,7 +10,7 @@ import type { Area, ChecklistItem, Project, Task } from "@/modules/tarefas/lib/t
 const tarefa: Task = {
   id: "t1", title: "Ler cap. 4", description: null, status: "a_fazer", priority: "media",
   do_date: null, due_date: null, area_id: null, project_id: null, repeat_every: null, repeat_unit: null,
-  repeated_from_id: null, completed_at: null, created_at: "2026-12-01T10:00:00",
+  repeated_from_id: null, deliverable_id: null, completed_at: null, created_at: "2026-12-01T10:00:00",
 };
 const areas: Area[] = [{ id: "a1", name: "Faculdade", position: 0 }];
 const projetos: Project[] = [

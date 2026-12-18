@@ -29,10 +29,20 @@ export type Task = {
   due_date: string | null;
   area_id: string | null;
   project_id: string | null;
+  deliverable_id: string | null;
   repeat_every: number | null;
   repeat_unit: RepeatUnit | null;
   repeated_from_id: string | null;
   completed_at: string | null;
+  created_at: string;
+};
+
+export type Deliverable = {
+  id: string;
+  project_id: string;
+  name: string;
+  due_date: string | null;
+  position: number;
   created_at: string;
 };
 
