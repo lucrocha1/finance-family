@@ -319,12 +319,16 @@ describe("correções da revisão final", () => {
   });
 
   it("a fatura do cartão edita o repasse sem exigir categoria e mostra Repasse · pessoa", () => {
+    // Desde a tela de Cartões reorganizada (18/12): a leitura fica na tela, a edição em CompraEditDialog e o
+    // nome da categoria em cartao.ts.
     const fatura = readFileSync("src/modules/financas/pages/CardInvoiceDetail.tsx", "utf8");
-    expect(fatura).toMatch(/\.select\("[^"]*\brepasse_id, repasse_pessoa\b/);
-    expect(fatura).toMatch(/formSchema\(Boolean\(editing\.repasse_id\)\)/);
-    expect(fatura).toMatch(/category_id: editing\.repasse_id \? null : parsed\.data\.categoryId/);
-    expect(fatura).toContain("Fica fora do resultado do mês.");
-    expect(fatura).toMatch(/tx\.repasse_id \? `Repasse · \$\{tx\.repasse_pessoa/);
+    const edicao = readFileSync("src/modules/financas/components/cartoes/CompraEditDialog.tsx", "utf8");
+    const cartao = readFileSync("src/modules/financas/components/cartoes/cartao.ts", "utf8");
+    expect(fatura).toMatch(/COLUNAS =\s*"[^"]*\brepasse_id, repasse_pessoa\b/);
+    expect(edicao).toMatch(/formSchema\(Boolean\(editing\.repasse_id\)\)/);
+    expect(edicao).toMatch(/category_id: editing\.repasse_id \? null : parsed\.data\.categoryId/);
+    expect(edicao).toContain("Fica fora do resultado do mês.");
+    expect(cartao).toMatch(/compra\.repasse_id\) return `Repasse · \$\{compra\.repasse_pessoa/);
   });
 
   it("a consulta dos repasses lê em páginas (o PostgREST corta em 1000 linhas)", () => {

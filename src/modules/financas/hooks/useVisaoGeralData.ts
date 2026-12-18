@@ -113,13 +113,19 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
           supabase.from("accounts").select("id, balance"),
           supabase.from("cards").select("id, name, brand, color, credit_limit, closing_day, due_day"),
           supabase.from("scheduled_payments").select("id, due_date, amount, type, is_paid").gte("due_date", toISODate(monthStart)).lte("due_date", toISODate(monthEnd)),
-          // Compromissos do cartão = despesas no cartão ainda não pagas (limite usado).
-          supabase
-            .from("transactions")
-            .select("card_id, amount, type, status, date, is_recurring, recurrence_parent_id, is_installment")
-            .eq("type", "expense")
-            .neq("status", "paid")
-            .not("card_id", "is", null),
+          // Compromissos do cartão = despesas no cartão ainda não pagas (limite usado). Em páginas, como nas telas
+          // de Cartões: o PostgREST corta em 1000 linhas e o limite daqui ficaria diferente do de lá.
+          fetchAllRows<CardCommitment>((from, to) =>
+            supabase
+              .from("transactions")
+              .select("card_id, amount, type, status, date, is_recurring, recurrence_parent_id, is_installment")
+              .eq("type", "expense")
+              .neq("status", "paid")
+              .not("card_id", "is", null)
+              .order("date", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to) as unknown as PromiseLike<{ data: CardCommitment[] | null; error: unknown }>,
+          ),
           // Despesas no cartão num intervalo que cobre o mês visto (faturas e fatura aberta).
           supabase
             .from("transactions")
