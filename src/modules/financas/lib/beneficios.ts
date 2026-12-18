@@ -78,7 +78,8 @@ export const usoSchema = z.object({
 // Lê o `dados` do banco; o que não passa na validação vira o padrão (a tela nunca quebra por um jsonb ruim).
 export const lerSalaVip = (dados: unknown): DadosSalaVip => {
   const parsed = salaVipSchema.safeParse(dados);
-  return parsed.success ? parsed.data : { acessosPorAno: 0, convidadoGastaAcesso: false };
+  // O tsconfig não é strict: o zod infere todo campo como opcional, mas o schema exige os dois.
+  return parsed.success ? (parsed.data as DadosSalaVip) : { acessosPorAno: 0, convidadoGastaAcesso: false };
 };
 export const lerAnuidade = (dados: unknown): DadosAnuidade => {
   const parsed = anuidadeSchema.safeParse(dados);

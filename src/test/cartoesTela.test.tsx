@@ -12,6 +12,8 @@ const sb = vi.hoisted(() => {
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: sb.rpc, from: sb.from } }));
 
 import type { CartaoBase } from "@/modules/financas/components/cartoes/cartao";
+import { CartaoLinha } from "@/modules/financas/components/cartoes/CartaoLinha";
+import { CartoesResumo } from "@/modules/financas/components/cartoes/CartoesResumo";
 import { LimiteBarra } from "@/modules/financas/components/cartoes/LimiteBarra";
 import { MiniCartao } from "@/modules/financas/components/cartoes/MiniCartao";
 import { PagarFaturaDialog } from "@/modules/financas/components/cartoes/PagarFaturaDialog";
@@ -148,5 +150,106 @@ describe("PagarFaturaDialog", () => {
     expect(sb.update).toHaveBeenCalledWith({ status: "paid" });
     expect(sb.inFn).toHaveBeenCalledWith("id", ["t1", "t2"]);
     expect(sb.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("CartoesResumo", () => {
+  it("limite total, usado, disponível e faturas a pagar", () => {
+    render(<CartoesResumo limiteTotal={26000} usado={8580.83} disponivel={17419.17} cartoes={3} aPagar={3445.48} vencidas={1} proximoVencimentoEmDias={2} />);
+    for (const t of ["R$ 26.000,00", "3 cartões", "R$ 8.580,83", "R$ 17.419,17", "67% do limite", "R$ 3.445,48", "1 vencida · próxima vence em 2 dias"]) {
+      expect(screen.getByText(t)).toBeInTheDocument();
+    }
+  });
+  it("sem fatura fechada para pagar", () => {
+    render(<CartoesResumo limiteTotal={1000} usado={0} disponivel={1000} cartoes={1} aPagar={0} vencidas={0} proximoVencimentoEmDias={null} />);
+    expect(screen.getByText("1 cartão")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma fatura fechada para pagar")).toBeInTheDocument();
+  });
+});
+
+describe("CartaoLinha", () => {
+  const aberta: Fatura = {
+    fechamento: "2027-01-12",
+    inicio: "2026-12-12",
+    fim: "2027-01-11",
+    vencimento: "2027-01-20",
+    total: 418.9,
+    pendente: 418.9,
+    compras: 6,
+    idsPendentes: [],
+    situacao: "aberta",
+  };
+  const paga: Fatura = { ...fatura, fechamento: "2026-11-12", inicio: "2026-10-12", fim: "2026-11-11", vencimento: "2026-11-20", pendente: 0, idsPendentes: [], situacao: "paga" };
+  const linha = (over: Partial<Parameters<typeof CartaoLinha>[0]> = {}) => {
+    const props = {
+      cartao: nubank,
+      limite: limite(),
+      aberta,
+      fechada: fatura,
+      maisVencidas: { quantidade: 0, valor: 0 },
+      pagoEm: null,
+      hojeIso: "2026-12-18",
+      onPagar: vi.fn(),
+      onEditar: vi.fn(),
+      ...over,
+    };
+    render(
+      <MemoryRouter>
+        <CartaoLinha {...props} />
+      </MemoryRouter>,
+    );
+    return props;
+  };
+
+  it("fatura fechada a pagar, com o botão de pagar", () => {
+    const props = linha();
+    expect(screen.getByText("Fatura fechada")).toBeInTheDocument();
+    expect(screen.getByText("A pagar")).toBeInTheDocument();
+    expect(screen.getByText(/Fechou 12\/12 · vence 20\/12/)).toBeInTheDocument();
+    expect(screen.getByText("(em 2 dias)")).toHaveClass("text-warning");
+    fireEvent.click(screen.getByRole("button", { name: "Pagar fatura" }));
+    expect(props.onPagar).toHaveBeenCalledWith(fatura);
+  });
+
+  it("última fatura paga: data do pagamento e sem botão", () => {
+    linha({ fechada: paga, pagoEm: "2026-11-19" });
+    expect(screen.getByText("Última fatura")).toBeInTheDocument();
+    expect(screen.getByText("Paga")).toBeInTheDocument();
+    expect(screen.getByText("Fechou 12/11 · paga em 19/11")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pagar fatura" })).not.toBeInTheDocument();
+  });
+
+  it("paga fora do app: marcada como paga", () => {
+    linha({ fechada: paga, pagoEm: null });
+    expect(screen.getByText("Fechou 12/11 · marcada como paga")).toBeInTheDocument();
+  });
+
+  it("vencida em vermelho", () => {
+    linha({ fechada: { ...fatura, situacao: "vencida" }, hojeIso: "2026-12-26" });
+    expect(screen.getByText("Vencida")).toBeInTheDocument();
+    expect(screen.getByText("venceu 20/12 (há 6 dias)")).toHaveClass("text-destructive");
+  });
+
+  it("outras fechadas não pagas levam à tela do cartão", () => {
+    linha({ maisVencidas: { quantidade: 1, valor: 1105.3 } });
+    expect(screen.getByRole("link", { name: /^e mais 1 fatura vencida \(R\$\s1\.105,30\) →$/ })).toHaveAttribute("href", "/cards/c1");
+  });
+
+  it("fatura aberta, limite, ver faturas e editar", () => {
+    const props = linha();
+    expect(screen.getByText("Fatura aberta")).toBeInTheDocument();
+    expect(screen.getByText("R$ 418,90")).toBeInTheDocument();
+    expect(screen.getByText("Fecha 12/01 (em 25 dias) · vence 20/01")).toBeInTheDocument();
+    expect(screen.getByText("6 compras")).toBeInTheDocument();
+    expect(screen.getByText("R$ 3.959,08")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver faturas →" })).toHaveAttribute("href", "/cards/c1");
+    fireEvent.click(screen.getByRole("button", { name: "Editar Nubank" }));
+    expect(props.onEditar).toHaveBeenCalled();
+  });
+
+  it("sem fatura fechada com compra, o bloco não aparece", () => {
+    linha({ fechada: null });
+    expect(screen.queryByText("Fatura fechada")).not.toBeInTheDocument();
+    expect(screen.queryByText("Última fatura")).not.toBeInTheDocument();
   });
 });

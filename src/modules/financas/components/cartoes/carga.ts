@@ -1,0 +1,62 @@
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import type { PagamentoFatura } from "@/modules/financas/lib/faturas";
+
+// Leitura das compras de cartão para montar as faturas. A faixa mostra as faturas pagas dos últimos 12
+// meses e as não pagas de qualquer data: lê tudo a partir de 13 meses atrás e, antes disso, só o que está
+// pendente. Em páginas, porque o PostgREST corta em 1000 linhas.
+
+export const corteDasFaturas = (hojeIso: string) => {
+  const [y, m, d] = hojeIso.split("-").map(Number);
+  const corte = new Date(y, m - 1 - 13, d);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${corte.getFullYear()}-${pad(corte.getMonth() + 1)}-${pad(corte.getDate())}`;
+};
+
+export const lerComprasDosCartoes = async <T>(cardIds: string[], colunas: string, hojeIso: string): Promise<{ data: T[]; error: unknown }> => {
+  if (cardIds.length === 0) return { data: [], error: null };
+  const corte = corteDasFaturas(hojeIso);
+  const [recentes, antigasPendentes] = await Promise.all([
+    fetchAllRows<T>((from, to) =>
+      supabase
+        .from("transactions")
+        .select(colunas)
+        .eq("type", "expense")
+        .in("card_id", cardIds)
+        .gte("date", corte)
+        .order("date", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<{ data: T[] | null; error: unknown }>,
+    ),
+    fetchAllRows<T>((from, to) =>
+      supabase
+        .from("transactions")
+        .select(colunas)
+        .eq("type", "expense")
+        .in("card_id", cardIds)
+        .lt("date", corte)
+        .neq("status", "paid")
+        .order("date", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<{ data: T[] | null; error: unknown }>,
+    ),
+  ]);
+  return { data: [...recentes.data, ...antigasPendentes.data], error: recentes.error ?? antigasPendentes.error };
+};
+
+/**
+ * Os lançamentos "Pagamento Fatura" desde o corte (para o "paga em dd/mm" e para o desfazer). Procura pela
+ * descrição, que é como o desfazer acha o pagamento, e não pela coluna is_invoice_payment.
+ */
+export const lerPagamentosDeFatura = async (hojeIso: string): Promise<{ data: PagamentoFatura[]; error: unknown }> =>
+  fetchAllRows<PagamentoFatura>((from, to) =>
+    supabase
+      .from("transactions")
+      .select("id, description, date")
+      .is("card_id", null)
+      .like("description", "Pagamento Fatura — %")
+      .gte("date", corteDasFaturas(hojeIso))
+      .order("date", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to) as unknown as PromiseLike<{ data: PagamentoFatura[] | null; error: unknown }>,
+  );

@@ -1,262 +1,190 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CreditCard, Pencil, Plus } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { CreditCard, Plus } from "lucide-react";
 
-import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { EmptyState } from "@/components/base/EmptyState";
+import { PageHeader } from "@/components/base/PageHeader";
+import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { lerComprasDosCartoes, lerPagamentosDeFatura } from "@/modules/financas/components/cartoes/carga";
 import { CartaoFormDialog } from "@/modules/financas/components/cartoes/CartaoFormDialog";
-import { computeSpentByCard, type CardSpentResult } from "@/modules/financas/lib/cardSpent";
-import { cardGradient } from "@/modules/financas/lib/cardColors";
-import { usageBarClass } from "@/lib/usageBar";
+import { CartaoLinha } from "@/modules/financas/components/cartoes/CartaoLinha";
+import { CartoesResumo } from "@/modules/financas/components/cartoes/CartoesResumo";
+import { hojeLocalIso, normalizarCartao, type CartaoBase } from "@/modules/financas/components/cartoes/cartao";
+import { PagarFaturaDialog } from "@/modules/financas/components/cartoes/PagarFaturaDialog";
+import { computeSpentByCard, type CardCommitment } from "@/modules/financas/lib/cardSpent";
+import { acharPagamento, diasEntre, montarFaturas, type Fatura, type PagamentoFatura } from "@/modules/financas/lib/faturas";
 
-type CardBrand = "visa" | "mastercard" | "elo" | "amex" | "hipercard" | "outro";
+// Lista de Cartões: resumo e uma linha por cartão com a fatura fechada, a aberta e o limite.
+// Desenho: docs/superpowers/specs/2026-12-18-flow-financas-cartoes-design.md ("Lista de Cartões").
 
-type CardRow = {
-  id: string;
-  name: string;
-  brand: CardBrand | null;
-  credit_limit: number | null;
-  closing_day: number | null;
-  due_day: number | null;
-  color: string | null;
-  last4: string | null;
-};
-
-type TxExpenseRow = {
-  card_id: string | null;
-  amount: number;
-  status: string | null;
-  date: string;
-  is_recurring: boolean | null;
-  recurrence_parent_id: string | null;
-  is_installment: boolean | null;
-};
-
-const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const BRAND_OPTIONS: { value: CardBrand; label: string; icon: string }[] = [
-  { value: "visa", label: "Visa", icon: "V" },
-  { value: "mastercard", label: "Mastercard", icon: "MC" },
-  { value: "elo", label: "Elo", icon: "E" },
-  { value: "amex", label: "Amex", icon: "AX" },
-  { value: "hipercard", label: "Hipercard", icon: "H" },
-  { value: "outro", label: "Outro", icon: "•" },
-];
+type CompraRow = CardCommitment & { id: string; card_id: string; amount: number };
+const COLUNAS = "id, card_id, amount, status, date, is_recurring, recurrence_parent_id, is_installment";
 
 const CardsPage = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const hojeIso = hojeLocalIso();
 
   const [loading, setLoading] = useState(true);
-  const [cards, setCards] = useState<CardRow[]>([]);
-  const [spentMap, setSpentMap] = useState<Map<string, CardSpentResult>>(new Map());
-
+  const [cartoes, setCartoes] = useState<CartaoBase[]>([]);
+  const [compras, setCompras] = useState<CompraRow[]>([]);
+  const [pagamentos, setPagamentos] = useState<PagamentoFatura[]>([]);
+  const [contas, setContas] = useState<{ id: string; name: string }[]>([]);
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<CardRow | null>(null);
+  const [editando, setEditando] = useState<CartaoBase | null>(null);
+  const [pagar, setPagar] = useState<{ cartao: CartaoBase; fatura: Fatura } | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user?.id) {
-      setCards([]);
-      setSpentMap(new Map());
+      setCartoes([]);
       setLoading(false);
       return;
     }
-
     setLoading(true);
-    // RLS (user_id = auth.uid()) já isola os cartões do usuário.
-    const cardsRes = await supabase.from("cards").select("*").order("name", { ascending: true });
+    // A RLS (user_id = auth.uid()) já isola os cartões, as contas e as compras do usuário.
+    const [cardsRes, contasRes] = await Promise.all([
+      supabase.from("cards").select("*").order("name", { ascending: true }),
+      supabase.from("accounts").select("id, name").order("name", { ascending: true }),
+    ]);
     if (cardsRes.error) {
       toast.error("Erro ao carregar cartões");
       setLoading(false);
       return;
     }
+    const lista = ((cardsRes.data as Record<string, unknown>[] | null) ?? []).map(normalizarCartao);
+    setCartoes(lista);
+    setContas((contasRes.data as { id: string; name: string }[] | null) ?? []);
 
-    const normalizedCards = ((cardsRes.data as Record<string, unknown>[] | null) ?? []).map<CardRow>((row) => ({
-      id: String(row.id ?? ""),
-      name: String(row.name ?? "Cartão"),
-      brand: (String(row.brand ?? "outro") as CardBrand) ?? "outro",
-      credit_limit: Number(row.credit_limit ?? 0),
-      closing_day: Number(row.closing_day ?? 1),
-      due_day: Number(row.due_day ?? 1),
-      color: (row.color as string | null) ?? null,
-      last4: (row.last4 as string | null) ?? (row.last_digits as string | null) ?? null,
-    }));
-
-    setCards(normalizedCards);
-
-    if (!normalizedCards.length) {
-      setSpentMap(new Map());
-      setLoading(false);
-      return;
-    }
-
-    // Limite comprometido = despesas do ciclo aberto + ciclos futuros
-    // (parcelas/recorrentes). Compras de ciclos passados que continuam
-    // pending são tratadas como "em atraso" e não inflam o limite, mas
-    // ficam visíveis pra reconciliação.
-    const txRes = await supabase
-      .from("transactions")
-      .select("card_id, amount, status, date, is_recurring, recurrence_parent_id, is_installment")
-      .eq("type", "expense")
-      .in(
-        "card_id",
-        normalizedCards.map((card) => card.id),
-      )
-      .neq("status", "paid");
-
-    if (txRes.error) {
-      toast.error("Erro ao calcular gastos dos cartões");
-      setLoading(false);
-      return;
-    }
-
-    const expenses = (txRes.data as TxExpenseRow[] | null) ?? [];
-    const computed = computeSpentByCard(
-      normalizedCards.map((c) => ({
-        id: c.id,
-        credit_limit: c.credit_limit,
-        closing_day: c.closing_day,
-        due_day: c.due_day,
-      })),
-      expenses.map((tx) => ({
-        card_id: tx.card_id,
-        amount: tx.amount,
-        status: tx.status,
-        date: tx.date,
-        is_recurring: tx.is_recurring,
-        recurrence_parent_id: tx.recurrence_parent_id,
-        is_installment: tx.is_installment,
-      })),
-    );
-
-    setSpentMap(computed);
+    const [comprasRes, pagamentosRes] = await Promise.all([
+      lerComprasDosCartoes<CompraRow>(
+        lista.map((c) => c.id),
+        COLUNAS,
+        hojeIso,
+      ),
+      lerPagamentosDeFatura(hojeIso),
+    ]);
+    if (comprasRes.error) toast.error("Erro ao carregar as faturas dos cartões");
+    setCompras(comprasRes.data);
+    setPagamentos(pagamentosRes.data);
     setLoading(false);
-  }, [user?.id]);
+  }, [user?.id, hojeIso]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  const openCreate = () => {
-    setEditing(null);
+  const linhas = useMemo(() => {
+    const limites = computeSpentByCard(cartoes, compras, new Date(`${hojeIso}T00:00:00`));
+    return cartoes.map((cartao) => {
+      const limite = limites.get(cartao.id)!;
+      const temCiclo = Number(cartao.closing_day) > 0 && Number(cartao.due_day) > 0;
+      const faturas = temCiclo
+        ? montarFaturas(
+            Number(cartao.closing_day),
+            Number(cartao.due_day),
+            compras.filter((c) => c.card_id === cartao.id),
+            hojeIso,
+          )
+        : [];
+      const fechadas = faturas.filter((f) => f.situacao === "a_pagar" || f.situacao === "vencida" || f.situacao === "paga");
+      const fechada = fechadas.at(-1) ?? null;
+      const outras = fechadas.slice(0, -1).filter((f) => f.situacao !== "paga");
+      return {
+        cartao,
+        limite,
+        aberta: faturas.find((f) => f.situacao === "aberta") ?? null,
+        fechada,
+        maisVencidas: { quantidade: outras.length, valor: outras.reduce((sum, f) => sum + f.pendente, 0) },
+        pagoEm: fechada?.situacao === "paga" ? (acharPagamento(pagamentos, cartao.name, fechada.fechamento)?.date ?? null) : null,
+      };
+    });
+  }, [cartoes, compras, pagamentos, hojeIso]);
+
+  const resumo = useMemo(() => {
+    const limiteTotal = linhas.reduce((sum, l) => sum + l.limite.limit, 0);
+    const usado = linhas.reduce((sum, l) => sum + l.limite.spent, 0);
+    const naoPagas = linhas.flatMap((l) => l.limite.unpaidInvoices);
+    const aVencer = naoPagas.filter((f) => f.situacao === "a_pagar").map((f) => diasEntre(hojeIso, f.vencimento));
+    return {
+      limiteTotal,
+      usado,
+      disponivel: Math.max(limiteTotal - usado, 0),
+      aPagar: naoPagas.reduce((sum, f) => sum + f.pendente, 0),
+      vencidas: naoPagas.filter((f) => f.situacao === "vencida").length,
+      proximoVencimentoEmDias: aVencer.length ? Math.min(...aVencer) : null,
+    };
+  }, [linhas, hojeIso]);
+
+  const novoCartao = () => {
+    setEditando(null);
     setFormOpen(true);
   };
-
-  const openEdit = (card: CardRow) => {
-    setEditing(card);
-    setFormOpen(true);
-  };
-
-  const cardsWithUsage = useMemo(
-    () =>
-      cards.map((card) => {
-        const r = spentMap.get(card.id);
-        const spent = r?.spent ?? 0;
-        const limit = Number(card.credit_limit ?? 0);
-        const usedPct = limit > 0 ? Math.min((spent / limit) * 100, 100) : 0;
-        const available = Math.max(limit - spent, 0);
-        const overLimit = limit > 0 && spent > limit;
-        const overAmount = Math.max(spent - limit, 0);
-        return { ...card, spent, limit, usedPct, available, overLimit, overAmount };
-      }),
-    [cards, spentMap],
-  );
-
-  const summary = useMemo(() => {
-    const totalLimit = cardsWithUsage.reduce((sum, card) => sum + card.limit, 0);
-    const totalUsed = cardsWithUsage.reduce((sum, card) => sum + card.spent, 0);
-    return { totalLimit, totalUsed, totalAvailable: Math.max(totalLimit - totalUsed, 0) };
-  }, [cardsWithUsage]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-end">
-        <Button onClick={openCreate} className="h-10 rounded-lg font-semibold">
-          <Plus className="mr-2 h-4 w-4" />
-          + Novo Cartão
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap gap-4">
-        <div className="glass-card min-w-[220px] flex-1 rounded-xl border bg-card border-border p-5">
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground">LIMITE TOTAL</p>
-          <p className="mt-2 text-3xl font-bold text-foreground">{ptCurrency.format(summary.totalLimit)}</p>
-        </div>
-        <div className="glass-card min-w-[220px] flex-1 rounded-xl border bg-card border-border p-5">
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground">UTILIZADO</p>
-          <p className="mt-2 text-3xl font-bold text-destructive">{ptCurrency.format(summary.totalUsed)}</p>
-        </div>
-        <div className="glass-card min-w-[220px] flex-1 rounded-xl border bg-card border-border p-5">
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground">DISPONÍVEL</p>
-          <p className="mt-2 text-3xl font-bold text-success">{ptCurrency.format(summary.totalAvailable)}</p>
-        </div>
-      </div>
-
+    <div className="space-y-4">
+      <PageHeader
+        description="Faturas e limite de cada cartão."
+        actions={
+          <Button onClick={novoCartao} className="h-10 rounded-full px-4 font-medium">
+            <Plus className="mr-1.5 h-4 w-4" />
+            Novo cartão
+          </Button>
+        }
+      />
 
       {loading ? (
         <PageSkeleton rows={3} />
-      ) : cardsWithUsage.length === 0 ? (
-        <EmptyState icon={CreditCard} title="Nenhum cartão cadastrado ainda." />
+      ) : linhas.length === 0 ? (
+        <EmptyState
+          icon={CreditCard}
+          title="Nenhum cartão cadastrado ainda."
+          action={
+            <Button onClick={novoCartao} className="rounded-full">
+              Novo cartão
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {cardsWithUsage.map((card) => {
-            const brandMeta = BRAND_OPTIONS.find((option) => option.value === card.brand) ?? BRAND_OPTIONS[5];
-            const progressClass = usageBarClass(card.usedPct, { normal: "bg-white/80" });
-
-            return (
-              <div
-                key={card.id}
-                className="group relative min-h-[200px] overflow-hidden rounded-xl border border-white/10 p-6 text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)] transition-transform duration-200 hover:scale-[1.02]"
-                style={{ backgroundImage: cardGradient(card.color, card.brand), aspectRatio: "1.6 / 1" }}
-              >
-                <div className="flex items-start justify-between">
-                  <h3 className="text-base font-semibold">{card.name}</h3>
-                  <span className="rounded-full border border-white/30 px-2.5 py-1 text-xs font-medium text-white/80">{brandMeta.label}</span>
-                </div>
-
-                <p className="mt-8 font-mono text-lg tracking-[2px]">•••• •••• •••• {card.last4 || "0000"}</p>
-
-                <div className="mt-4 space-y-1 text-sm text-white/70">
-                  <p>Fechamento: dia {card.closing_day || 1}</p>
-                  <p>Vencimento: dia {card.due_day || 1}</p>
-                </div>
-
-                <div className="mt-4">
-                  <div className="h-2 overflow-hidden rounded-full bg-white/20">
-                    <div className={`h-full rounded-full ${progressClass}`} style={{ width: `${card.usedPct}%` }} />
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-xs text-white/70">
-                    <span>
-                      {ptCurrency.format(card.spent)} / {ptCurrency.format(card.limit)}
-                    </span>
-                    <span className={card.overLimit ? "font-semibold text-destructive" : ""}>
-                      {card.limit > 0 ? Math.round((card.spent / card.limit) * 100) : 0}%
-                    </span>
-                  </div>
-                  {card.overLimit && (
-                    <p className="mt-1 text-xs font-semibold text-destructive">⚠ Limite estourado em {ptCurrency.format(card.overAmount)}</p>
-                  )}
-                </div>
-
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 max-[767px]:opacity-100">
-                  <div className="pointer-events-auto flex gap-2">
-                    <Button size="sm" className="h-9 px-4 text-xs font-semibold" onClick={() => navigate(`/cards/${card.id}`)}>Ver fatura</Button>
-                    <Button size="sm" variant="outline" className="h-9 border-white/50 bg-transparent px-4 text-xs font-semibold text-white hover:bg-white/10" onClick={() => openEdit(card)}>
-                      <Pencil className="mr-1 h-3.5 w-3.5" />
-                      Editar
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <>
+          <CartoesResumo cartoes={linhas.length} {...resumo} />
+          {linhas.map((linha) => (
+            <CartaoLinha
+              key={linha.cartao.id}
+              cartao={linha.cartao}
+              limite={linha.limite}
+              aberta={linha.aberta}
+              fechada={linha.fechada}
+              maisVencidas={linha.maisVencidas}
+              pagoEm={linha.pagoEm}
+              hojeIso={hojeIso}
+              onPagar={(fatura) => setPagar({ cartao: linha.cartao, fatura })}
+              onEditar={() => {
+                setEditando(linha.cartao);
+                setFormOpen(true);
+              }}
+            />
+          ))}
+          <p className="px-1 text-xs leading-relaxed text-faint">
+            O limite usado soma tudo o que ainda não foi pago: fatura fechada, fatura aberta e parcelas futuras. Assinaturas dos próximos meses não
+            contam. Compra feita no dia do fechamento já entra na fatura seguinte.
+          </p>
+        </>
       )}
 
-      <CartaoFormDialog open={formOpen} onOpenChange={setFormOpen} editando={editing} onSalvo={() => void loadData()} />
+      <CartaoFormDialog open={formOpen} onOpenChange={setFormOpen} editando={editando} onSalvo={() => void loadData()} />
+      <PagarFaturaDialog
+        open={pagar != null}
+        onOpenChange={(open) => {
+          if (!open) setPagar(null);
+        }}
+        cartao={{ id: pagar?.cartao.id ?? "", name: pagar?.cartao.name ?? "" }}
+        fatura={pagar?.fatura ?? null}
+        contas={contas}
+        hojeIso={hojeIso}
+        onPago={() => void loadData()}
+      />
     </div>
   );
 };
