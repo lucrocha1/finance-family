@@ -25,10 +25,10 @@ Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app 
 - Variáveis: VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no .env
 
 ## Arquitetura
-O código é dividido por módulo (Finanças, e depois Tarefas, Notas, Hábitos...). Desenho: `docs/superpowers/specs/2026-12-16-flow-fundacao-codigo-design.md`. O teste `src/test/estrutura.test.ts` segura as regras abaixo.
+O código é dividido por módulo (Finanças, Metas, Tarefas e Hábitos, e depois Notas...). Desenho: `docs/superpowers/specs/2026-12-16-flow-fundacao-codigo-design.md`. O teste `src/test/estrutura.test.ts` segura as regras abaixo.
 
 **Pastas:**
-- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje existem `src/modules/financas/` e `src/modules/metas/` (a tela Metas do ano, em `/metas`; o Orçamento ficou em Finanças, em `/goals`) e `src/modules/tarefas/` (Tarefas em `/tarefas` e Projetos em `/tarefas/projetos`; as áreas são um filtro dentro dessas telas, sem tela própria; um projeto pode ter entregáveis, opcionais, que agrupam as tarefas dele).
+- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje existem `src/modules/financas/`, `src/modules/metas/` (a tela Metas do ano, em `/metas`; o Orçamento ficou em Finanças, em `/goals`) `src/modules/tarefas/` (Tarefas em `/tarefas` e Projetos em `/tarefas/projetos`; as áreas são um filtro dentro dessas telas, sem tela própria; um projeto pode ter entregáveis, opcionais, que agrupam as tarefas dele).
 - `src/modules/habitos/` — Hábitos (`/habitos`, no espaço Tarefas & Projetos, com a aba Meditar: cronômetro livre ou com tempo) e Métricas (`/metricas`: cronômetros de Trabalho e Estudo, minutos de meditação, gráfico da semana e as sessões do dia, que podem ser corrigidas ou lançadas à mão). Trabalho e estudo são só cronômetro, não hábitos. O `CronometroProvider` (`hooks/useCronometro.tsx`) é montado pelo `App.tsx` em volta do `AppLayout`: só um cronômetro roda por vez, e o tempo na tela é sempre agora menos o início.
 - `src/modules/financas/FinancasEmSegundoPlano.tsx` — o que Finanças faz sozinha ao entrar no app, sem tela (gerar as transações recorrentes). O `App.tsx` monta dentro da rota protegida.
 - `src/components/ui/` — primitivos do shadcn, só os usados. Precisou de outro: `npx shadcn add`.
@@ -96,7 +96,7 @@ Cartões: `card_benefits` guarda os benefícios de cada cartão (um bloco por ti
 
 Tarefas: a função `conclude_project` conclui o projeto e cancela as tarefas que sobraram. A repetição de tarefa (criar a próxima) roda num gatilho do banco, não no app. A próxima copia também o entregável (migration `20261218110000_entregaveis_repeticao.sql`). Entregáveis (`deliverables`) são de um projeto (nome, prazo opcional, posição); `tasks.deliverable_id` tem chave composta com `project_id`, então a tarefa só aponta para entregável do mesmo projeto.
 
-Hábitos: `habit_days` guarda só os dias em que o hábito está `fazendo` ou `feito`; a fazer é não ter linha. `metric_entries` tem uma linha por sessão de Trabalho, Estudo ou Meditação (ou um lançamento à mão, com `value`), e só um cronômetro roda por usuário (índice único). Para ligar um cronômetro, use a função `start_metric_timer`, que fecha o que estava rodando e abre o novo numa chamada só. A meditação marca o hábito ligado a ela num gatilho do banco (`metric_entries_mark_meditation`): fazendo enquanto roda, feito quando termina ou é lançada à mão. Migration `20261218150000_habitos_metricas.sql`.
+Hábitos: `habit_days` guarda só os dias em que o hábito está `fazendo` ou `feito`; a fazer é não ter linha. `metric_entries` tem uma linha por sessão de Trabalho, Estudo ou Meditação (ou um lançamento à mão, com `value`), e só um cronômetro roda por usuário (índice único). O `day` é o dia de São Paulo em que a sessão começou, preenchido por um gatilho (`metric_entries_set_day`). Para ligar um cronômetro, use a função `start_metric_timer`, que fecha o que estava rodando e abre o novo numa chamada só. A meditação marca o hábito ligado a ela num gatilho do banco (`metric_entries_mark_meditation`): fazendo enquanto roda, feito quando termina ou é lançada à mão. Migration `20261218150000_habitos_metricas.sql`.
 
 `csv_imports` ficou sem uso pelo app: o Importar CSV saiu em 16/12/2026.
 
