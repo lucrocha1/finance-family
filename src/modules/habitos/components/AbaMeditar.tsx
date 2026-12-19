@@ -4,7 +4,7 @@ import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import { useCronometro } from "../hooks/useCronometro";
 import { formatarCronometro, formatarDuracao, semanaDe, totaisDaSemana, totalDoDia } from "../lib/metricas";
-import { tocarSino, vibrar } from "../lib/sino";
+import { prepararSino, tocarSino, vibrar } from "../lib/sino";
 import type { MetricEntry } from "../lib/tipos";
 
 const TEMPOS = [
@@ -55,25 +55,37 @@ export const AbaMeditar = ({ hoje, registros, temHabitoLigado, onCriarHabito }: 
     void parar();
   }, [idMeditando, restante, parar]);
 
-  // Mantém a tela acesa durante a meditação com tempo; falhas são ignoradas.
+  // Mantém a tela acesa durante a meditação com tempo. O navegador solta a trava quando a página
+  // some; ao voltar a ficar visível, pede de novo. Falhas são ignoradas.
   const comTempo = idMeditando !== null && planejado !== null;
   useEffect(() => {
     if (!comTempo) return;
     let trava: { release(): Promise<void> } | null = null;
     let saiu = false;
-    try {
-      void navigator.wakeLock
-        ?.request("screen")
-        .then((t) => {
-          if (saiu) void t.release().catch(() => {});
-          else trava = t;
-        })
-        .catch(() => {});
-    } catch {
-      // Sem Wake Lock neste aparelho.
-    }
+    const pedir = () => {
+      try {
+        void navigator.wakeLock
+          ?.request("screen")
+          .then((t) => {
+            if (saiu) void t.release().catch(() => {});
+            else {
+              void trava?.release().catch(() => {});
+              trava = t;
+            }
+          })
+          .catch(() => {});
+      } catch {
+        // Sem Wake Lock neste aparelho.
+      }
+    };
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") pedir();
+    };
+    pedir();
+    document.addEventListener("visibilitychange", aoVoltar);
     return () => {
       saiu = true;
+      document.removeEventListener("visibilitychange", aoVoltar);
       void trava?.release().catch(() => {});
     };
   }, [comTempo, idMeditando]);
@@ -81,7 +93,20 @@ export const AbaMeditar = ({ hoje, registros, temHabitoLigado, onCriarHabito }: 
   const hojeSeg = totalDoDia(registros, "meditacao", hoje, agoraMs);
   const semanaSeg = totaisDaSemana(registros, semanaDe(hoje).de, agoraMs).reduce((s, d) => s + d.meditacao, 0);
 
-  const comecar = () => void iniciar("meditacao", escolha === "livre" ? null : Number(escolha));
+  const iniciando = useRef(false);
+  const [aguardando, setAguardando] = useState(false);
+  const comecar = async () => {
+    if (iniciando.current) return;
+    iniciando.current = true;
+    setAguardando(true);
+    prepararSino();
+    try {
+      await iniciar("meditacao", escolha === "livre" ? null : Number(escolha));
+    } finally {
+      iniciando.current = false;
+      setAguardando(false);
+    }
+  };
 
   return (
     <div className="flex flex-col items-center gap-6 py-6">
@@ -118,7 +143,7 @@ export const AbaMeditar = ({ hoje, registros, temHabitoLigado, onCriarHabito }: 
       ) : (
         <>
           <SegmentedControl aria-label="Tempo da meditação" value={escolha} onChange={setEscolha} options={TEMPOS} size="sm" />
-          <Button onClick={comecar}>Começar</Button>
+          <Button onClick={() => void comecar()} disabled={aguardando}>Começar</Button>
         </>
       )}
 

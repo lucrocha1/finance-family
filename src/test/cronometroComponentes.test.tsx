@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AbaMeditar } from "@/modules/habitos/components/AbaMeditar";
 import { SeloDoCronometro } from "@/modules/habitos/components/SeloDoCronometro";
@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   parar: vi.fn(),
   cancelar: vi.fn(),
   tocarSino: vi.fn(),
+  prepararSino: vi.fn(),
   vibrar: vi.fn(),
 }));
 
@@ -26,7 +27,7 @@ vi.mock("@/modules/habitos/hooks/useCronometro", () => ({
     recarregar: vi.fn(),
   }),
 }));
-vi.mock("@/modules/habitos/lib/sino", () => ({ tocarSino: m.tocarSino, vibrar: m.vibrar }));
+vi.mock("@/modules/habitos/lib/sino", () => ({ prepararSino: m.prepararSino, tocarSino: m.tocarSino, vibrar: m.vibrar }));
 
 const AGORA = Date.parse("2026-12-18T12:00:00Z");
 const HOJE = "2026-12-18";
@@ -67,16 +68,41 @@ beforeEach(() => {
 });
 
 describe("AbaMeditar", () => {
-  it("escolher 10 e Começar chama iniciar('meditacao', 10)", () => {
+  it("escolher 10 e Começar chama iniciar('meditacao', 10)", async () => {
     render(aba());
     fireEvent.click(screen.getByRole("button", { name: "10 min" }));
-    fireEvent.click(screen.getByRole("button", { name: "Começar" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Começar" }));
+    });
     expect(m.iniciar).toHaveBeenCalledWith("meditacao", 10);
   });
 
-  it("Livre começa sem tempo", () => {
+  it("Começar prepara o sino no toque", async () => {
     render(aba());
-    fireEvent.click(screen.getByRole("button", { name: "Começar" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Começar" }));
+    });
+    expect(m.prepararSino).toHaveBeenCalledOnce();
+  });
+
+  it("Começar fica travado enquanto iniciar não volta (sem toque duplo)", async () => {
+    let soltar: (v: null) => void = () => {};
+    m.iniciar.mockReturnValue(new Promise<null>((r) => (soltar = r)));
+    render(aba());
+    const botao = screen.getByRole("button", { name: "Começar" });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    expect(m.iniciar).toHaveBeenCalledOnce();
+    expect(botao).toBeDisabled();
+    await act(async () => soltar(null));
+    expect(botao).toBeEnabled();
+  });
+
+  it("Livre começa sem tempo", async () => {
+    render(aba());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Começar" }));
+    });
     expect(m.iniciar).toHaveBeenCalledWith("meditacao", null);
   });
 
@@ -122,6 +148,47 @@ describe("AbaMeditar", () => {
     rerender(aba());
     expect(m.tocarSino).not.toHaveBeenCalled();
     expect(m.parar).not.toHaveBeenCalled();
+  });
+
+  describe("Wake Lock", () => {
+    const solta = vi.fn().mockResolvedValue(undefined);
+    const pede = vi.fn();
+    beforeEach(() => {
+      solta.mockClear();
+      pede.mockReset().mockImplementation(() => Promise.resolve({ release: solta }));
+      Object.defineProperty(navigator, "wakeLock", { value: { request: pede }, configurable: true });
+    });
+    afterEach(() => {
+      Object.defineProperty(navigator, "wakeLock", { value: undefined, configurable: true });
+    });
+
+    it("pede a trava com tempo, e solta ao desmontar", async () => {
+      definir(reg({ planned_minutes: 10 }, 100));
+      const { unmount } = render(aba());
+      await act(async () => {});
+      expect(pede).toHaveBeenCalledWith("screen");
+      unmount();
+      expect(solta).toHaveBeenCalledOnce();
+    });
+
+    it("meditação livre não pede a trava", async () => {
+      definir(reg({}, 100));
+      render(aba());
+      await act(async () => {});
+      expect(pede).not.toHaveBeenCalled();
+    });
+
+    it("pede de novo quando a página volta a ficar visível", async () => {
+      definir(reg({ planned_minutes: 10 }, 100));
+      render(aba());
+      await act(async () => {});
+      expect(pede).toHaveBeenCalledOnce();
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(pede).toHaveBeenCalledTimes(2);
+      expect(solta).toHaveBeenCalledOnce();
+    });
   });
 
   it("Cancelar chama cancelar e Terminar chama parar", () => {
