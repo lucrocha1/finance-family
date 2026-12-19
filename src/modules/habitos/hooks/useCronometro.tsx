@@ -1,0 +1,191 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import { toast } from "@/components/ui/sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { requireUser } from "@/lib/authGuard";
+import { fimDaMeditacaoVencida, formatarDuracao, segundosDoRegistro } from "../lib/metricas";
+import { METRICA_LABEL } from "../lib/tipos";
+import type { Metrica, MetricEntry } from "../lib/tipos";
+
+const ERRO = "Não deu para salvar. Tente de novo.";
+export const COLUNAS_REGISTRO = "id, metric, day, started_at, ended_at, planned_minutes, value, created_at";
+
+type Cronometro = {
+  rodando: MetricEntry | null;
+  agoraMs: number;
+  /** Cresce a cada mudança do cronômetro; as listas que dependem dele (marcações, registros) relêem. */
+  versao: number;
+  iniciar(metric: Metrica, plannedMinutes?: number | null): Promise<MetricEntry | null>;
+  parar(): Promise<void>;
+  cancelar(): Promise<void>;
+  recarregar(): Promise<void>;
+};
+
+const Contexto = createContext<Cronometro | null>(null);
+
+// O tempo é sempre agora − started_at: nada é contado em memória, então fechar o app ou trocar de aparelho
+// não perde nada. O provedor só guarda o registro rodando (lido do banco) e um relógio de 1 s.
+export function CronometroProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const [rodando, setRodando] = useState<MetricEntry | null>(null);
+  const [agoraMs, setAgoraMs] = useState(() => Date.now());
+  const [versao, setVersao] = useState(0);
+  const ref = useRef<MetricEntry | null>(null);
+  const pedido = useRef(0);
+  const jaLeu = useRef(false);
+  // Id da meditação vencida que já está sendo fechada: o relógio não dispara o fechamento de novo.
+  const fechando = useRef<string | null>(null);
+
+  const definir = useCallback((e: MetricEntry | null) => {
+    ref.current = e;
+    setRodando(e);
+  }, []);
+  const subir = useCallback(() => setVersao((v) => v + 1), []);
+
+  // Quem vê primeiro a meditação vencida grava início + minutos (em qualquer tela). O `is null` faz o
+  // segundo fechamento (parar() da aba, outro aparelho) não ter efeito.
+  const fecharVencida = useCallback(
+    async (e: MetricEntry, fim: string) => {
+      if (fechando.current === e.id) return;
+      fechando.current = e.id;
+      const { error } = await supabase.from("metric_entries").update({ ended_at: fim }).eq("id", e.id).is("ended_at", null);
+      if (error) {
+        toast.error(ERRO);
+        return;
+      }
+      if (ref.current?.id === e.id) definir(null);
+      subir();
+    },
+    [definir, subir],
+  );
+
+  const recarregar = useCallback(async () => {
+    const meu = ++pedido.current;
+    const { data, error } = await supabase
+      .from("metric_entries")
+      .select(COLUNAS_REGISTRO)
+      .is("ended_at", null)
+      .not("started_at", "is", null)
+      .limit(1);
+    if (meu !== pedido.current || error) return;
+    const agora = Date.now();
+    setAgoraMs(agora);
+    const lido = ((data ?? []) as MetricEntry[])[0] ?? null;
+    const antes = ref.current;
+    if (lido?.id !== fechando.current) fechando.current = null;
+    const fim = lido ? fimDaMeditacaoVencida(lido, agora) : null;
+    if (lido && fim) {
+      definir(lido);
+      await fecharVencida(lido, fim);
+      return;
+    }
+    definir(lido);
+    if (jaLeu.current && (antes?.id ?? null) !== (lido?.id ?? null)) subir();
+    jaLeu.current = true;
+  }, [definir, fecharVencida, subir]);
+
+  useEffect(() => {
+    void recarregar();
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") void recarregar();
+    };
+    const aoFocar = () => void recarregar();
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", aoFocar);
+    return () => {
+      document.removeEventListener("visibilitychange", aoVoltar);
+      window.removeEventListener("focus", aoFocar);
+    };
+  }, [recarregar]);
+
+  // O relógio só anda enquanto há um rodando; na virada da meditação com tempo, fecha ali mesmo.
+  const idRodando = rodando?.id ?? null;
+  useEffect(() => {
+    if (!idRodando) return;
+    setAgoraMs(Date.now());
+    const t = setInterval(() => {
+      const agora = Date.now();
+      setAgoraMs(agora);
+      const atual = ref.current;
+      const fim = atual ? fimDaMeditacaoVencida(atual, agora) : null;
+      if (atual && fim) void fecharVencida(atual, fim);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [idRodando, fecharVencida]);
+
+  const iniciar = useCallback(
+    async (metric: Metrica, plannedMinutes?: number | null): Promise<MetricEntry | null> => {
+      if (!requireUser(user?.id)) return null;
+      const antes = ref.current;
+      const { data, error } = await supabase.rpc("start_metric_timer", { p_metric: metric, p_planned_minutes: plannedMinutes ?? null });
+      if (error) {
+        if ((error as { code?: string }).code === "23505") {
+          toast.error("Já tem um cronômetro rodando.");
+          await recarregar();
+        } else {
+          toast.error(ERRO);
+        }
+        return null;
+      }
+      const novo = data as MetricEntry;
+      ++pedido.current;
+      fechando.current = null;
+      const agora = Date.now();
+      setAgoraMs(agora);
+      definir(novo);
+      subir();
+      if (antes) toast(`${METRICA_LABEL[antes.metric]} parado: ${formatarDuracao(segundosDoRegistro(antes, agora))}`);
+      return novo;
+    },
+    [user?.id, recarregar, definir, subir],
+  );
+
+  const parar = useCallback(async () => {
+    if (!requireUser(user?.id)) return;
+    const e = ref.current;
+    if (!e) return;
+    const agora = Date.now();
+    const fim = fimDaMeditacaoVencida(e, agora) ?? new Date(agora).toISOString();
+    ++pedido.current;
+    fechando.current = e.id;
+    definir(null);
+    const { error } = await supabase.from("metric_entries").update({ ended_at: fim }).eq("id", e.id).is("ended_at", null);
+    if (error) {
+      fechando.current = null;
+      if (!ref.current) definir(e);
+      toast.error(ERRO);
+      return;
+    }
+    subir();
+  }, [user?.id, definir, subir]);
+
+  const cancelar = useCallback(async () => {
+    if (!requireUser(user?.id)) return;
+    const e = ref.current;
+    if (!e) return;
+    ++pedido.current;
+    fechando.current = e.id;
+    definir(null);
+    const { error } = await supabase.from("metric_entries").delete().eq("id", e.id);
+    if (error) {
+      fechando.current = null;
+      if (!ref.current) definir(e);
+      toast.error(ERRO);
+      return;
+    }
+    subir();
+  }, [user?.id, definir, subir]);
+
+  const valor = useMemo(
+    () => ({ rodando, agoraMs, versao, iniciar, parar, cancelar, recarregar }),
+    [rodando, agoraMs, versao, iniciar, parar, cancelar, recarregar],
+  );
+  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+}
+
+export function useCronometro(): Cronometro {
+  const c = useContext(Contexto);
+  if (!c) throw new Error("useCronometro precisa estar dentro do CronometroProvider.");
+  return c;
+}
