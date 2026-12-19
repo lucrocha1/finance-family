@@ -1,0 +1,196 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AbaMeditar } from "@/modules/habitos/components/AbaMeditar";
+import { SeloDoCronometro } from "@/modules/habitos/components/SeloDoCronometro";
+import type { MetricEntry } from "@/modules/habitos/lib/tipos";
+
+const m = vi.hoisted(() => ({
+  estado: { rodando: null as unknown, agoraMs: 0 },
+  iniciar: vi.fn(),
+  parar: vi.fn(),
+  cancelar: vi.fn(),
+  tocarSino: vi.fn(),
+  vibrar: vi.fn(),
+}));
+
+vi.mock("@/modules/habitos/hooks/useCronometro", () => ({
+  useCronometro: () => ({
+    rodando: m.estado.rodando,
+    agoraMs: m.estado.agoraMs,
+    versao: 0,
+    iniciar: m.iniciar,
+    parar: m.parar,
+    cancelar: m.cancelar,
+    recarregar: vi.fn(),
+  }),
+}));
+vi.mock("@/modules/habitos/lib/sino", () => ({ tocarSino: m.tocarSino, vibrar: m.vibrar }));
+
+const AGORA = Date.parse("2026-12-18T12:00:00Z");
+const HOJE = "2026-12-18";
+
+const reg = (p: Partial<MetricEntry>, haSegundos: number): MetricEntry => ({
+  id: "r1",
+  metric: "meditacao",
+  day: HOJE,
+  started_at: new Date(AGORA - haSegundos * 1000).toISOString(),
+  ended_at: null,
+  planned_minutes: null,
+  value: null,
+  created_at: "2026-12-18T11:00:00Z",
+  ...p,
+});
+
+const definir = (rodando: MetricEntry | null, agoraMs = AGORA) => {
+  m.estado.rodando = rodando;
+  m.estado.agoraMs = agoraMs;
+};
+
+const aba = (registros: MetricEntry[] = [], extra: Partial<Parameters<typeof AbaMeditar>[0]> = {}) => (
+  <MemoryRouter>
+    <AbaMeditar hoje={HOJE} registros={registros} temHabitoLigado onCriarHabito={() => {}} {...extra} />
+  </MemoryRouter>
+);
+const selo = (compacto = false) => (
+  <MemoryRouter>
+    <SeloDoCronometro compacto={compacto} />
+  </MemoryRouter>
+);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  definir(null);
+  m.parar.mockResolvedValue(undefined);
+  m.iniciar.mockResolvedValue(null);
+});
+
+describe("AbaMeditar", () => {
+  it("escolher 10 e Começar chama iniciar('meditacao', 10)", () => {
+    render(aba());
+    fireEvent.click(screen.getByRole("button", { name: "10 min" }));
+    fireEvent.click(screen.getByRole("button", { name: "Começar" }));
+    expect(m.iniciar).toHaveBeenCalledWith("meditacao", 10);
+  });
+
+  it("Livre começa sem tempo", () => {
+    render(aba());
+    fireEvent.click(screen.getByRole("button", { name: "Começar" }));
+    expect(m.iniciar).toHaveBeenCalledWith("meditacao", null);
+  });
+
+  it("com outro cronômetro rodando, Começar continua ativo", () => {
+    definir(reg({ metric: "estudo" }, 100));
+    render(aba());
+    expect(screen.getByRole("button", { name: "Começar" })).toBeEnabled();
+  });
+
+  it("meditação de 10 min rodando há 9:58 mostra 00:02", () => {
+    definir(reg({ planned_minutes: 10 }, 598));
+    render(aba());
+    expect(screen.getByText("00:02")).toBeInTheDocument();
+  });
+
+  it("meditação livre conta para cima", () => {
+    definir(reg({}, 125));
+    render(aba());
+    expect(screen.getByText("02:05")).toBeInTheDocument();
+  });
+
+  it("ao passar de zero toca o sino, vibra e para, uma vez só", () => {
+    definir(reg({ planned_minutes: 10 }, 598));
+    const { rerender } = render(aba());
+    expect(m.tocarSino).not.toHaveBeenCalled();
+    definir(reg({ planned_minutes: 10 }, 601), AGORA + 3000);
+    rerender(aba());
+    expect(m.tocarSino).toHaveBeenCalledOnce();
+    expect(m.vibrar).toHaveBeenCalledOnce();
+    expect(m.parar).toHaveBeenCalledOnce();
+    definir(reg({ planned_minutes: 10 }, 601), AGORA + 4000);
+    rerender(aba());
+    definir(null);
+    rerender(aba());
+    expect(m.tocarSino).toHaveBeenCalledOnce();
+    expect(m.parar).toHaveBeenCalledOnce();
+  });
+
+  it("o sino não toca quando a aba abre com a meditação já vencida", () => {
+    definir(reg({ planned_minutes: 10 }, 700));
+    const { rerender } = render(aba());
+    definir(reg({ planned_minutes: 10 }, 700), AGORA + 1000);
+    rerender(aba());
+    expect(m.tocarSino).not.toHaveBeenCalled();
+    expect(m.parar).not.toHaveBeenCalled();
+  });
+
+  it("Cancelar chama cancelar e Terminar chama parar", () => {
+    definir(reg({ planned_minutes: 10 }, 100));
+    render(aba());
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(m.cancelar).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    expect(m.parar).toHaveBeenCalledOnce();
+  });
+
+  it("mostra Hoje e Semana", () => {
+    const antes = reg({ id: "a", day: "2026-12-16", ended_at: "2026-12-16T10:00:00Z", started_at: "2026-12-16T09:00:00Z" }, 0);
+    const hoje = reg({ id: "b", value: 12 }, 0);
+    render(aba([antes, hoje]));
+    expect(screen.getByText("Hoje 12 min · Semana 1h12")).toBeInTheDocument();
+  });
+
+  it("sem hábito ligado mostra o aviso e o botão chama onCriarHabito", () => {
+    const onCriarHabito = vi.fn();
+    render(aba([], { temHabitoLigado: false, onCriarHabito }));
+    expect(screen.getByText("Ligue um hábito à meditação para ele ficar feito sozinho.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /hábito/i }));
+    expect(onCriarHabito).toHaveBeenCalledOnce();
+  });
+
+  it("com hábito ligado não mostra o aviso", () => {
+    render(aba());
+    expect(screen.queryByText(/Ligue um hábito/)).not.toBeInTheDocument();
+  });
+});
+
+describe("SeloDoCronometro", () => {
+  it("some sem rodando", () => {
+    const { container } = render(selo());
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("mostra Estudo e 42:10 e Parar chama parar", () => {
+    definir(reg({ metric: "estudo" }, 42 * 60 + 10));
+    render(selo());
+    expect(screen.getByText("Estudo")).toBeInTheDocument();
+    expect(screen.getByText("42:10")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/metricas");
+    fireEvent.click(screen.getByRole("button", { name: "Parar o cronômetro" }));
+    expect(m.parar).toHaveBeenCalledOnce();
+  });
+
+  it("a meditação leva a /habitos?vista=meditar", () => {
+    definir(reg({}, 60));
+    render(selo());
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/habitos?vista=meditar");
+  });
+
+  it("rodando há 13 h, o tempo fica em text-warning com o título", () => {
+    definir(reg({ metric: "trabalho" }, 13 * 3600));
+    render(selo());
+    const tempo = screen.getByText("13:00:00");
+    expect(tempo).toHaveClass("text-warning");
+    expect(screen.getByTitle("Rodando há 13h: esqueceu ligado?")).toBeInTheDocument();
+  });
+
+  it("compacto esconde o nome, mantém o tempo, o botão de parar e o nome acessível do link", () => {
+    definir(reg({ metric: "estudo" }, 42 * 60 + 10));
+    render(selo(true));
+    expect(screen.queryByText("Estudo")).not.toBeInTheDocument();
+    expect(screen.getByText("42:10")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAccessibleName("Estudo 42:10");
+    fireEvent.click(screen.getByRole("button", { name: "Parar o cronômetro" }));
+    expect(m.parar).toHaveBeenCalledOnce();
+  });
+});
