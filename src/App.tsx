@@ -21,6 +21,10 @@ import ToolsPage from "@/modules/financas/pages/Tools.tsx";
 import TarefasPage from "@/modules/tarefas/pages/Tarefas.tsx";
 import ProjetosPage from "@/modules/tarefas/pages/Projetos.tsx";
 import ProjetoPage from "@/modules/tarefas/pages/Projeto.tsx";
+import { CronometroProvider } from "@/modules/habitos/hooks/useCronometro.tsx";
+import { SeloDoCronometro } from "@/modules/habitos/components/SeloDoCronometro.tsx";
+import HabitosPage from "@/modules/habitos/pages/Habitos.tsx";
+import MetricasPage from "@/modules/habitos/pages/Metricas.tsx";
 import SettingsPage from "./pages/Settings.tsx";
 import EmBrevePage from "./pages/EmBreve.tsx";
 import { emBreveItems } from "@/components/layout/navigation";
@@ -46,7 +50,9 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <FinancasEmSegundoPlano />
-                  <AppLayout />
+                  <CronometroProvider>
+                    <AppLayout menuExtra={(o) => <SeloDoCronometro {...o} />} />
+                  </CronometroProvider>
                 </ProtectedRoute>
               }
             >
@@ -65,6 +71,8 @@ const App = () => (
               <Route path="/tarefas" element={<TarefasPage />} />
               <Route path="/tarefas/projetos" element={<ProjetosPage />} />
               <Route path="/tarefas/projetos/:id" element={<ProjetoPage />} />
+              <Route path="/habitos" element={<HabitosPage />} />
+              <Route path="/metricas" element={<MetricasPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               {emBreveItems().map((item) => (
                 <Route key={item.path} path={item.path} element={<EmBrevePage />} />

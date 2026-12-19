@@ -18,7 +18,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   Agenda: { fase: 6, telas: [["Agenda", "/agenda"]] },
   "Tarefas & Projetos": {
     fase: 1,
-    excecoes: { Tarefas: "pronto", Projetos: "pronto" },
+    excecoes: { Tarefas: "pronto", Hábitos: "pronto", Projetos: "pronto" },
     telas: [
       ["Tarefas", "/tarefas"],
       ["Hábitos", "/habitos"],
@@ -36,7 +36,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Frases", "/conhecimento/frases"],
     ],
   },
-  Métricas: { fase: 1, telas: [["Métricas", "/metricas"]] },
+  Métricas: { fase: "pronto", telas: [["Métricas", "/metricas"]] },
   Esportes: {
     fase: 3,
     telas: [

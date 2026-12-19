@@ -142,10 +142,7 @@ export const NAV_SPACES: NavSpace[] = [
     icon: ListTodo,
     items: [
       pronto("Tarefas", "/tarefas", ListTodo),
-      emBreve("Hábitos", "/habitos", Repeat, 1, [
-        "Hábitos por dia da semana e por manhã, tarde e noite, em lista e quadro",
-        "Meditar com cronômetro: o tempo vai para Métricas e o hábito fica feito",
-      ]),
+      pronto("Hábitos", "/habitos", Repeat),
       pronto("Projetos", "/tarefas/projetos", FolderKanban),
     ],
   },
@@ -187,17 +184,7 @@ export const NAV_SPACES: NavSpace[] = [
     label: "Métricas",
     icon: Activity,
     items: [
-      emBreve(
-        "Métricas",
-        "/metricas",
-        Activity,
-        1,
-        [
-          "Horas de trabalho e de estudo pelo cronômetro e minutos de meditação",
-          "Histórico e gráficos",
-        ],
-        ["Hábitos & Métricas"],
-      ),
+      pronto("Métricas", "/metricas", Activity, ["Hábitos & Métricas"]),
     ],
   },
   {

@@ -99,6 +99,15 @@ it("lista vazia pelo EmptyState", () => {
   }
 });
 
+it("telas de Hábitos ficam no módulo", () => {
+  expect(existsSync("src/modules/habitos/pages/Habitos.tsx")).toBe(true);
+  expect(existsSync("src/modules/habitos/pages/Metricas.tsx")).toBe(true);
+  const app = read("src/App.tsx");
+  expect(app).toContain('path="/habitos"');
+  expect(app).toContain('path="/metricas"');
+  expect(app).toContain("@/modules/habitos/pages/");
+});
+
 it("CLAUDE.md explica os módulos", () => {
   const doc = read("CLAUDE.md");
   for (const trecho of [
