@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { isoDoDia } from "../lib/datas";
-import { enterQueConfirma } from "../lib/teclado";
+import { enterQueConfirma } from "@/lib/teclado";
 import { PROJECT_STATUS_LABEL, type Area, type Project, type ProjectStatus } from "../lib/tipos";
 import { CampoData } from "./CampoData";
 

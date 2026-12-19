@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Menu } from "lucide-react";
 
@@ -18,7 +18,13 @@ import { cn } from "@/lib/utils";
 // Casca do app. No computador não há barra de cima: o sino fica no topo do menu lateral e a
 // conta no pé dele; o título da tela é um h1 só para o leitor de tela. No celular a barra de
 // cima continua, com o botão do menu, o título e o sino.
-export const AppLayout = () => {
+type AppLayoutProps = {
+  // Encaixe de um módulo no menu (ex.: o selo do cronômetro): linha própria abaixo do logo no
+  // computador; no celular, na barra de cima, antes do sino.
+  menuExtra?: (o: { compacto: boolean }) => ReactNode;
+};
+
+export const AppLayout = ({ menuExtra }: AppLayoutProps = {}) => {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const isMobile = useIsMobile();
@@ -90,6 +96,10 @@ export const AppLayout = () => {
           )}
         </div>
 
+        {!isMobile && menuExtra && (
+          <div className={cn("shrink-0 pb-2", isCollapsed ? "flex justify-center px-0" : "px-3")}>{menuExtra({ compacto: isCollapsed })}</div>
+        )}
+
         <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-1">
           <SidebarNav collapsed={isCollapsed} onNavigate={() => setMobileOpen(false)} />
         </nav>
@@ -118,7 +128,10 @@ export const AppLayout = () => {
               </Button>
               <h1 className="truncate text-lg font-medium text-foreground">{pageTitle}</h1>
             </div>
-            {bell("bottom")}
+            <div className="flex shrink-0 items-center gap-1">
+              {menuExtra?.({ compacto: true })}
+              {bell("bottom")}
+            </div>
           </header>
         ) : (
           <h1 className="sr-only">{pageTitle}</h1>

@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { enterQueConfirma } from "../lib/teclado";
+import { enterQueConfirma } from "@/lib/teclado";
 import type { Area } from "../lib/tipos";
 
 type Uso = { tarefas: number; projetos: number };

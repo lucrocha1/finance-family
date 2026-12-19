@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { Area, ChecklistItem, Deliverable, Priority, Project, Task, TaskStatus } from "../lib/tipos";
 import { PRIORITY_LABEL } from "../lib/tipos";
-import { enterQueConfirma } from "../lib/teclado";
+import { enterQueConfirma } from "@/lib/teclado";
 import { CampoData } from "./CampoData";
 import { CampoRepeticao } from "./CampoRepeticao";
 import { ChecklistEditor } from "./ChecklistEditor";

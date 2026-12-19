@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PERIODOS_RAPIDOS, type Intervalo, type Periodo, type PeriodoRapido } from "../lib/periodo";
 import type { Area } from "../lib/tipos";
-import { usePreferencia } from "./usePreferencia";
+import { usePreferencia } from "@/hooks/usePreferencia";
 
 export type Vista = "lista" | "quadro";
 

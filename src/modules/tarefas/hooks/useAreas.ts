@@ -5,7 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
 import type { Area } from "../lib/tipos";
-import { useLista } from "./useLista";
+import { useLista } from "@/hooks/useLista";
 
 const ERRO = "Não deu para salvar. Tente de novo.";
 const DUPLICADA = "Já existe uma área com esse nome.";

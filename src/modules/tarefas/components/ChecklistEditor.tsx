@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Check, X } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { enterQueConfirma } from "../lib/teclado";
+import { enterQueConfirma } from "@/lib/teclado";
 import type { ChecklistItem } from "../lib/tipos";
 
 // O banco aceita o texto de um item com até 300 caracteres.

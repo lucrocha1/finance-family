@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
 import { compararEntregaveis as porPosicao } from "../lib/projetos";
 import type { Deliverable } from "../lib/tipos";
-import { soAsChaves, useLista } from "./useLista";
+import { soAsChaves, useLista } from "@/hooks/useLista";
 
 const ERRO = "Não deu para salvar. Tente de novo.";
 const COLUNAS = "id, project_id, name, due_date, position, created_at";

@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { enterQueConfirma } from "../lib/teclado";
+import { enterQueConfirma } from "@/lib/teclado";
 import type { Deliverable } from "../lib/tipos";
 import { CampoData } from "./CampoData";
 

@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import type { ChecklistItem, Task, TaskStatus } from "../lib/tipos";
-import { soAsChaves, useLista } from "./useLista";
+import { soAsChaves, useLista } from "@/hooks/useLista";
 
 const ERRO = "Não deu para salvar. Tente de novo.";
 const JANELA_DIAS = 14;

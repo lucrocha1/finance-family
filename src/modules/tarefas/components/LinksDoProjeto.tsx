@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { enterQueConfirma } from "../lib/teclado";
+import { enterQueConfirma } from "@/lib/teclado";
 import type { ProjectLink } from "../lib/tipos";
 
 const URL_SEGURA = /^https?:\/\//i;

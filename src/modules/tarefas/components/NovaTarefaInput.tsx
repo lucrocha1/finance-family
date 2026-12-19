@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Input } from "@/components/ui/input";
-import { enterQueConfirma } from "../lib/teclado";
+import { enterQueConfirma } from "@/lib/teclado";
 
 export const NovaTarefaInput = ({
   placeholder = "O que fazer?",

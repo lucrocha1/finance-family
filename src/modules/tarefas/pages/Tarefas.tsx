@@ -18,7 +18,7 @@ import { useAreas } from "../hooks/useAreas";
 import { useEntregaveis } from "../hooks/useEntregaveis";
 import { useAreaEscolhida, usePeriodoEscolhido, useVistaDasTarefas, VISTAS, type Vista } from "../hooks/useEscolhasDaTela";
 import { useProjetos } from "../hooks/useProjetos";
-import { useTarefaNaRota } from "../hooks/useTarefaNaRota";
+import { useItemNaRota } from "@/hooks/useItemNaRota";
 import { useTarefas } from "../hooks/useTarefas";
 import { isoDoDia } from "../lib/datas";
 import { agruparAbertas, filtrarTarefas } from "../lib/filtros";
@@ -40,7 +40,7 @@ const TarefasPage = () => {
   const { vista, mudarVista, temQuadro } = useVistaDasTarefas();
   const [areaId, escolherArea] = useAreaEscolhida(areasApi.areas);
   const [periodo, escolherPeriodo] = usePeriodoEscolhido();
-  const painel = useTarefaNaRota();
+  const painel = useItemNaRota("tarefa");
   const [projetoEscolhido, setProjetoEscolhido] = useState(TODOS);
   const [busca, setBusca] = useState("");
   const [criando, setCriando] = useState(false);

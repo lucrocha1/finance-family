@@ -29,7 +29,7 @@ import { useAreas } from "../hooks/useAreas";
 import { useEntregaveis } from "../hooks/useEntregaveis";
 import { useVistaDasTarefas, VISTAS, type Vista } from "../hooks/useEscolhasDaTela";
 import { useProjetos } from "../hooks/useProjetos";
-import { useTarefaNaRota } from "../hooks/useTarefaNaRota";
+import { useItemNaRota } from "@/hooks/useItemNaRota";
 import { useTarefas } from "../hooks/useTarefas";
 import { formatarData, isoDoDia, textoDoPrazoProjeto } from "../lib/datas";
 import { PROJECT_STATUS_LABEL, type Project } from "../lib/tipos";
@@ -59,7 +59,7 @@ const ProjetoPage = () => {
   const tarefasApi = useTarefas({ projectId: id });
   const entregaveisApi = useEntregaveis({ projectId: id });
   const { vista, mudarVista, temQuadro } = useVistaDasTarefas();
-  const painel = useTarefaNaRota();
+  const painel = useItemNaRota("tarefa");
   const [editando, setEditando] = useState(false);
   const [confirmandoConclusao, setConfirmandoConclusao] = useState(false);
   const [confirmandoApagar, setConfirmandoApagar] = useState(false);
