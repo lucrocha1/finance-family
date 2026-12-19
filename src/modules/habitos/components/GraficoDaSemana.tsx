@@ -1,7 +1,7 @@
 import { format, parseISO } from "date-fns";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
-import { rampColor } from "@/lib/chartColors";
+import { CHART_COLORS, rampColor } from "@/lib/chartColors";
 import { cn } from "@/lib/utils";
 import { DIAS_DA_SEMANA } from "../lib/dias";
 import { METRICA_LABEL } from "../lib/tipos";
@@ -48,6 +48,14 @@ export const GraficoDaSemana = ({
           <XAxis dataKey="dia" hide />
           <Tooltip
             cursor={{ fillOpacity: 0.06 }}
+            contentStyle={{
+              backgroundColor: CHART_COLORS.tooltipBg,
+              border: `1px solid ${CHART_COLORS.tooltipBorder}`,
+              borderRadius: "0.75rem",
+              color: CHART_COLORS.tooltipText,
+            }}
+            itemStyle={{ color: CHART_COLORS.tooltipText }}
+            labelStyle={{ color: CHART_COLORS.tooltipText }}
             labelFormatter={(dia) => format(parseISO(String(dia)), "dd/MM")}
             formatter={(valor, nome) => [`${valor} h`, METRICA_LABEL[nome as keyof typeof METRICA_LABEL] ?? nome]}
           />
@@ -60,6 +68,14 @@ export const GraficoDaSemana = ({
           ))}
         </BarChart>
       </ResponsiveContainer>
+      <ul aria-label="Legenda" className="flex justify-center gap-4 text-xs text-muted-foreground">
+        {SERIES.map(({ chave, cor }) => (
+          <li key={chave} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: cor }} />
+            {METRICA_LABEL[chave]}
+          </li>
+        ))}
+      </ul>
       <div className="grid grid-cols-7 gap-1">
         {dias.map((d, i) => {
           const escolhido = d.dia === diaEscolhido;

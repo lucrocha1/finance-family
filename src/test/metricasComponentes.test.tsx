@@ -102,6 +102,14 @@ describe("GraficoDaSemana", () => {
     expect(botoes[0]).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("tem legenda com as três métricas", () => {
+    render(<GraficoDaSemana dias={dias} diaEscolhido="2026-12-16" onEscolherDia={vi.fn()} />);
+    const legenda = screen.getByRole("list", { name: "Legenda" });
+    expect(legenda).toHaveTextContent("Trabalho");
+    expect(legenda).toHaveTextContent("Estudo");
+    expect(legenda).toHaveTextContent("Meditação");
+  });
+
   it("tocar no rótulo escolhe o dia", async () => {
     const onEscolherDia = vi.fn();
     render(<GraficoDaSemana dias={dias} diaEscolhido="2026-12-16" onEscolherDia={onEscolherDia} />);
@@ -231,10 +239,7 @@ describe("SessaoDialog", () => {
     expect(screen.queryByText("O fim tem que ser depois do início.")).toBeNull();
     mudarHora("Fim", "02:00");
     await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
-    expect(onSalvar).toHaveBeenCalledWith({
-      started_at: local(17, 23, 0).toISOString(),
-      ended_at: local(18, 2, 0).toISOString(),
-    });
+    expect(onSalvar).toHaveBeenCalledWith({ ended_at: local(18, 2, 0).toISOString() });
   });
 
   it("sessão rodando edita só o início", async () => {
@@ -277,6 +282,7 @@ describe("SessaoDialog", () => {
     await montar(
       <SessaoDialog aberto onFechar={onFechar} agoraMs={AGORA} modo="editar" registro={r} dia="2026-12-18" outras={[]} onSalvar={onSalvar} />,
     );
+    mudarHora("Fim", "12:30");
     await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
     await waitFor(() => expect(onSalvar).toHaveBeenCalled());
     expect(onFechar).not.toHaveBeenCalled();
@@ -315,5 +321,68 @@ describe("SessaoDialog", () => {
     expect(screen.getByText("Não dá para lançar num dia futuro.")).toBeInTheDocument();
     await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
     expect(onSalvar).not.toHaveBeenCalled();
+  });
+  it("lançar recusa dia vazio", async () => {
+    const onSalvar = vi.fn().mockResolvedValue(true);
+    await montar(<SessaoDialog {...aberto} modo="lancar" dia="2026-12-18" outras={[]} onSalvar={onSalvar} />);
+    fireEvent.change(screen.getByLabelText("Dia"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Horas"), { target: { value: "1" } });
+    expect(screen.getByText("Escolha o dia.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+    await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
+    expect(onSalvar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["0", "0", "A duração tem que ser maior que zero."],
+    ["-1", "30", "Use números inteiros, sem sinal."],
+    ["0", "1.5", "Use números inteiros, sem sinal."],
+    ["1", "75", "Os minutos vão de 0 a 59."],
+  ])("lançar recusa duração %sh %smin", async (h, m, msg) => {
+    const onSalvar = vi.fn().mockResolvedValue(true);
+    await montar(<SessaoDialog {...aberto} modo="lancar" dia="2026-12-18" outras={[]} onSalvar={onSalvar} />);
+    fireEvent.change(screen.getByLabelText("Horas"), { target: { value: h } });
+    fireEvent.change(screen.getByLabelText("Minutos"), { target: { value: m } });
+    expect(screen.getByText(msg)).toBeInTheDocument();
+    await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
+    expect(onSalvar).not.toHaveBeenCalled();
+  });
+
+  it("salvar sem mexer não regrava os horários", async () => {
+    const onFechar = vi.fn();
+    const onSalvar = vi.fn().mockResolvedValue(true);
+    const r = sessao("f", new Date(2026, 11, 18, 9, 0, 30), new Date(2026, 11, 18, 12, 10, 45));
+    await montar(
+      <SessaoDialog aberto onFechar={onFechar} agoraMs={AGORA} modo="editar" registro={r} dia="2026-12-18" outras={[]} onSalvar={onSalvar} />,
+    );
+    await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
+    expect(onSalvar).not.toHaveBeenCalled();
+    expect(onFechar).toHaveBeenCalled();
+  });
+
+  it("muda só o fim e mantém o início original", async () => {
+    const onSalvar = vi.fn().mockResolvedValue(true);
+    const r = sessao("f", new Date(2026, 11, 18, 9, 0, 30), new Date(2026, 11, 18, 12, 10, 45));
+    await montar(<SessaoDialog {...aberto} modo="editar" registro={r} dia="2026-12-18" outras={[]} onSalvar={onSalvar} />);
+    mudarHora("Fim", "12:30");
+    await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
+    expect(onSalvar).toHaveBeenCalledWith({ ended_at: local(18, 12, 30).toISOString() });
+  });
+
+  it("sessão rodando recusa início no futuro", async () => {
+    const onSalvar = vi.fn().mockResolvedValue(true);
+    const r = sessao("o", local(18, 14, 0), null);
+    await montar(<SessaoDialog {...aberto} modo="editar" registro={r} dia="2026-12-18" outras={[]} onSalvar={onSalvar} />);
+    mudarHora("Início", "16:00");
+    expect(screen.getByText("Não dá para marcar no futuro.")).toBeInTheDocument();
+    await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
+    expect(onSalvar).not.toHaveBeenCalled();
+  });
+
+  it("o aviso de sobreposição é um status", async () => {
+    const r = sessao("f", local(18, 9, 0), local(18, 10, 0));
+    const outra = sessao("x", local(18, 9, 30), local(18, 11, 30), { metric: "estudo" });
+    await montar(<SessaoDialog {...aberto} modo="editar" registro={r} dia="2026-12-18" outras={[outra]} onSalvar={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Esta sessão encosta em outra.");
   });
 });

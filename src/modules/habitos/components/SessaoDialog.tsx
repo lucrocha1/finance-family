@@ -31,8 +31,17 @@ const emData = (dia: string, hora: string): Date | null => {
   const d = parse(`${dia} ${hora}`, "yyyy-MM-dd HH:mm", new Date());
   return isValid(d) ? d : null;
 };
-const numero = (texto: string) => (texto === "" ? 0 : Number(texto));
-const minutosDe = (horas: string, minutos: string) => numero(horas) * 60 + numero(minutos);
+const inteiro = (texto: string) => texto === "" || /^\d+$/.test(texto);
+const minutosDe = (horas: string, minutos: string) => Number(horas || 0) * 60 + Number(minutos || 0);
+
+/** Erro da duração (horas e minutos inteiros, minutos de 0 a 59, total maior que zero) ou null. */
+function erroDaDuracao(horas: string, minutos: string): string | null {
+  if (horas === "" && minutos === "") return "Informe a duração.";
+  if (!inteiro(horas) || !inteiro(minutos)) return "Use números inteiros, sem sinal.";
+  if (Number(minutos || 0) > 59) return "Os minutos vão de 0 a 59.";
+  if (minutosDe(horas, minutos) <= 0) return "A duração tem que ser maior que zero.";
+  return null;
+}
 
 const campoClasse = "text-sm text-foreground tabular-nums";
 
@@ -73,6 +82,7 @@ export const SessaoDialog = (props: Props) => {
   const [metrica, setMetrica] = useState<Metrica>("trabalho");
   const [diaLancado, setDiaLancado] = useState(dia);
   const [salvando, setSalvando] = useState(false);
+  const salvandoRef = useRef(false);
 
   // Recomeça só ao abrir: uma recarga da lista com o dialog aberto não apaga o que foi digitado.
   const inicialRef = useRef({ registro, dia });
@@ -88,31 +98,46 @@ export const SessaoDialog = (props: Props) => {
     setMetrica("trabalho");
     setDiaLancado(d);
     setSalvando(false);
+    salvandoRef.current = false;
   }, [aberto]);
 
   const agora = agoraMs ?? Date.now();
   const hoje = format(new Date(agora), "yyyy-MM-dd");
 
-  // Horários da sessão editada: o início é no dia do registro; o fim, no dia em que ela terminou.
-  const inicioData = modo === "editar" && !aMao ? emData(registro.day, inicio) : null;
+  // Horário que o usuário não mexeu fica como estava (com os segundos); só o alterado vira o digitado.
+  const horarioEditavel = modo === "editar" && !aMao;
+  const inicioMudou = horarioEditavel && inicio !== hhmm(registro.started_at);
+  const fimMudou = horarioEditavel && !aberta && fim !== hhmm(registro.ended_at);
+  const inicioData = horarioEditavel
+    ? inicioMudou
+      ? emData(registro.day, inicio)
+      : parseISO(registro.started_at as string)
+    : null;
+  // O fim fica no dia em que a sessão terminou (vale para a que cruzou a meia-noite).
   const fimData =
-    modo === "editar" && !aMao && !aberta && registro.ended_at ? emData(diaLocal(registro.ended_at), fim) : null;
+    horarioEditavel && !aberta && registro.ended_at
+      ? fimMudou
+        ? emData(diaLocal(registro.ended_at), fim)
+        : parseISO(registro.ended_at)
+      : null;
 
   let erro: string | null = null;
-  if (modo === "editar" && !aMao) {
+  if (horarioEditavel) {
     if (!inicioData || (!aberta && !fimData)) erro = "Informe o horário.";
     else if (inicioData.getTime() > agora || (fimData && fimData.getTime() > agora)) erro = "Não dá para marcar no futuro.";
     else if (fimData && fimData.getTime() <= inicioData.getTime()) erro = "O fim tem que ser depois do início.";
   } else {
-    const total = minutosDe(horas, minutos);
-    if (!(total > 0)) erro = "Informe uma duração maior que zero.";
-    else if (modo === "lancar" && diaLancado > hoje) erro = "Não dá para lançar num dia futuro.";
+    erro = erroDaDuracao(horas, minutos);
+    if (!erro && modo === "lancar") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(diaLancado) || !isValid(parseISO(diaLancado))) erro = "Escolha o dia.";
+      else if (diaLancado > hoje) erro = "Não dá para lançar num dia futuro.";
+    }
   }
-  // Sem horário válido o aviso de duração só atrapalha: "Informe..." fica discreto até digitar.
-  const erroVisivel = erro !== null && erro !== "Informe o horário." && erro !== "Informe uma duração maior que zero." ? erro : null;
+  // "Informe..." é o estado de partida (campo vazio): fica sem aviso até digitar.
+  const erroVisivel = erro !== null && !erro.startsWith("Informe") ? erro : null;
 
   const encosta =
-    modo === "editar" && !aMao && inicioData && !erro
+    horarioEditavel && inicioData && !erro
       ? sobrepostas(
           { id: registro.id, started_at: inicioData.toISOString(), ended_at: fimData ? fimData.toISOString() : null },
           outras,
@@ -120,25 +145,26 @@ export const SessaoDialog = (props: Props) => {
       : false;
 
   const salvar = async () => {
-    if (erro || salvando) return;
+    if (erro || salvandoRef.current) return;
+    salvandoRef.current = true;
     setSalvando(true);
     try {
-      let ok: boolean;
+      let ok = true;
       if (props.modo === "lancar") {
         ok = await props.onSalvar({ metric: metrica, day: diaLancado, value: minutosDe(horas, minutos) });
       } else if (aMao) {
-        ok = await props.onSalvar({ value: minutosDe(horas, minutos) });
+        const value = minutosDe(horas, minutos);
+        if (value !== registro.value) ok = await props.onSalvar({ value });
       } else if (inicioData) {
-        ok = await props.onSalvar(
-          fimData
-            ? { started_at: inicioData.toISOString(), ended_at: fimData.toISOString() }
-            : { started_at: inicioData.toISOString() },
-        );
-      } else {
-        return;
+        // Só vai o que mudou; sem mudança nenhuma, fecha sem gravar.
+        const patch: PatchDaSessao = {};
+        if (inicioMudou) patch.started_at = inicioData.toISOString();
+        if (fimMudou && fimData) patch.ended_at = fimData.toISOString();
+        if (Object.keys(patch).length > 0) ok = await props.onSalvar(patch);
       }
       if (ok) onFechar();
     } finally {
+      salvandoRef.current = false;
       setSalvando(false);
     }
   };
@@ -210,7 +236,10 @@ export const SessaoDialog = (props: Props) => {
               {erroVisivel}
             </p>
           )}
-          {encosta && <p className="text-xs text-warning">Esta sessão encosta em outra.</p>}
+          {encosta && (
+            <p role="status" className="text-xs text-warning">Esta sessão encosta em outra.
+            </p>
+          )}
         </div>
 
         <DialogFooter>
