@@ -120,17 +120,33 @@ describe("CronometroProvider", () => {
     expect(result.current.versao).toBe(1);
   });
 
-  it("não sobe a versão quando a releitura não mudou nada", async () => {
+  it("a releitura de foco ou visibilidade sobe a versão mesmo sem mudança; a leitura de abertura e recarregar() não", async () => {
     relogioFalso();
     db.rows.metric_entries = [registro()];
-    const { result } = renderHook(() => useCronometro(), { wrapper });
+    const { result } = renderHook(() => ({ c: useCronometro(), h: useHabitos() }), { wrapper });
     await passar(0);
+    expect(result.current.c.versao).toBe(0);
+    await act(async () => { await result.current.c.recarregar(); });
+    expect(result.current.c.versao).toBe(0);
+    const diasAntes = selects("habit_days");
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(selects("metric_entries")).toBe(2);
-    expect(result.current.versao).toBe(0);
+    expect(result.current.c.versao).toBe(1);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    try {
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+    }
+    expect(result.current.c.versao).toBe(2);
+    expect(result.current.c.rodando?.id).toBe("r1");
+    // useHabitos relê as marcações a cada subida.
+    await waitFor(() => expect(selects("habit_days")).toBeGreaterThanOrEqual(diasAntes + 2));
   });
 
   it("meditação vencida fecha no tempo escolhido", async () => {
@@ -275,6 +291,44 @@ describe("CronometroProvider", () => {
     expect(result.current.rodando?.id).toBe("r1");
     expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
     expect(result.current.versao).toBe(0);
+  });
+
+  it("o aviso concorda com o gênero: Meditação parada", async () => {
+    relogioFalso();
+    db.rows.metric_entries = [registro({ metric: "meditacao", started_at: minAtras(12) })];
+    db.rpc.mockResolvedValue({ data: registro({ id: "r2", metric: "estudo", started_at: AGORA.toISOString() }), error: null });
+    const { result } = renderHook(() => useCronometro(), { wrapper });
+    await passar(0);
+    await act(async () => { await result.current.iniciar("estudo"); });
+    expect(toastPlain).toHaveBeenCalledWith("Meditação parada: 12 min");
+  });
+
+  it("parar com o relógio do aparelho atrás do servidor grava pelo menos início + 1 s", async () => {
+    relogioFalso();
+    db.rows.metric_entries = [registro({ started_at: new Date(AGORA.getTime() + 5000).toISOString() })];
+    const { result } = renderHook(() => useCronometro(), { wrapper });
+    await passar(0);
+    await act(async () => { await result.current.parar(); });
+    expect(updates()[0].payload).toEqual({ ended_at: new Date(AGORA.getTime() + 6000).toISOString() });
+  });
+
+  it("depois de gravar o fim, uma releitura que já tinha trazido o registro não o deixa no selo", async () => {
+    relogioFalso();
+    db.rows.metric_entries = [registro()];
+    const { result } = renderHook(() => useCronometro(), { wrapper });
+    await passar(0);
+    let solta: () => void = () => {};
+    const segurada = new Promise<Resposta>((r) => { solta = () => r({ data: null, error: null }); });
+    db.responder = (c) => (c.op === "update" ? segurada : undefined);
+    let parando: Promise<void> = Promise.resolve();
+    act(() => { parando = result.current.parar(); });
+    // Uma releitura que começa depois e termina antes da gravação ainda vê o registro aberto.
+    await act(async () => { await result.current.recarregar(); });
+    expect(result.current.rodando?.id).toBe("r1");
+    await act(async () => { solta(); await parando; });
+    expect(result.current.rodando).toBeNull();
+    // Uma subida da releitura (o selo mudou) e a da gravação.
+    expect(result.current.versao).toBe(2);
   });
 
   it("cancelar apaga o registro", async () => {

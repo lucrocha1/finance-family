@@ -5,9 +5,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
 import { fimDaMeditacaoVencida, formatarDuracao, segundosDoRegistro } from "../lib/metricas";
-import { METRICA_LABEL } from "../lib/tipos";
 import type { Metrica, MetricEntry } from "../lib/tipos";
 
+const PARADO: Record<Metrica, string> = { trabalho: "Trabalho parado", estudo: "Estudo parado", meditacao: "Meditação parada" };
 const ERRO = "Não deu para salvar. Tente de novo.";
 export const COLUNAS_REGISTRO = "id, metric, day, started_at, ended_at, planned_minutes, value, created_at";
 
@@ -70,7 +70,9 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
     [definir, subir],
   );
 
-  const recarregar = useCallback(async () => {
+  // `subirSempre`: o app voltou a aparecer (visibilidade/foco); outro aparelho pode ter mexido nas marcações
+  // e nos registros sem trocar o cronômetro, então as listas relêem mesmo que o rodando seja o mesmo.
+  const ler = useCallback(async (subirSempre: boolean) => {
     const meu = ++pedido.current;
     const { data, error } = await supabase
       .from("metric_entries")
@@ -92,23 +94,24 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
       return;
     }
     definir(lido);
-    if (jaLeu.current && (antes?.id ?? null) !== (lido?.id ?? null)) subir();
+    if (jaLeu.current && (subirSempre || (antes?.id ?? null) !== (lido?.id ?? null))) subir();
     jaLeu.current = true;
   }, [definir, fecharVencida, subir]);
+  const recarregar = useCallback(() => ler(false), [ler]);
 
   useEffect(() => {
-    void recarregar();
+    void ler(false);
     const aoVoltar = () => {
-      if (document.visibilityState === "visible") void recarregar();
+      if (document.visibilityState === "visible") void ler(true);
     };
-    const aoFocar = () => void recarregar();
+    const aoFocar = () => void ler(true);
     document.addEventListener("visibilitychange", aoVoltar);
     window.addEventListener("focus", aoFocar);
     return () => {
       document.removeEventListener("visibilitychange", aoVoltar);
       window.removeEventListener("focus", aoFocar);
     };
-  }, [recarregar]);
+  }, [ler]);
 
   // O relógio só anda enquanto há um rodando; na virada da meditação com tempo, fecha ali mesmo.
   const idRodando = rodando?.id ?? null;
@@ -146,7 +149,7 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
       setAgoraMs(agora);
       definir(novo);
       subir();
-      if (antes) toast(`${METRICA_LABEL[antes.metric]} parado: ${formatarDuracao(segundosDoRegistro(antes, agora))}`);
+      if (antes) toast(`${PARADO[antes.metric]}: ${formatarDuracao(segundosDoRegistro(antes, agora))}`);
       return novo;
     },
     [user?.id, recarregar, definir, subir],
@@ -157,7 +160,9 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
     const e = ref.current;
     if (!e) return;
     const agora = Date.now();
-    const fim = fimDaMeditacaoVencida(e, agora) ?? new Date(agora).toISOString();
+    // Relógio do aparelho atrasado em relação ao servidor: o fim fica pelo menos 1 s depois do início.
+    const minimo = e.started_at ? Date.parse(e.started_at) + 1000 : agora;
+    const fim = fimDaMeditacaoVencida(e, agora) ?? new Date(Math.max(agora, minimo)).toISOString();
     ++pedido.current;
     fechando.current = e.id;
     definir(null);
@@ -168,8 +173,10 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
       toast.error(ERRO);
       return;
     }
-    // Uma releitura que começou durante a gravação pode ter lido o registro ainda aberto: descarta.
+    // Uma releitura que começou durante a gravação pode ter lido o registro ainda aberto: descarta e,
+    // se uma já tinha voltado com ele, tira do selo.
     ++pedido.current;
+    if (ref.current?.id === e.id) definir(null);
     subir();
   }, [user?.id, definir, subir]);
 
@@ -188,6 +195,7 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
       return;
     }
     ++pedido.current;
+    if (ref.current?.id === e.id) definir(null);
     subir();
   }, [user?.id, definir, subir]);
 

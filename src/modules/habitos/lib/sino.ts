@@ -17,6 +17,14 @@ function obterContexto(): AudioContext | null {
 
 /** Chamar dentro de um toque do usuário (Começar): cria o contexto e o destrava, com um ruído de ganho zero. */
 export function prepararSino(): void {
+  // No iPhone o Web Audio segue a chave de silenciar; "playback" faz o sino sair mesmo com ela ligada
+  // (Safari 17+; onde a API não existe, nada acontece).
+  try {
+    const sessao = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (sessao) sessao.type = "playback";
+  } catch {
+    // Sem audioSession.
+  }
   try {
     const ctx = obterContexto();
     if (!ctx) return;

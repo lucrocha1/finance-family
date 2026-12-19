@@ -1,20 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 
 import { SegmentedControl } from "@/components/base/SegmentedControl";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useCronometro } from "../hooks/useCronometro";
 import { formatarCronometro, formatarDuracao, semanaDe, totaisDaSemana, totalDoDia } from "../lib/metricas";
 import { prepararSino, tocarSino, vibrar } from "../lib/sino";
 import type { MetricEntry } from "../lib/tipos";
 
+// Rótulos curtos para caber no celular; o "min" fica só para o leitor de tela e numa legenda abaixo.
+const minutos = (n: number) => (
+  <>
+    {n}
+    <span className="sr-only"> min</span>
+  </>
+);
 const TEMPOS = [
   { value: "livre", label: "Livre" },
-  { value: "5", label: "5 min" },
-  { value: "10", label: "10 min" },
-  { value: "15", label: "15 min" },
-  { value: "20", label: "20 min" },
-  { value: "30", label: "30 min" },
+  { value: "5", label: minutos(5) },
+  { value: "10", label: minutos(10) },
+  { value: "15", label: minutos(15) },
+  { value: "20", label: minutos(20) },
+  { value: "30", label: minutos(30) },
 ];
+
+// O sino só toca se a contagem chegou a zero agora há pouco; ao destravar o celular muito depois, fecha mudo.
+const JANELA_DO_SINO_MS = 5000;
+// Passado isto, Cancelar pede confirmação (o tempo meditado não é gravado).
+const CANCELA_SEM_PERGUNTAR_SEG = 60;
 
 const RAIO = 54;
 const VOLTA = 2 * Math.PI * RAIO;
@@ -24,12 +37,15 @@ type Props = {
   /** Os registros da semana de `hoje` (a tela já os lê). */
   registros: MetricEntry[];
   temHabitoLigado: boolean;
+  /** Nome de um hábito solto que o botão liga ("Meditar"); sem ele, o botão cria um. */
+  nomeParaLigar?: string | null;
   onCriarHabito: () => void;
 };
 
-export const AbaMeditar = ({ hoje, registros, temHabitoLigado, onCriarHabito }: Props) => {
+export const AbaMeditar = ({ hoje, registros, temHabitoLigado, nomeParaLigar = null, onCriarHabito }: Props) => {
   const { rodando, agoraMs, iniciar, parar, cancelar } = useCronometro();
   const [escolha, setEscolha] = useState("livre");
+  const [confirmandoCancelar, setConfirmandoCancelar] = useState(false);
 
   const meditando = rodando?.metric === "meditacao" ? rodando : null;
   const planejado = meditando?.planned_minutes ?? null;
@@ -50,10 +66,13 @@ export const AbaMeditar = ({ hoje, registros, temHabitoLigado, onCriarHabito }: 
     }
     if (viuPositivo.current !== idMeditando || tocou.current === idMeditando) return;
     tocou.current = idMeditando;
-    tocarSino();
-    vibrar();
+    const passouMs = inicioMs !== null && planejado ? agoraMs - (inicioMs + planejado * 60_000) : 0;
+    if (passouMs <= JANELA_DO_SINO_MS) {
+      tocarSino();
+      vibrar();
+    }
     void parar();
-  }, [idMeditando, restante, parar]);
+  }, [idMeditando, restante, parar, agoraMs, inicioMs, planejado]);
 
   // Mantém a tela acesa durante a meditação com tempo. O navegador solta a trava quando a página
   // some; ao voltar a ficar visível, pede de novo. Falhas são ignoradas.
@@ -135,14 +154,22 @@ export const AbaMeditar = ({ hoje, registros, temHabitoLigado, onCriarHabito }: 
           </div>
           <div className="flex gap-2">
             <Button onClick={() => void parar()}>Terminar</Button>
-            <Button variant="outline" onClick={() => void cancelar()}>
+            <Button
+              variant="outline"
+              onClick={() => (decorrido > CANCELA_SEM_PERGUNTAR_SEG ? setConfirmandoCancelar(true) : void cancelar())}
+            >
               Cancelar
             </Button>
           </div>
         </>
       ) : (
         <>
-          <SegmentedControl aria-label="Tempo da meditação" value={escolha} onChange={setEscolha} options={TEMPOS} size="sm" />
+          <div className="flex flex-col items-center gap-1.5">
+            <SegmentedControl aria-label="Tempo da meditação" value={escolha} onChange={setEscolha} options={TEMPOS} size="sm" />
+            <p className="text-xs text-muted-foreground" aria-hidden="true">
+              minutos
+            </p>
+          </div>
           <Button onClick={() => void comecar()} disabled={aguardando}>Começar</Button>
         </>
       )}
@@ -155,10 +182,31 @@ export const AbaMeditar = ({ hoje, registros, temHabitoLigado, onCriarHabito }: 
         <div className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
           <p>Ligue um hábito à meditação para ele ficar feito sozinho.</p>
           <Button variant="outline" size="sm" onClick={onCriarHabito}>
-            Criar hábito de meditação
+            {nomeParaLigar ? `Ligar o hábito ${nomeParaLigar}` : "Criar hábito de meditação"}
           </Button>
         </div>
       )}
+
+      <AlertDialog open={confirmandoCancelar && meditando !== null} onOpenChange={setConfirmandoCancelar}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancelar a meditação?</AlertDialogTitle>
+            <AlertDialogDescription>O tempo não vai ser gravado.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Continuar meditando</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive-strong text-white hover:bg-destructive-strong/90"
+              onClick={() => {
+                setConfirmandoCancelar(false);
+                void cancelar();
+              }}
+            >
+              Descartar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

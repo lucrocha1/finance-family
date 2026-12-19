@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { addDays, addWeeks, format, parseISO } from "date-fns";
 import { Activity, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -22,7 +22,8 @@ import { METRICA_LABEL, type MetricEntry, type Metrica } from "../lib/tipos";
 // Desenho: docs/superpowers/specs/2026-12-18-flow-habitos-metricas-design.md ("Métricas").
 
 const METRICAS: Metrica[] = ["trabalho", "estudo", "meditacao"];
-const ddMM = (dia: string) => format(parseISO(dia), "dd/MM");
+// DD/MM no ano corrente; fora dele, DD/MM/AAAA.
+const dataCurta = (dia: string, hoje: string) => format(parseISO(dia), dia.slice(0, 4) === hoje.slice(0, 4) ? "dd/MM" : "dd/MM/yyyy");
 
 type Janela = { modo: "editar"; registro: MetricEntry } | { modo: "lancar" } | null;
 
@@ -41,6 +42,20 @@ const MetricasPage = () => {
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [janela, setJanela] = useState<Janela>(null);
   const [carregou, setCarregou] = useState(false);
+  // Um ▶/■ por vez: o segundo toque, antes da resposta do primeiro, não dispara outra chamada.
+  const ocupadoRef = useRef(false);
+  const [ocupado, setOcupado] = useState(false);
+  const comTrava = async (acao: () => Promise<unknown>) => {
+    if (ocupadoRef.current) return;
+    ocupadoRef.current = true;
+    setOcupado(true);
+    try {
+      await acao();
+    } finally {
+      ocupadoRef.current = false;
+      setOcupado(false);
+    }
+  };
 
   // Só o primeiro carregamento troca a tela pelo esqueleto; ao mudar de semana ela fica no lugar.
   if (!loading && !carregou) setCarregou(true);
@@ -50,7 +65,7 @@ const MetricasPage = () => {
   const semana = totaisDaSemana(registros, de, agoraMs);
   const somas = METRICAS.map((m) => ({ m, seg: semana.reduce((s, d) => s + d[m], 0) }));
   const vazia = registros.length === 0;
-  const tituloDoDia = `${DIAS_DA_SEMANA.find((d) => d.n === diaDaSemana(emUso))?.curto ?? ""} ${ddMM(emUso)}`;
+  const tituloDoDia = `${DIAS_DA_SEMANA.find((d) => d.n === diaDaSemana(emUso))?.curto ?? ""} ${dataCurta(emUso, hoje)}`;
 
   return (
     <div className="space-y-5">
@@ -64,8 +79,9 @@ const MetricasPage = () => {
             totalHojeSeg={totalDoDia(doDia.registros, m, hoje, agoraMs)}
             rodando={rodando?.metric === m ? rodando : null}
             agoraMs={agoraMs}
-            onLigar={() => void iniciar(m)}
-            onParar={() => void parar()}
+            ocupado={ocupado}
+            onLigar={() => void comTrava(() => iniciar(m))}
+            onParar={() => void comTrava(() => parar())}
             acao={
               m === "meditacao" ? (
                 <Button asChild variant="outline" size="pill">
@@ -82,7 +98,7 @@ const MetricasPage = () => {
           <Button variant="ghost" size="icon-pill" aria-label="Semana anterior" onClick={() => setSegundaVista(isoDoDia(addWeeks(parseISO(de), -1)))}>
             <ChevronLeft aria-hidden="true" />
           </Button>
-          <h2 className="text-sm font-medium tabular-nums text-foreground">{`Semana ${ddMM(de)} – ${ddMM(ate)}`}</h2>
+          <h2 className="text-sm font-medium tabular-nums text-foreground">{`Semana ${dataCurta(de, hoje)} – ${dataCurta(ate, hoje)}`}</h2>
           <Button variant="ghost" size="icon-pill" aria-label="Próxima semana" disabled={naAtual} onClick={() => setSegundaVista(isoDoDia(addWeeks(parseISO(de), 1)))}>
             <ChevronRight aria-hidden="true" />
           </Button>

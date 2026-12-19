@@ -13,6 +13,7 @@ export const CartaoMetrica = ({
   onLigar,
   onParar,
   acao,
+  ocupado = false,
 }: {
   metrica: Metrica;
   totalHojeSeg: number;
@@ -23,6 +24,8 @@ export const CartaoMetrica = ({
   onParar: () => void;
   /** Substitui os botões (Meditação: o link "Meditar"). */
   acao?: ReactNode;
+  /** Uma ligada/parada está em andamento: os botões ficam travados (sem toque duplo). */
+  ocupado?: boolean;
 }) => {
   const nome = METRICA_LABEL[metrica];
   return (
@@ -43,7 +46,8 @@ export const CartaoMetrica = ({
             type="button"
             aria-label={`Parar ${nome}`}
             onClick={onParar}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+            disabled={ocupado}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-60"
           >
             <Square aria-hidden="true" className="h-4 w-4 fill-current" />
           </button>
@@ -52,7 +56,8 @@ export const CartaoMetrica = ({
             type="button"
             aria-label={`Ligar ${nome}`}
             onClick={onLigar}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-foreground hover:bg-white/15"
+            disabled={ocupado}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-foreground hover:bg-white/15 disabled:opacity-60"
           >
             <Play aria-hidden="true" className="h-4 w-4 fill-current" />
           </button>

@@ -79,3 +79,10 @@ export function gradeDoHistorico(
   );
   return { semanas, feitos, devidos: feitos + faltas };
 }
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/** Um hábito ativo, ainda sem métrica, que já é "Meditar" no nome (Meditar, Meditação, meditacao...). */
+export function habitoParaLigarAMeditacao(hs: Habit[]): Habit | null {
+  return ordenarHabitos(hs).find((h) => !h.archived_at && h.metric === null && semAcento(h.name).startsWith("medit")) ?? null;
+}

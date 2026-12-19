@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -249,8 +249,54 @@ describe("Hábitos", () => {
     expect(screen.getByRole("button", { name: /Arquivados/ })).toBeInTheDocument();
   });
 
+  it("Criar hábito de meditação liga um hábito solto que já se chama Meditação, sem criar outro", async () => {
+    const solto = habito({ id: "s", name: "Meditação", position: 3 });
+    const api = mockHabitos({ habitos: [H1, solto, habito({ id: "x", name: "Meditar", metric: "meditacao" })] });
+    api.habitos.splice(2, 1); // nenhum já ligado
+    mockRegistros();
+    renderTela("/habitos?vista=meditar");
+    fireEvent.click(screen.getByRole("button", { name: "Ligar o hábito Meditação" }));
+    await waitFor(() => expect(api.atualizar).toHaveBeenCalledWith("s", { metric: "meditacao" }));
+    await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("habito=s"));
+    expect(api.criar).not.toHaveBeenCalled();
+  });
+
+  it("hábito arquivado ou já ligado não é candidato a ligar: cria o Meditar", async () => {
+    const api = mockHabitos({ habitos: [H1, habito({ id: "m", name: "Meditar", metric: "meditacao" })], arquivados: [habito({ id: "a", name: "Meditar", archived_at: "2026-12-01T00:00:00Z" })] });
+    mockRegistros();
+    renderTela("/habitos?vista=meditar");
+    expect(screen.queryByRole("button", { name: /Ligar o hábito/ })).toBeNull();
+    expect(api.atualizar).not.toHaveBeenCalled();
+  });
+
+  it("criar um hábito estando no Quadro mostra a Lista só desta vez, sem mudar a escolha guardada", async () => {
+    const api = mockHabitos({ habitos: [H1, H2, habito({ id: "novo", name: "Alongar" })] });
+    mockRegistros();
+    renderTela("/habitos");
+    fireEvent.click(screen.getByRole("button", { name: "Quadro" }));
+    expect(localStorage.getItem("flow.habitos.vista")).toBe("quadro");
+    fireEvent.click(screen.getByRole("button", { name: "Novo hábito" }));
+    const campo = screen.getByPlaceholderText("Novo hábito");
+    fireEvent.change(campo, { target: { value: "Alongar" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    await waitFor(() => expect(api.criar).toHaveBeenCalledWith({ name: "Alongar" }));
+    await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("?habito=novo"));
+    // O painel aberto esconde o resto da tela para a acessibilidade: olha com hidden.
+    expect(screen.queryByRole("region", { name: "A fazer", hidden: true })).toBeNull();
+    expect(screen.getByRole("region", { name: "Manhã", hidden: true })).toBeInTheDocument();
+    expect(localStorage.getItem("flow.habitos.vista")).toBe("quadro");
+  });
+
   it("Criar hábito de meditação cria o hábito ligado e abre o painel", async () => {
-    const api = mockHabitos({ habitos: [H1, H2, habito({ id: "novo", name: "Meditar" })] });
+    // O hook de verdade já devolve o hábito novo na lista (ligado, então não é candidato a ligar).
+    const api = mockHabitos({
+      habitos: [H1, H2],
+      criar: vi.fn(async (n: { name: string; metric?: "meditacao" }) => {
+        const novo = habito({ id: "novo", ...n });
+        vi.mocked(useHabitos).mockReturnValue({ ...api, habitos: [H1, H2, novo] } as unknown as ReturnType<typeof useHabitos>);
+        return novo;
+      }),
+    });
     mockRegistros();
     renderTela("/habitos?vista=meditar");
     fireEvent.click(screen.getByRole("button", { name: "Criar hábito de meditação" }));
@@ -304,20 +350,58 @@ describe("Métricas", () => {
     expect(vi.mocked(useRegistros)).toHaveBeenCalledWith({ de: HOJE, ate: HOJE });
   });
 
-  it("Trabalho ▶ liga o cronômetro; ■ para", () => {
+  it("Trabalho ▶ liga o cronômetro; ■ para", async () => {
     const api = mockCronometro();
     mockRegistros(REGISTROS);
     renderTela("/metricas");
-    fireEvent.click(screen.getByRole("button", { name: "Ligar Trabalho" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ligar Trabalho" }));
+    });
     expect(api.iniciar).toHaveBeenCalledWith("trabalho");
   });
 
-  it("rodando mostra ■ e parar chama parar()", () => {
+  it("toque duplo no ▶ liga uma vez só e trava o botão até a resposta", async () => {
+    let solta: (v: null) => void = () => {};
+    const api = mockCronometro({ iniciar: vi.fn(() => new Promise<null>((r) => (solta = r))) });
+    mockRegistros(REGISTROS);
+    renderTela("/metricas");
+    const botao = screen.getByRole("button", { name: "Ligar Trabalho" });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    expect(api.iniciar).toHaveBeenCalledTimes(1);
+    expect(botao).toBeDisabled();
+    await act(async () => solta(null));
+    expect(screen.getByRole("button", { name: "Ligar Trabalho" })).toBeEnabled();
+  });
+
+  it("toque duplo no ■ para uma vez só", async () => {
+    let solta: () => void = () => {};
+    const rodando = registro({ id: "x", metric: "estudo", ended_at: null, started_at: "2026-12-17T11:00:00" });
+    const api = mockCronometro({ rodando, parar: vi.fn(() => new Promise<void>((r) => (solta = r))) });
+    mockRegistros(REGISTROS);
+    renderTela("/metricas");
+    const botao = screen.getByRole("button", { name: "Parar Estudo" });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    expect(api.parar).toHaveBeenCalledTimes(1);
+    await act(async () => solta());
+  });
+
+  it("semana de outro ano mostra a data com o ano", () => {
+    mockRegistros([]);
+    renderTela("/metricas");
+    for (let i = 0; i < 52; i++) fireEvent.click(screen.getByRole("button", { name: "Semana anterior" }));
+    expect(screen.getByText("Semana 15/12/2025 – 21/12/2025")).toBeInTheDocument();
+  });
+
+  it("rodando mostra ■ e parar chama parar()", async () => {
     const rodando = registro({ id: "x", metric: "estudo", ended_at: null, started_at: "2026-12-17T11:00:00" });
     const api = mockCronometro({ rodando });
     mockRegistros(REGISTROS);
     renderTela("/metricas");
-    fireEvent.click(screen.getByRole("button", { name: "Parar Estudo" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Parar Estudo" }));
+    });
     expect(api.parar).toHaveBeenCalled();
   });
 

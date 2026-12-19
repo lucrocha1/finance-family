@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { format, isValid, parse, parseISO } from "date-fns";
+import { addDays, format, isValid, parse, parseISO } from "date-fns";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -113,13 +113,17 @@ export const SessaoDialog = (props: Props) => {
       ? emData(registro.day, inicio)
       : parseISO(registro.started_at as string)
     : null;
-  // O fim fica no dia em que a sessão terminou (vale para a que cruzou a meia-noite).
-  const fimData =
-    horarioEditavel && !aberta && registro.ended_at
-      ? fimMudou
-        ? emData(diaLocal(registro.ended_at), fim)
-        : parseISO(registro.ended_at)
-      : null;
+  // O fim se monta no dia do INÍCIO; se o horário cair no início ou antes dele, é o dia seguinte (a sessão
+  // que cruzou a meia-noite). Assim um cronômetro esquecido (começou 09:00, parou 08:00 do dia seguinte)
+  // se corrige com 18:00 no mesmo dia.
+  let fimData: Date | null = null;
+  if (horarioEditavel && !aberta && registro.ended_at) {
+    if (!fimMudou) fimData = parseISO(registro.ended_at);
+    else if (inicioData) {
+      const noDia = emData(format(inicioData, "yyyy-MM-dd"), fim);
+      fimData = noDia && noDia.getTime() <= inicioData.getTime() ? addDays(noDia, 1) : noDia;
+    }
+  }
 
   let erro: string | null = null;
   if (horarioEditavel) {

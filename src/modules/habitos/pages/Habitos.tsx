@@ -21,7 +21,7 @@ import { useCronometro } from "../hooks/useCronometro";
 import { useHabitos } from "../hooks/useHabitos";
 import { useRegistros } from "../hooks/useRegistros";
 import { isoDoDia } from "../lib/dias";
-import { resumoDeHoje } from "../lib/habitos";
+import { habitoParaLigarAMeditacao, resumoDeHoje } from "../lib/habitos";
 import { formatarDuracao, semanaDe, totalDoDia } from "../lib/metricas";
 import type { Habit } from "../lib/tipos";
 
@@ -56,20 +56,32 @@ const HabitosPage = () => {
 
   const vistaNoEndereco = params.get("vista") === "meditar";
   const escolhida: Vista = ehVista(salva) ? salva : "lista";
-  const vista: Vista = vistaNoEndereco ? "meditar" : isMobile && escolhida === "quadro" ? "lista" : escolhida;
+  // Lista só desta vez (criar um hábito estando no Quadro): não vira a escolha guardada.
+  const [listaSoDestaVez, setListaSoDestaVez] = useState(false);
+  const vista: Vista = vistaNoEndereco
+    ? "meditar"
+    : listaSoDestaVez
+      ? "lista"
+      : isMobile && escolhida === "quadro"
+        ? "lista"
+        : escolhida;
+
+  const tirarVistaDoEndereco = () => {
+    if (!params.has("vista")) return;
+    setParams(
+      (atual) => {
+        const novo = new URLSearchParams(atual);
+        novo.delete("vista");
+        return novo;
+      },
+      { replace: true },
+    );
+  };
 
   const mudarVista = (v: Vista) => {
     salvar(v);
-    if (params.has("vista")) {
-      setParams(
-        (atual) => {
-          const novo = new URLSearchParams(atual);
-          novo.delete("vista");
-          return novo;
-        },
-        { replace: true },
-      );
-    }
+    setListaSoDestaVez(false);
+    tirarVistaDoEndereco();
   };
 
   // O "Meditar" da linha só leva à aba pelo endereço: não vira a escolha guardada e o Voltar traz a lista.
@@ -100,7 +112,10 @@ const HabitosPage = () => {
   const temHabitoLigado = habitos.some((h) => h.metric === "meditacao");
 
   const abrirNovo = (id: string) => {
-    if (vista !== "lista") mudarVista("lista");
+    if (vista !== "lista") {
+      setListaSoDestaVez(true);
+      tirarVistaDoEndereco();
+    }
     if (vistaNoEndereco) abrirDepois.current = id;
     else painel.abrir(id);
   };
@@ -112,7 +127,13 @@ const HabitosPage = () => {
     abrirNovo(novo.id);
   };
 
+  // Já existe um "Meditar" solto: liga ele em vez de criar outro.
+  const paraLigar = habitoParaLigarAMeditacao(habitos);
   const criarHabitoDeMeditacao = async () => {
+    if (paraLigar) {
+      if (await atualizar(paraLigar.id, { metric: "meditacao" })) painel.abrir(paraLigar.id);
+      return;
+    }
     const novo = await criar({ name: "Meditar", metric: "meditacao" });
     if (novo) painel.abrir(novo.id);
   };
@@ -156,7 +177,7 @@ const HabitosPage = () => {
       {criando && <NovoHabitoInput autoFocus onCriar={criarHabito} onFechar={() => setCriando(false)} />}
 
       {vista === "meditar" ? (
-        <AbaMeditar hoje={hoje} registros={registrosApi.registros} temHabitoLigado={temHabitoLigado} onCriarHabito={() => void criarHabitoDeMeditacao()} />
+        <AbaMeditar hoje={hoje} registros={registrosApi.registros} temHabitoLigado={temHabitoLigado} nomeParaLigar={paraLigar?.name ?? null} onCriarHabito={() => void criarHabitoDeMeditacao()} />
       ) : (
         <>
           {semAtivos ? (

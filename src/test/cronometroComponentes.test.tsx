@@ -141,6 +141,25 @@ describe("AbaMeditar", () => {
     expect(m.parar).toHaveBeenCalledOnce();
   });
 
+  it("destravar o celular bem depois do fim fecha mudo: sem sino nem vibração, mas para", () => {
+    definir(reg({ planned_minutes: 10 }, 598));
+    const { rerender } = render(aba());
+    // O celular ficou bloqueado; ao destravar, já se passaram 2 minutos do fim.
+    definir(reg({ planned_minutes: 10 }, 598), AGORA + 122_000);
+    rerender(aba());
+    expect(m.tocarSino).not.toHaveBeenCalled();
+    expect(m.vibrar).not.toHaveBeenCalled();
+    expect(m.parar).toHaveBeenCalledOnce();
+  });
+
+  it("os tempos têm rótulo curto, com min só para o leitor de tela e numa legenda", () => {
+    render(aba());
+    const grupo = screen.getByRole("group", { name: "Tempo da meditação" });
+    expect(grupo).toHaveTextContent("Livre5 min10 min15 min20 min30 min");
+    expect(screen.getByRole("button", { name: "5 min" })).toHaveTextContent(/^5/);
+    expect(screen.getByText("minutos")).toBeInTheDocument();
+  });
+
   it("o sino não toca quando a aba abre com a meditação já vencida", () => {
     definir(reg({ planned_minutes: 10 }, 700));
     const { rerender } = render(aba());
@@ -191,11 +210,36 @@ describe("AbaMeditar", () => {
     });
   });
 
-  it("Cancelar chama cancelar e Terminar chama parar", () => {
-    definir(reg({ planned_minutes: 10 }, 100));
+  it("Cancelar logo no começo (até 60 s) cancela direto", () => {
+    definir(reg({ planned_minutes: 10 }, 30));
     render(aba());
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(m.cancelar).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Cancelar a meditação?")).toBeNull();
+  });
+
+  it("Cancelar depois de 60 s pede confirmação: Continuar meditando não cancela, Descartar cancela", async () => {
+    definir(reg({ planned_minutes: 10 }, 100));
+    render(aba());
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByText("Cancelar a meditação?")).toBeInTheDocument();
+    expect(screen.getByText("O tempo não vai ser gravado.")).toBeInTheDocument();
+    expect(m.cancelar).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Continuar meditando" }));
+    });
+    expect(m.cancelar).not.toHaveBeenCalled();
+    expect(screen.queryByText("Cancelar a meditação?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    });
+    expect(m.cancelar).toHaveBeenCalledOnce();
+  });
+
+  it("Terminar chama parar", () => {
+    definir(reg({ planned_minutes: 10 }, 100));
+    render(aba());
     fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
     expect(m.parar).toHaveBeenCalledOnce();
   });
@@ -213,6 +257,11 @@ describe("AbaMeditar", () => {
     expect(screen.getByText("Ligue um hábito à meditação para ele ficar feito sozinho.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /hábito/i }));
     expect(onCriarHabito).toHaveBeenCalledOnce();
+  });
+
+  it("com um hábito solto para ligar, o botão diz qual", () => {
+    render(aba([], { temHabitoLigado: false, nomeParaLigar: "Meditação" }));
+    expect(screen.getByRole("button", { name: "Ligar o hábito Meditação" })).toBeInTheDocument();
   });
 
   it("com hábito ligado não mostra o aviso", () => {

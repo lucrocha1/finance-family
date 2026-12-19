@@ -31,7 +31,7 @@ export const NovoHabitoInput = ({
       autoFocus={autoFocus}
       value={valor}
       placeholder="Novo hábito"
-      maxLength={120}
+      maxLength={80}
       onChange={(e) => setValor(e.target.value)}
       onBlur={() => {
         if (!valor.trim()) onFechar?.();
