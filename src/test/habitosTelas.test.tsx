@@ -102,7 +102,7 @@ describe("Hábitos", () => {
     mockHabitos();
     mockRegistros();
     renderTela("/habitos");
-    expect(screen.getByText("1 de 2 feitos hoje")).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "1 de 2 feitos hoje")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Manhã" })).toBeInTheDocument();
     expect(screen.getByText("Ler")).toBeInTheDocument();
     expect(screen.getByText("Correr")).toBeInTheDocument();
@@ -111,7 +111,8 @@ describe("Hábitos", () => {
   it("carregando mostra o esqueleto", () => {
     mockHabitos({ loading: true });
     mockRegistros();
-    renderTela("/habitos");
+    const { container } = renderTela("/habitos");
+    expect(container.querySelector(".animate-pulse")).not.toBeNull();
     expect(screen.queryByText("Ler")).toBeNull();
     expect(screen.queryByText(/feitos hoje/)).toBeNull();
   });
@@ -211,7 +212,7 @@ describe("Hábitos", () => {
     expect(screen.getByText("Outra tela")).toBeInTheDocument();
   });
 
-  it("Meditar na linha troca para a aba Meditar", () => {
+  it("Meditar na linha leva à aba pelo endereço e não guarda a escolha", () => {
     const med = habito({ id: "m", name: "Meditar", metric: "meditacao", position: 2 });
     mockHabitos({ habitos: [H1, med] });
     mockRegistros();
@@ -219,6 +220,8 @@ describe("Hábitos", () => {
     const botoes = screen.getAllByRole("button", { name: "Meditar" });
     fireEvent.click(botoes[botoes.length - 1]);
     expect(screen.getByRole("button", { name: "Começar" })).toBeInTheDocument();
+    expect(screen.getByTestId("endereco")).toHaveTextContent("?vista=meditar");
+    expect(localStorage.getItem("flow.habitos.vista")).toBeNull();
   });
 
   it("os arquivados ficam num grupo recolhido; abrir um mostra o painel", async () => {
@@ -228,9 +231,22 @@ describe("Hábitos", () => {
     const { unmount } = renderTela("/habitos");
     expect(screen.getByRole("button", { name: /Arquivados/ })).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Yoga")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Arquivados/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Yoga" }));
+    expect(await screen.findByRole("button", { name: "Desarquivar" })).toBeInTheDocument();
     unmount();
     renderTela("/habitos?habito=v");
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("só com hábitos arquivados mostra o vazio com Novo hábito e o grupo Arquivados", () => {
+    const velho = habito({ id: "v", name: "Yoga", archived_at: "2026-12-10T10:00:00" });
+    mockHabitos({ habitos: [], arquivados: [velho], dias: [] });
+    mockRegistros();
+    renderTela("/habitos");
+    expect(screen.getByText("Nenhum hábito ainda")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Novo hábito" }).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("button", { name: /Arquivados/ })).toBeInTheDocument();
   });
 
   it("Criar hábito de meditação cria o hábito ligado e abre o painel", async () => {
@@ -261,6 +277,21 @@ describe("Métricas", () => {
     expect(screen.getByRole("link", { name: "Meditar" })).toHaveAttribute("href", "/habitos?vista=meditar");
   });
 
+  it("depois de ‹ os cartões ainda mostram o total de hoje", () => {
+    vi.mocked(useRegistros).mockImplementation(({ de, ate }) => {
+      const doPeriodo = de === ate ? [REGISTROS[0]] : de === "2026-12-14" ? REGISTROS : [];
+      return {
+        registros: doPeriodo, loading: false, lancar: vi.fn(async () => true), editar: vi.fn(async () => true),
+        apagar: vi.fn(), recarregar: vi.fn(async () => {}),
+      } as unknown as ReturnType<typeof useRegistros>;
+    });
+    renderTela("/metricas");
+    expect(screen.getByText("1h30 hoje")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Semana anterior" }));
+    expect(screen.getByText("Semana 07/12 – 13/12")).toBeInTheDocument();
+    expect(screen.getByText("1h30 hoje")).toBeInTheDocument();
+  });
+
   it("‹ leva para a semana anterior e › fica desligado na atual", () => {
     mockRegistros(REGISTROS);
     renderTela("/metricas");
@@ -269,7 +300,8 @@ describe("Métricas", () => {
     expect(screen.getByText("Semana 07/12 – 13/12")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Próxima semana" })).toBeEnabled();
     expect(screen.getByText("Sessões de seg 07/12")).toBeInTheDocument();
-    expect(vi.mocked(useRegistros)).toHaveBeenLastCalledWith({ de: "2026-12-07", ate: "2026-12-13" });
+    expect(vi.mocked(useRegistros)).toHaveBeenCalledWith({ de: "2026-12-07", ate: "2026-12-13" });
+    expect(vi.mocked(useRegistros)).toHaveBeenCalledWith({ de: HOJE, ate: HOJE });
   });
 
   it("Trabalho ▶ liga o cronômetro; ■ para", () => {
@@ -298,7 +330,8 @@ describe("Métricas", () => {
 
   it("carregando mostra o esqueleto", () => {
     mockRegistros([], { loading: true });
-    renderTela("/metricas");
+    const { container } = renderTela("/metricas");
+    expect(container.querySelector('.animate-pulse')).not.toBeNull();
     expect(screen.queryByText(/Semana 14/)).toBeNull();
   });
 

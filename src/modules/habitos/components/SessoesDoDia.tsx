@@ -38,6 +38,7 @@ export const SessoesDoDia = ({
   onEditar,
   onApagar,
   onAdicionar,
+  titulo,
 }: {
   dia: string;
   registros: MetricEntry[];
@@ -45,14 +46,16 @@ export const SessoesDoDia = ({
   onEditar: (registro: MetricEntry) => void;
   onApagar: (id: string) => void;
   onAdicionar: () => void;
+  /** Título da seção; sem ele vale a data (dd/MM). */
+  titulo?: string;
 }) => {
   const [apagando, setApagando] = useState<MetricEntry | null>(null);
   const linhas = ordenar(registros);
 
   return (
-    <section aria-label={`Sessões de ${format(parseISO(dia), "dd/MM")}`} className="space-y-3">
+    <section aria-label={titulo ?? `Sessões de ${format(parseISO(dia), "dd/MM")}`} className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-foreground">{format(parseISO(dia), "dd/MM")}</h3>
+        <h3 className="text-sm font-medium text-foreground">{titulo ?? format(parseISO(dia), "dd/MM")}</h3>
         <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={onAdicionar}>
           <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
           Lançar tempo

@@ -29,11 +29,14 @@ type Janela = { modo: "editar"; registro: MetricEntry } | { modo: "lancar" } | n
 const MetricasPage = () => {
   const hoje = isoDoDia(useToday());
   const atual = semanaDe(hoje);
-  // Semanas para trás a partir da atual (0 = esta); a atual vira sozinha à meia-noite.
-  const [atras, setAtras] = useState(0);
-  const de = isoDoDia(addWeeks(parseISO(atual.de), -atras));
+  // A segunda-feira da semana vista; null = a atual (que vira sozinha à meia-noite).
+  const [segundaVista, setSegundaVista] = useState<string | null>(null);
+  const de = segundaVista && segundaVista < atual.de ? segundaVista : atual.de;
+  const naAtual = de === atual.de;
   const ate = isoDoDia(addDays(parseISO(de), 6));
   const { registros, loading, lancar, editar, apagar } = useRegistros({ de, ate });
+  // Os cartões mostram hoje, qualquer que seja a semana na tela.
+  const doDia = useRegistros({ de: hoje, ate: hoje });
   const { rodando, agoraMs, iniciar, parar } = useCronometro();
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [janela, setJanela] = useState<Janela>(null);
@@ -58,7 +61,7 @@ const MetricasPage = () => {
           <CartaoMetrica
             key={m}
             metrica={m}
-            totalHojeSeg={totalDoDia(registros, m, hoje, agoraMs)}
+            totalHojeSeg={totalDoDia(doDia.registros, m, hoje, agoraMs)}
             rodando={rodando?.metric === m ? rodando : null}
             agoraMs={agoraMs}
             onLigar={() => void iniciar(m)}
@@ -76,11 +79,11 @@ const MetricasPage = () => {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-pill" aria-label="Semana anterior" onClick={() => setAtras((n) => n + 1)}>
+          <Button variant="ghost" size="icon-pill" aria-label="Semana anterior" onClick={() => setSegundaVista(isoDoDia(addWeeks(parseISO(de), -1)))}>
             <ChevronLeft aria-hidden="true" />
           </Button>
           <h2 className="text-sm font-medium tabular-nums text-foreground">{`Semana ${ddMM(de)} – ${ddMM(ate)}`}</h2>
-          <Button variant="ghost" size="icon-pill" aria-label="Próxima semana" disabled={atras === 0} onClick={() => setAtras((n) => Math.max(0, n - 1))}>
+          <Button variant="ghost" size="icon-pill" aria-label="Próxima semana" disabled={naAtual} onClick={() => setSegundaVista(isoDoDia(addWeeks(parseISO(de), 1)))}>
             <ChevronRight aria-hidden="true" />
           </Button>
         </div>
@@ -105,14 +108,14 @@ const MetricasPage = () => {
           <div className="glass-card p-4">
             <GraficoDaSemana dias={semana} diaEscolhido={emUso} onEscolherDia={setEscolhido} />
           </div>
-          <div className="glass-card space-y-3 p-4">
-            <h2 className="text-sm font-medium text-foreground">{`Sessões de ${tituloDoDia}`}</h2>
+          <div className="glass-card p-4">
             <SessoesDoDia
+              titulo={`Sessões de ${tituloDoDia}`}
               dia={emUso}
               registros={registros.filter((r) => r.day === emUso)}
               agoraMs={agoraMs}
               onEditar={(registro) => setJanela({ modo: "editar", registro })}
-              onApagar={(id) => void apagar(id)}
+              onApagar={(id) => void apagar(id).then(() => doDia.recarregar())}
               onAdicionar={() => setJanela({ modo: "lancar" })}
             />
           </div>
@@ -129,11 +132,19 @@ const MetricasPage = () => {
           dia={janela.registro.day}
           outras={registros}
           agoraMs={agoraMs}
-          onSalvar={(patch) => editar(janela.registro.id, patch)}
+          onSalvar={async (patch) => {
+            const ok = await editar(janela.registro.id, patch);
+            if (ok) void doDia.recarregar();
+            return ok;
+          }}
         />
       )}
       {janela?.modo === "lancar" && (
-        <SessaoDialog key="novo" aberto onFechar={() => setJanela(null)} modo="lancar" dia={emUso} outras={registros} agoraMs={agoraMs} onSalvar={(n) => lancar(n)} />
+        <SessaoDialog key="novo" aberto onFechar={() => setJanela(null)} modo="lancar" dia={emUso} outras={registros} agoraMs={agoraMs} onSalvar={async (n) => {
+            const ok = await lancar(n);
+            if (ok) void doDia.recarregar();
+            return ok;
+          }} />
       )}
     </div>
   );

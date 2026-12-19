@@ -72,6 +72,14 @@ const HabitosPage = () => {
     }
   };
 
+  // O "Meditar" da linha só leva à aba pelo endereço: não vira a escolha guardada e o Voltar traz a lista.
+  const irParaMeditar = () =>
+    setParams((atual) => {
+      const novo = new URLSearchParams(atual);
+      novo.set("vista", "meditar");
+      return novo;
+    });
+
   useEffect(() => {
     if (vistaNoEndereco || !abrirDepois.current) return;
     const id = abrirDepois.current;
@@ -122,12 +130,16 @@ const HabitosPage = () => {
     </Button>
   );
 
-  const semHabitos = habitos.length === 0 && arquivados.length === 0;
+  const semAtivos = habitos.length === 0;
 
   return (
     <div className="space-y-5">
       <PageHeader
-        description={`${feitos} de ${total} feitos hoje`}
+        description={
+          <>
+            <span className="tabular-nums text-foreground">{feitos}</span> de <span className="tabular-nums text-foreground">{total}</span> feitos hoje
+          </>
+        }
         actions={
           <>
             <SegmentedControl<Vista>
@@ -145,44 +157,52 @@ const HabitosPage = () => {
 
       {vista === "meditar" ? (
         <AbaMeditar hoje={hoje} registros={registrosApi.registros} temHabitoLigado={temHabitoLigado} onCriarHabito={() => void criarHabitoDeMeditacao()} />
-      ) : semHabitos ? (
-        <EmptyState icon={Repeat} title="Nenhum hábito ainda" action={!criando && botaoNovo} />
-      ) : vista === "quadro" ? (
-        <QuadroDeHabitos
-          habitos={habitos}
-          dias={dias}
-          hoje={hoje}
-          onMarcar={(h, situacao) => void marcar(h.id, hoje, situacao)}
-          onAbrir={(h) => painel.abrir(h.id)}
-        />
       ) : (
-        <div className="space-y-5">
-          <ListaDeHabitos
-            habitos={habitos}
-            dias={dias}
-            hoje={hoje}
-            infoDe={infoDe}
-            onMarcar={(h, situacao) => void marcar(h.id, hoje, situacao)}
-            onAbrir={(h) => painel.abrir(h.id)}
-            onMeditar={() => mudarVista("meditar")}
-            onAnotar={(h) => {
-              if (h.link_path) navigate(h.link_path);
-            }}
-          />
-          <GroupedList
-            sections={[{ id: "arquivados", title: "Arquivados", items: arquivados, collapsible: true, defaultCollapsed: true }]}
-            getKey={(h) => h.id}
-            renderItem={(h) => (
-              <button
-                type="button"
-                onClick={() => painel.abrir(h.id)}
-                className="glass-inner w-full rounded-lg px-3 py-2 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {h.name}
-              </button>
-            )}
-          />
-        </div>
+        <>
+          {semAtivos ? (
+            <EmptyState icon={Repeat} title="Nenhum hábito ainda" action={!criando && botaoNovo} />
+          ) : vista === "quadro" ? (
+            <QuadroDeHabitos
+              habitos={habitos}
+              dias={dias}
+              hoje={hoje}
+              onMarcar={(h, situacao) => void marcar(h.id, hoje, situacao)}
+              onAbrir={(h) => painel.abrir(h.id)}
+            />
+          ) : (
+            <div className="glass-card rounded-xl p-3 md:p-4">
+              <ListaDeHabitos
+                habitos={habitos}
+                dias={dias}
+                hoje={hoje}
+                infoDe={infoDe}
+                onMarcar={(h, situacao) => void marcar(h.id, hoje, situacao)}
+                onAbrir={(h) => painel.abrir(h.id)}
+                onMeditar={() => irParaMeditar()}
+                onAnotar={(h) => {
+                  if (h.link_path) navigate(h.link_path);
+                }}
+              />
+            </div>
+          )}
+          {vista !== "quadro" && arquivados.length > 0 && (
+            <div className="glass-card rounded-xl p-3 md:p-4">
+              <GroupedList
+                sections={[{ id: "arquivados", title: "Arquivados", items: arquivados, collapsible: true, defaultCollapsed: true }]}
+                getKey={(h) => h.id}
+                renderItem={(h) => (
+                  <button
+                    type="button"
+                    onClick={() => painel.abrir(h.id)}
+                    className="w-full rounded-lg px-1 py-2.5 text-left text-sm text-muted-foreground transition-colors hover:bg-white/4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {h.name}
+                  </button>
+                )}
+              />
+            </div>
+          )}
+        </>
       )}
 
       <PainelHabito
