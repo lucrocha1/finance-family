@@ -56,7 +56,7 @@ import { useTarefas } from "@/modules/tarefas/hooks/useTarefas";
 
 const tarefa = (extra: Record<string, unknown> = {}) => ({
   id: "t1", title: "Antigo", description: null, status: "a_fazer", priority: "media", do_date: null, due_date: null,
-  area_id: null, project_id: null, repeat_every: null, repeat_unit: null, repeated_from_id: null,
+  area_id: null, project_id: null, repeat_every: null, repeat_unit: null, repeated_from_id: null, deliverable_id: null,
   completed_at: null, created_at: "2026-12-01T00:00:00Z", ...extra,
 });
 const selectsEmTasks = () => db.calls.filter((c) => c.table === "tasks" && c.op === "select").length;

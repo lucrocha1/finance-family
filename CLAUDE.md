@@ -28,7 +28,7 @@ Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app 
 O código é dividido por módulo (Finanças, e depois Tarefas, Notas, Hábitos...). Desenho: `docs/superpowers/specs/2026-12-16-flow-fundacao-codigo-design.md`. O teste `src/test/estrutura.test.ts` segura as regras abaixo.
 
 **Pastas:**
-- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje existem `src/modules/financas/` e `src/modules/metas/` (a tela Metas do ano, em `/metas`; o Orçamento ficou em Finanças, em `/goals`) e `src/modules/tarefas/` (Tarefas em `/tarefas` e Projetos em `/tarefas/projetos`; as áreas são um filtro dentro dessas telas, sem tela própria).
+- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje existem `src/modules/financas/` e `src/modules/metas/` (a tela Metas do ano, em `/metas`; o Orçamento ficou em Finanças, em `/goals`) e `src/modules/tarefas/` (Tarefas em `/tarefas` e Projetos em `/tarefas/projetos`; as áreas são um filtro dentro dessas telas, sem tela própria; um projeto pode ter entregáveis, opcionais, que agrupam as tarefas dele).
 - `src/modules/financas/FinancasEmSegundoPlano.tsx` — o que Finanças faz sozinha ao entrar no app, sem tela (gerar as transações recorrentes). O `App.tsx` monta dentro da rota protegida.
 - `src/components/ui/` — primitivos do shadcn, só os usados. Precisou de outro: `npx shadcn add`.
 - `src/components/base/` — componentes base do Flow (abaixo).
@@ -89,9 +89,11 @@ Referência visual: `docs/design/flow-referencia.html`. Tudo em `src/index.css`:
 **Marca:** `FlowWordmark` e `FlowMark` em `src/components/brand/FlowLogo.tsx` (SVG em `currentColor`).
 
 ## Tabelas no Supabase
-profiles, categories, accounts, cards, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, areas, projects, tasks, task_checklist_items
+profiles, categories, accounts, cards, card_benefits, card_benefit_uses, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, areas, projects, deliverables, tasks, task_checklist_items
 
-Tarefas: a função `conclude_project` conclui o projeto e cancela as tarefas que sobraram. A repetição de tarefa (criar a próxima) roda num gatilho do banco, não no app.
+Cartões: `card_benefits` guarda os benefícios de cada cartão (um bloco por tipo, campos do tipo em `dados`) e `card_benefit_uses` os usos da sala VIP. O limite usado soma tudo o que não foi pago (`computeSpentByCard`), e a fatura é chamada pelo dia do fechamento (`lib/faturas.ts`).
+
+Tarefas: a função `conclude_project` conclui o projeto e cancela as tarefas que sobraram. A repetição de tarefa (criar a próxima) roda num gatilho do banco, não no app. A próxima copia também o entregável (migration `20261218110000_entregaveis_repeticao.sql`). Entregáveis (`deliverables`) são de um projeto (nome, prazo opcional, posição); `tasks.deliverable_id` tem chave composta com `project_id`, então a tarefa só aponta para entregável do mesmo projeto.
 
 `csv_imports` ficou sem uso pelo app: o Importar CSV saiu em 16/12/2026.
 

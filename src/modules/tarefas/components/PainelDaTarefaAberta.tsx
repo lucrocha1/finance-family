@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import type { useTarefas } from "../hooks/useTarefas";
-import type { Area, Project } from "../lib/tipos";
+import type { Area, Deliverable, Project } from "../lib/tipos";
 import { PainelTarefa } from "./PainelTarefa";
 
 type ApiDeTarefas = ReturnType<typeof useTarefas>;
@@ -14,6 +14,7 @@ export const PainelDaTarefaAberta = ({
   api,
   areas,
   projetos,
+  entregaveis,
   hoje,
 }: {
   id: string | null;
@@ -23,6 +24,7 @@ export const PainelDaTarefaAberta = ({
   api: ApiDeTarefas;
   areas: Area[];
   projetos: Project[];
+  entregaveis: Deliverable[];
   hoje: string;
 }) => {
   const tarefa = id ? (api.tarefas.find((t) => t.id === id) ?? null) : null;
@@ -42,6 +44,7 @@ export const PainelDaTarefaAberta = ({
       checklist={itens}
       areas={areas}
       projetos={opcoes}
+      entregaveis={entregaveis}
       hoje={hoje}
       onOpenChange={(aberto) => {
         if (!aberto) onFechar();

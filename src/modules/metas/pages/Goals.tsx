@@ -546,7 +546,7 @@ const GoalsPage = () => {
                     {goalDeadline ? goalDeadline.toLocaleDateString("pt-BR") : "Até quando?"}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
+                <PopoverContent className="popover-solido w-auto p-0" align="start">
                   <Calendar mode="single" selected={goalDeadline} onSelect={setGoalDeadline} initialFocus className={cn("p-3 pointer-events-auto")} />
                 </PopoverContent>
               </Popover>
@@ -608,7 +608,7 @@ const GoalsPage = () => {
                     {contributionDate ? contributionDate.toLocaleDateString("pt-BR") : "Selecione a data"}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
+                <PopoverContent className="popover-solido w-auto p-0" align="start">
                   <Calendar mode="single" selected={contributionDate} onSelect={setContributionDate} initialFocus className={cn("p-3 pointer-events-auto")} />
                 </PopoverContent>
               </Popover>

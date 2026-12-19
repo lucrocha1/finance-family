@@ -8,7 +8,9 @@ import { cardGradient } from "@/modules/financas/lib/cardColors";
 import { brl, dayMonth, plural } from "./format";
 import { Panel } from "./Panel";
 
-export type OpenInvoice = { total: number; count: number; invoiceEnd: Date; dueDate: Date; daysToClose: number; daysToDue: number };
+export type OpenInvoice = { total: number; count: number; closesOn: Date; dueDate: Date; daysToClose: number; daysToDue: number };
+// Faturas fechadas não pagas: o valor soma todas; vencimento e situação são os da mais antiga.
+export type ClosedInvoice = { pendente: number; vencimento: Date; situacao: "a_pagar" | "vencida"; diasAteVencer: number };
 
 export type CardOverview = {
   id: string;
@@ -18,24 +20,22 @@ export type CardOverview = {
   spent: number;
   futureCycles: number;
   futureCount: number;
-  overdue: number;
-  overdueCount: number;
   limit: number;
   available: number;
   ratio: number;
+  faturaFechada: ClosedInvoice | null;
   openInvoice: OpenInvoice | null;
 };
 
 type CartoesPanelProps = {
   cards: CardOverview[];
-  totalOverdue: { amount: number; count: number };
 };
 
 const inDays = (days: number) => (days === 0 ? "hoje" : `em ${days}d`);
 
 // Cartões: um bloco por cartão, juntando a fatura aberta, as próximas e o limite usado.
-// As regras são as da tela Cartões (computeSpentByCard e a janela da fatura aberta).
-export const CartoesPanel = ({ cards, totalOverdue }: CartoesPanelProps) => (
+// As regras são as da tela Cartões (computeSpentByCard e o ciclo de lib/faturas).
+export const CartoesPanel = ({ cards }: CartoesPanelProps) => (
   <Panel
     title="Cartões"
     aside={
@@ -82,7 +82,7 @@ export const CartoesPanel = ({ cards, totalOverdue }: CartoesPanelProps) => (
                     <div>
                       <p className="text-muted-foreground">Fecha</p>
                       <p className="font-medium text-foreground">
-                        {dayMonth(invoice.invoiceEnd)} <span className="font-normal text-muted-foreground">({inDays(invoice.daysToClose)})</span>
+                        {dayMonth(invoice.closesOn)} <span className="font-normal text-muted-foreground">({inDays(invoice.daysToClose)})</span>
                       </p>
                     </div>
                     <div>
@@ -117,30 +117,31 @@ export const CartoesPanel = ({ cards, totalOverdue }: CartoesPanelProps) => (
                 </div>
               </div>
 
-              {card.overdue > 0 && (
+              {card.faturaFechada && (
                 <Link
                   to={`/cards/${card.id}`}
-                  className="block rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] text-warning hover:bg-warning/15"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white/3 px-2.5 py-1.5 text-xs hover:bg-white/6"
                 >
-                  ⚠ {plural(card.overdueCount, "compra", "compras")} de ciclos passados não pagas ({brl(card.overdue)}). Marcar como pagas →
+                  <span className="text-muted-foreground">Fatura fechada</span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-medium tabular-nums text-foreground">{brl(card.faturaFechada.pendente)}</span>
+                    <span className="text-muted-foreground">· vence {dayMonth(card.faturaFechada.vencimento)}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                        card.faturaFechada.situacao === "vencida" ? "bg-destructive/15 text-destructive" : "bg-warning/15 text-warning",
+                      )}
+                    >
+                      {card.faturaFechada.situacao === "vencida" ? "Vencida" : "A pagar"}
+                    </span>
+                  </span>
                 </Link>
               )}
             </div>
           );
         })}
 
-        <p className="text-[11px] text-faint">Compras feitas após o fechamento entram na fatura seguinte.</p>
-
-        {totalOverdue.amount > 0 && (
-          <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-muted-foreground">
-            <p className="font-semibold text-warning">Reconciliação pendente</p>
-            <p>
-              Existem {totalOverdue.count} compras em ciclos passados que continuam pendentes ({brl(totalOverdue.amount)}). Elas não estão
-              inflando o limite atual, mas vale revisar — abra a fatura do ciclo correspondente e clique em "Pagar Fatura" pra marcar como
-              pagas.
-            </p>
-          </div>
-        )}
+        <p className="text-[11px] text-faint">Compra feita no dia do fechamento já entra na fatura seguinte.</p>
       </div>
     )}
   </Panel>

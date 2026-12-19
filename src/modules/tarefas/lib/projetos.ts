@@ -1,6 +1,6 @@
 import { dataDeReferencia } from "./datas";
 import { compararTarefas } from "./ordem";
-import type { Project, ProjectStatus, Task } from "./tipos";
+import type { Deliverable, Project, ProjectStatus, Task } from "./tipos";
 
 export function progresso(tarefas: Pick<Task, "status">[]): { feitas: number; total: number; pct: number } {
   const validas = tarefas.filter((t) => t.status !== "cancelado");
@@ -49,4 +49,35 @@ export function ordenarProjetos(projetos: Project[], aba: "ativos" | "concluidos
       if (!b.due_date) return -1;
       return a.due_date < b.due_date ? -1 : 1;
     });
+}
+
+// A ordem dos entregáveis em toda a tela: position, depois created_at, depois o nome.
+export const compararEntregaveis = (a: Deliverable, b: Deliverable) =>
+  a.position - b.position || a.created_at.localeCompare(b.created_at) || a.name.localeCompare(b.name);
+
+export type GrupoEntregavel = {
+  id: string;
+  entregavel: Deliverable | null;
+  abertas: Task[];
+  progresso: { feitas: number; total: number; pct: number };
+};
+
+const estaAberta = (t: Task) => t.status === "a_fazer" || t.status === "fazendo";
+
+// Um grupo por entregável que ainda tem tarefa aberta (na ordem dele) e, por último, as abertas sem entregável.
+export function agruparPorEntregavel(tarefas: Task[], entregaveis: Deliverable[]): GrupoEntregavel[] {
+  const ordenados = [...entregaveis].sort(compararEntregaveis);
+  const grupos: GrupoEntregavel[] = [];
+  for (const e of ordenados) {
+    const dele = tarefas.filter((t) => t.deliverable_id === e.id);
+    const abertas = dele.filter(estaAberta).sort(compararTarefas);
+    if (abertas.length > 0) grupos.push({ id: e.id, entregavel: e, abertas, progresso: progresso(dele) });
+  }
+  const ids = new Set(entregaveis.map((e) => e.id));
+  const soltas = tarefas.filter((t) => estaAberta(t) && (!t.deliverable_id || !ids.has(t.deliverable_id)));
+  if (soltas.length > 0) {
+    const todas = tarefas.filter((t) => !t.deliverable_id || !ids.has(t.deliverable_id));
+    grupos.push({ id: "sem", entregavel: null, abertas: soltas.sort(compararTarefas), progresso: progresso(todas) });
+  }
+  return grupos;
 }

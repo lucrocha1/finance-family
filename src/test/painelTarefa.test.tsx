@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,7 +12,7 @@ import type { Area, ChecklistItem, Project, Task } from "@/modules/tarefas/lib/t
 const tarefa: Task = {
   id: "t1", title: "Ler cap. 4", description: null, status: "a_fazer", priority: "media",
   do_date: null, due_date: null, area_id: null, project_id: null, repeat_every: null, repeat_unit: null,
-  repeated_from_id: null, completed_at: null, created_at: "2026-12-01T10:00:00",
+  repeated_from_id: null, deliverable_id: null, completed_at: null, created_at: "2026-12-01T10:00:00",
 };
 const areas: Area[] = [{ id: "a1", name: "Faculdade", position: 0 }];
 const projetos: Project[] = [
@@ -20,7 +22,7 @@ const projetos: Project[] = [
 function elemento(t: Task | null, onChange = vi.fn(), onOpenChange = vi.fn()) {
   return (
     <PainelTarefa
-      tarefa={t} checklist={[]} areas={areas} projetos={projetos} hoje="2026-12-17"
+      tarefa={t} checklist={[]} areas={areas} projetos={projetos} entregaveis={[]} hoje="2026-12-17"
       onOpenChange={onOpenChange} onChange={onChange} onCancelar={vi.fn()} onApagar={vi.fn()}
       onAdicionar={vi.fn()} onAlternar={vi.fn()} onEditar={vi.fn()} onMover={vi.fn()} onRemover={vi.fn()}
     />
@@ -124,6 +126,15 @@ describe("CampoData", () => {
     fireEvent.click(screen.getByRole("button", { name: "Quando fazer" }));
     fireEvent.click(screen.getByRole("button", { name: "Sem data" }));
     expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it("o balão do calendário é sólido, sem vidro", () => {
+    render(<CampoData label="Quando fazer" valor={null} hoje="2026-12-17" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quando fazer" }));
+    expect(screen.getByRole("dialog")).toHaveClass("popover-solido");
+    // As duas regras usam !important: a do balão sólido tem que vir depois da do vidro para ganhar.
+    const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
+    expect(css.indexOf(".popover-solido {")).toBeGreaterThan(css.indexOf(".bg-popover {"));
   });
 });
 

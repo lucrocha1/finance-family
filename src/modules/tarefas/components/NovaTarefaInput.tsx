@@ -35,6 +35,9 @@ export const NovaTarefaInput = ({
       placeholder={placeholder}
       maxLength={200}
       onChange={(e) => setValor(e.target.value)}
+      onBlur={() => {
+        if (!valor.trim()) onFechar?.();
+      }}
       onKeyDown={(e) => {
         if (enterQueConfirma(e)) {
           e.preventDefault();

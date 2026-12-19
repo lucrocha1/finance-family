@@ -172,17 +172,39 @@ describe("Dashboard.tsx", () => {
 });
 
 describe("CartoesPanel", () => {
-  const cartao = (count: number): CardOverview => ({
+  const cartao = (count: number, extra: Partial<CardOverview> = {}): CardOverview => ({
     id: "c1", name: "Nubank", brand: "mastercard", color: null, spent: 300, futureCycles: 0, futureCount: 0,
-    overdue: 0, overdueCount: 0, limit: 1000, available: 700, ratio: 30,
-    openInvoice: { total: 300, count, invoiceEnd: new Date(2026, 11, 20), dueDate: new Date(2026, 11, 28), daysToClose: 4, daysToDue: 12 },
+    limit: 1000, available: 700, ratio: 30, faturaFechada: null,
+    openInvoice: { total: 300, count, closesOn: new Date(2026, 11, 21), dueDate: new Date(2026, 11, 28), daysToClose: 5, daysToDue: 12 },
+    ...extra,
   });
+  const renderPanel = (card: CardOverview) => render(<MemoryRouter><CartoesPanel cards={[card]} /></MemoryRouter>);
+
   it("a fatura aberta mostra quantas compras tem (como o antigo \"Aberta: R$ X (N)\")", () => {
-    render(<MemoryRouter><CartoesPanel cards={[cartao(3)]} totalOverdue={{ amount: 0, count: 0 }} /></MemoryRouter>);
+    renderPanel(cartao(3));
     expect(screen.getByText("3 compras")).toBeInTheDocument();
   });
   it("uma compra no singular", () => {
-    render(<MemoryRouter><CartoesPanel cards={[cartao(1)]} totalOverdue={{ amount: 0, count: 0 }} /></MemoryRouter>);
+    renderPanel(cartao(1));
     expect(screen.getByText("1 compra")).toBeInTheDocument();
+  });
+  it("\"Fecha\" mostra o dia do fechamento", () => {
+    renderPanel(cartao(1));
+    expect(screen.getByText(/21\/12/)).toBeInTheDocument();
+  });
+  it("fatura fechada a pagar aparece com o vencimento, em amarelo", () => {
+    renderPanel(cartao(1, { faturaFechada: { pendente: 2340.18, vencimento: new Date(2026, 11, 20), situacao: "a_pagar", diasAteVencer: 2 } }));
+    expect(screen.getByText("Fatura fechada")).toBeInTheDocument();
+    expect(screen.getByText("R$ 2.340,18")).toBeInTheDocument();
+    expect(screen.getByText("A pagar")).toHaveClass("text-warning");
+  });
+  it("fatura fechada vencida aparece em vermelho", () => {
+    renderPanel(cartao(1, { faturaFechada: { pendente: 1105.3, vencimento: new Date(2026, 11, 12), situacao: "vencida", diasAteVencer: -6 } }));
+    expect(screen.getByText("Vencida")).toHaveClass("text-destructive");
+  });
+  it("sem o aviso de reconciliação de antes", () => {
+    renderPanel(cartao(1));
+    expect(screen.queryByText(/Reconciliação pendente/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ciclos passados/)).not.toBeInTheDocument();
   });
 });

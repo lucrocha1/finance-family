@@ -29,7 +29,7 @@ export const CampoData = ({ label, valor, hoje, onChange }: CampoDataProps) => {
           <span className="tabular-nums">{valor ? format(parseISO(valor), "dd/MM/yyyy") : "Sem data"}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto border-border bg-popover p-0">
+      <PopoverContent align="start" className="popover-solido w-auto border-border p-0">
         <div className="grid grid-cols-2 gap-1 border-b border-border p-2">
           {atalhosDeData(hoje).map((a) => (
             <Button key={a.label} type="button" variant="ghost" size="sm" className="h-7 rounded-full px-3 text-xs" onClick={() => escolher(a.valor)}>

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { Area, ChecklistItem, Priority, Project, Task, TaskStatus } from "../lib/tipos";
+import type { Area, ChecklistItem, Deliverable, Priority, Project, Task, TaskStatus } from "../lib/tipos";
 import { PRIORITY_LABEL } from "../lib/tipos";
 import { enterQueConfirma } from "../lib/teclado";
 import { CampoData } from "./CampoData";
@@ -20,6 +20,8 @@ type PainelTarefaProps = {
   checklist: ChecklistItem[];
   areas: Area[];
   projetos: Project[];
+  /** Os entregáveis dos projetos (o campo mostra os do projeto da tarefa). */
+  entregaveis: Deliverable[];
   hoje: string;
   onOpenChange: (open: boolean) => void;
   /** `id` é a tarefa a que o patch pertence (importa quando o rascunho é gravado ao trocar de tarefa). */
@@ -43,7 +45,7 @@ const Linha = ({ rotulo, children }: { rotulo: string; children: React.ReactNode
   </div>
 );
 
-const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar, onAlternar, onEditar, onMover, onRemover, descarregarRef }: PainelTarefaProps & { tarefa: Task; descarregarRef: MutableRefObject<(() => void) | null> }) => {
+const Corpo = ({ tarefa, checklist, areas, projetos, entregaveis, hoje, onChange, onAdicionar, onAlternar, onEditar, onMover, onRemover, descarregarRef }: PainelTarefaProps & { tarefa: Task; descarregarRef: MutableRefObject<(() => void) | null> }) => {
   // Rascunhos de título e descrição: gravados uma só vez ao sair do campo, ao fechar o painel ou ao trocar de tarefa.
   const rascunho = useRef<{ title?: string; description?: string }>({});
   const atual = useRef({ tarefa, onChange });
@@ -75,6 +77,7 @@ const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar
 
   const projeto = projetos.find((p) => p.id === tarefa.project_id) ?? null;
   const areaDoProjeto = projeto ? (areas.find((a) => a.id === projeto.area_id)?.name ?? "Sem área") : null;
+  const doProjeto = entregaveis.filter((e) => e.project_id === tarefa.project_id);
   const cancelada = tarefa.status === "cancelado";
   const situacao: TaskStatus = tarefa.status;
   const atrasoDoFazer = !!tarefa.do_date && !!tarefa.due_date && tarefa.do_date > tarefa.due_date;
@@ -135,7 +138,7 @@ const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar
             <CampoRepeticao every={tarefa.repeat_every} unit={tarefa.repeat_unit} onChange={(repeat_every, repeat_unit) => onChange({ repeat_every, repeat_unit })} />
           </Linha>
           <Linha rotulo="Projeto">
-            <Select value={tarefa.project_id ?? SEM} onValueChange={(v) => onChange({ project_id: v === SEM ? null : v })}>
+            <Select value={tarefa.project_id ?? SEM} onValueChange={(v) => onChange({ project_id: v === SEM ? null : v, deliverable_id: null })}>
               <SelectTrigger aria-label="Projeto" className="h-8">
                 <SelectValue />
               </SelectTrigger>
@@ -149,6 +152,23 @@ const Corpo = ({ tarefa, checklist, areas, projetos, hoje, onChange, onAdicionar
               </SelectContent>
             </Select>
           </Linha>
+          {doProjeto.length > 0 && (
+            <Linha rotulo="Entregável">
+              <Select value={tarefa.deliverable_id ?? SEM} onValueChange={(v) => onChange({ deliverable_id: v === SEM ? null : v })}>
+                <SelectTrigger aria-label="Entregável" className="h-8">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SEM}>Nenhum</SelectItem>
+                  {doProjeto.map((e) => (
+                    <SelectItem key={e.id} value={e.id}>
+                      {e.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Linha>
+          )}
           <Linha rotulo="Área">
             {projeto ? (
               <Select value="projeto" disabled>

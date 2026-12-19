@@ -22,6 +22,20 @@ describe("GroupedList", () => {
     expect(screen.queryByText(/Hoje/)).toBeNull();
   });
 
+  it("count troca o número, hint e action aparecem", () => {
+    render(
+      <GroupedList
+        sections={[{ id: "e", title: "Macro", items: ["x"], count: "2/5", hint: <span>vence amanhã</span>, action: <button>Editar</button> }]}
+        getKey={(i) => i}
+        renderItem={(i) => <p>{i}</p>}
+      />,
+    );
+    expect(screen.getByText("Macro · 2/5")).toBeInTheDocument();
+    expect(screen.queryByText("Macro · 1")).toBeNull();
+    expect(screen.getByText("vence amanhã")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar" })).toBeInTheDocument();
+  });
+
   it("seção recolhível começa fechada e abre ao clicar no título", () => {
     render(
       <GroupedList

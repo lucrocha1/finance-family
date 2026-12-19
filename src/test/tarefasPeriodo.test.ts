@@ -10,7 +10,7 @@ const HOJE = "2026-12-17"; // quinta-feira
 const tarefa = (over: Partial<Task>): Task => ({
   id: "t", title: "Tarefa", description: null, status: "a_fazer", priority: "media",
   do_date: null, due_date: null, area_id: null, project_id: null, repeat_every: null, repeat_unit: null,
-  repeated_from_id: null, completed_at: null, created_at: "2026-12-01T10:00:00", ...over,
+  repeated_from_id: null, deliverable_id: null, completed_at: null, created_at: "2026-12-01T10:00:00", ...over,
 });
 
 describe("intervaloDoPeriodo", () => {
