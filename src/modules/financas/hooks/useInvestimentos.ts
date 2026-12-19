@@ -20,7 +20,7 @@ type Pagina<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const texto = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
 
-const paraInvestimento = (r: Linha): Investimento => ({
+export const paraInvestimento = (r: Linha): Investimento => ({
   id: String(r.id ?? ""),
   name: String(r.name ?? "Investimento"),
   type: TIPOS.includes(r.type as TipoInvestimento) ? (r.type as TipoInvestimento) : "other",
@@ -40,7 +40,7 @@ const descricaoDa = (t: unknown) => {
   return linha && typeof linha === "object" ? texto((linha as Linha).description) : null;
 };
 
-const paraMovimento = (r: Linha): Movimento => ({
+export const paraMovimento = (r: Linha): Movimento => ({
   id: String(r.id ?? ""),
   investment_id: String(r.investment_id ?? ""),
   kind: r.kind === "resgate" || r.kind === "abertura" ? r.kind : "aporte",

@@ -32,6 +32,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { getInvoiceCycleForMonth } from "@/modules/financas/lib/cardCycle";
+import { settleMovement } from "@/modules/financas/lib/invest";
 
 type PaymentType = "payable" | "receivable";
 type RecurrenceType = "once" | "weekly" | "monthly" | "yearly";
@@ -60,6 +61,8 @@ type ScheduledRow = {
   source?: "scheduled" | "transaction" | "debt" | "card_closing" | "card_due";
   source_id?: string;
   transfer_group_id?: string | null;
+  /** Aporte de investimento agendado: só a função do banco confirma. */
+  investment_id?: string | null;
 };
 
 // Tipos de evento — legenda do calendário + cor das pills. Cor só quando significa
@@ -234,8 +237,9 @@ const mapPendingTx = (t: Record<string, unknown>): ScheduledRow => ({
   source: "transaction",
   source_id: String(t.id),
   transfer_group_id: (t.transfer_group_id as string | null) ?? null,
+  investment_id: (t.investment_id as string | null) ?? null,
 });
-const TX_SELECT = "id, description, amount, date, type, status, category_id, transfer_group_id";
+const TX_SELECT = "id, description, amount, date, type, status, category_id, transfer_group_id, investment_id";
 // Eventos informativos (type "info", ex.: fechamento de fatura) nunca são
 // "atrasados" — não representam um pagamento a fazer.
 const isOverdue = (row: ScheduledRow) => !isPaid(row) && row.type !== "info" && row.due_date < todayIso();
@@ -724,6 +728,16 @@ const SchedulePage = () => {
 
   const togglePaid = async (row: ScheduledRow) => {
     if (row.source === "transaction" && row.source_id) {
+      // Aporte de investimento: confirma pela função do banco (a trava do extrato recusa o update direto).
+      if (row.investment_id) {
+        const res = await settleMovement(row.source_id);
+        if (res.error) toast.error(res.error);
+        else {
+          toast.success("Aporte confirmado");
+          await loadData();
+        }
+        return;
+      }
       // Transferência: marca as DUAS pernas (mesmo transfer_group_id), senão o
       // efeito no saldo seria aplicado de um lado só.
       const base = supabase.from("transactions").update({ status: "paid" });
@@ -1038,11 +1052,11 @@ const SchedulePage = () => {
                           )}
 
                           <div className="mt-2 flex justify-end gap-1">
-                            {!isInfo && (
+                            {!isInfo && !(paid && row.investment_id) && (
                               <Button size="sm" className="h-7 rounded-md px-2 text-xs" variant={paid ? "ghost" : "default"} onClick={() => togglePaid(row)}>
                                 {row.source === "debt" || row.source === "card_due"
                                   ? "Ver"
-                                  : paid ? "Desfazer" : rowType === "receivable" ? "Marcar recebido" : "Marcar como pago"}
+                                  : paid ? "Desfazer" : row.investment_id ? "Confirmar aporte" : rowType === "receivable" ? "Marcar recebido" : "Marcar como pago"}
                               </Button>
                             )}
                             {isManaged && (

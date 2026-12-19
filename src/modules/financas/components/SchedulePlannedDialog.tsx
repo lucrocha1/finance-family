@@ -53,7 +53,6 @@ export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Prop
 
   useEffect(() => {
     if (!open) return;
-    if (item?.kind === "investment") return;
     let cancelled = false;
     void supabase
       .from("accounts")
@@ -61,7 +60,10 @@ export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Prop
       .order("name", { ascending: true })
       .then(({ data }) => {
         if (cancelled) return;
-        setAccounts((data as Array<{ id: string; name: string }> | null) ?? []);
+        const lista = (data as Array<{ id: string; name: string }> | null) ?? [];
+        setAccounts(lista);
+        // Investimento: o aporte sai de uma conta, então já vem escolhida a primeira.
+        if (item?.kind === "investment") setAccountId((atual) => atual || lista[0]?.id || "");
       });
     return () => {
       cancelled = true;
@@ -81,7 +83,12 @@ export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Prop
     setSaving(true);
 
     if (item.kind === "investment") {
-      const result = await schedulePlannedInvestment(item, date, { userId: user?.id, investmentType });
+      if (!accountId) {
+        setSaving(false);
+        toast.error("Escolha a conta");
+        return;
+      }
+      const result = await schedulePlannedInvestment(item, date, { userId: user?.id, investmentType, accountId });
       setSaving(false);
       // Cast: com strict:false o TS não estreita a união discriminada por `ok`.
       if (!result.ok) { toast.error((result as { message: string }).message); return; }
@@ -157,13 +164,31 @@ export const SchedulePlannedDialog = ({ open, item, onClose, onScheduled }: Prop
 
         <div className="space-y-3 py-2">
           <p className="text-sm text-muted-foreground">
-            Define a data e o item vira {item.kind === "investment" ? "um investimento" : "uma transação pendente"}.
+            {item.kind === "investment"
+              ? "Cria o investimento e um aporte da conta nessa data. Data futura fica agendada até você confirmar."
+              : "Define a data e o item vira uma transação pendente."}
           </p>
 
           <div className="space-y-2">
             <Label className="text-xs text-muted-foreground">{isInstallment ? "Data da 1ª parcela" : "Data"}</Label>
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-[42px] rounded-lg border-border bg-secondary text-foreground" />
           </div>
+
+          {item.kind === "investment" && (
+            <div className="space-y-2">
+              <Label htmlFor="agendar-conta" className="text-xs text-muted-foreground">De qual conta sai o dinheiro</Label>
+              <Select value={accountId} onValueChange={setAccountId}>
+                <SelectTrigger id="agendar-conta" className="h-[42px] rounded-lg border-border bg-secondary text-foreground">
+                  <SelectValue placeholder="Escolha a conta" />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {item.kind === "investment" && (
             <div className="space-y-2">

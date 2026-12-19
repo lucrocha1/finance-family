@@ -17,6 +17,7 @@ import { useUpcomingDueDates } from "@/modules/financas/hooks/useUpcomingDueDate
 import { useVisaoGeralData } from "@/modules/financas/hooks/useVisaoGeralData";
 import { cicloDaData, diasEntre } from "@/modules/financas/lib/faturas";
 import { computeSpentByCard } from "@/modules/financas/lib/cardSpent";
+import { resumoCarteira } from "@/modules/financas/lib/carteira";
 import { buildCashSeries, monthNetChange } from "@/modules/financas/lib/cashSeries";
 import { computeMonthResult, summarizeMonthExtras } from "@/modules/financas/lib/monthResult";
 import { computeProjectedCash, listProjectedCashEvents, type ProjectedCashInput } from "@/modules/financas/lib/projectedCash";
@@ -146,12 +147,11 @@ const DashboardPage = () => {
     [data.cardTransactions, data.cards, spentByCard, todayIso],
   );
 
+  // A mesma regra da tela Investimentos: investido líquido, rendimento com o ganho já resgatado, % sobre o aportado.
   const investmentTotals = useMemo(() => {
-    const invested = data.investments.reduce((sum, i) => sum + Number(i.amount_invested || 0), 0);
-    const current = data.investments.reduce((sum, i) => sum + Number(i.current_value || 0), 0);
-    const gain = current - invested;
-    return { invested, current, gain, gainPct: invested > 0 ? (gain / invested) * 100 : 0, count: data.investments.length };
-  }, [data.investments]);
+    const r = resumoCarteira(data.investments, data.investmentMovements);
+    return { invested: r.investido, current: r.valor, gain: r.rendimento, gainPct: r.pct ?? 0, count: r.quantidade };
+  }, [data.investments, data.investmentMovements]);
 
   const monthLabel = capitalize(selectedMonth.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }));
   const shiftMonth = (delta: number) => setSelectedMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
