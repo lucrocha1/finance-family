@@ -52,7 +52,14 @@ describe("AtualizarValoresDialog", () => {
   const tesouro = inv("t", { name: "Tesouro Selic 2029", current_value: 32418.55, amount_invested: 30000 });
   const bitcoin = inv("b", { name: "Bitcoin", type: "crypto", current_value: 5312.8, amount_invested: 6000, unrealized_pnl: -687.2 });
   const fechado = inv("z", { name: "Encerrado" });
-  const movimentos = [mov("t0", "t", "abertura", 29000, "2026-01-15"), mov("t1", "t", "aporte", 1000, "2026-12-05"), mov("b0", "b", "abertura", 6000, "2026-03-01")];
+  const movimentos = [
+    mov("t0", "t", "abertura", 29000, "2026-01-15"),
+    mov("t1", "t", "aporte", 1000, "2026-12-05"),
+    mov("b0", "b", "abertura", 6000, "2026-03-01"),
+    // O encerrado já teve movimento: entrou e saiu tudo.
+    mov("z0", "z", "abertura", 500, "2026-02-01"),
+    mov("z1", "z", "resgate", 500, "2026-04-01"),
+  ];
   const pontos: PontoValor[] = [{ id: "p", investment_id: "t", valor_em: "2026-11-30", valor: 31418.55, origem: "manual", updated_at: "2026-11-30T20:00:00Z", transaction_id: null }];
   const abrir = (extra: { somente?: string; onSalvar?: (d: string, i: { investmentId: string; valor: number }[]) => Promise<boolean> } = {}) => {
     const onSalvar = extra.onSalvar ?? vi.fn(async () => true);
@@ -98,6 +105,13 @@ describe("AtualizarValoresDialog", () => {
     expect(screen.getByLabelText("Valor de Tesouro Selic 2029")).not.toBeDisabled();
     expect(screen.getByLabelText("Valor de Bitcoin")).toBeDisabled();
     expect(screen.getByText("começou em 01/03/2026")).toBeInTheDocument();
+  });
+  it("valor que veio preenchido e não mudou não é salvo de novo", () => {
+    abrir();
+    fireEvent.change(screen.getByLabelText("Valores de"), { target: { value: "2026-11-30" } });
+    expect(screen.getByLabelText("Valor de Tesouro Selic 2029")).toHaveValue("R$\u00a031.418,55");
+    expect(screen.getByRole("button", { name: /Salvar/ })).toBeDisabled();
+    expect(screen.getByText("0 de 2 preenchidos")).toBeInTheDocument();
   });
   it("só um investimento, pela tela dele", () => {
     abrir({ somente: "t" });

@@ -54,7 +54,7 @@ it("funções novas: rodam como dono, exigem login e ficam abertas ao app", () =
   for (const [nome, assinatura] of [
     ["invest_set_values", "date, jsonb"],
     ["invest_delete_value", "uuid"],
-    ["invest_create", "text, text, text, numeric, date, text, numeric, numeric, date"],
+    ["invest_create", "text, text, text, numeric, date, text, numeric, numeric, date, date"],
   ]) {
     const f = fn(nome);
     expect(f, nome).toMatch(/security definer set search_path = public/i);
@@ -66,6 +66,8 @@ it("funções novas: rodam como dono, exigem login e ficam abertas ao app", () =
 it("invest_set_values troca o ponto do dia e não aceita data antes do começo do investimento", () => {
   const f = fn("invest_set_values");
   expect(f).toMatch(/on conflict \(investment_id, valor_em\) where origem <> 'resgate' do update/i);
+  // Salvar de novo o mesmo valor não mexe no ponto (nem na hora dele, que ordena os movimentos do dia).
+  expect(f).toMatch(/where investment_values\.valor is distinct from excluded\.valor/i);
   expect(f).toMatch(/data antes do inicio do investimento/i);
   expect(f).toMatch(/p_data > current_date/i);
 });
@@ -78,6 +80,9 @@ it("invest_create grava a abertura e o primeiro ponto", () => {
   const f = fn("invest_create");
   expect(f).toMatch(/'abertura'/);
   expect(f).toMatch(/insert into public\.investment_values/i);
+  // O "vale hoje" é de hoje (a data do app), não do "desde".
+  expect(f).toMatch(/values \(auth\.uid\(\), v_id, v_hoje_em, v_hoje, 'abertura'\)/i);
+  expect(f).toMatch(/v_hoje_em date := coalesce\(p_hoje, current_date\)/i);
 });
 
 it("tudo o que muda dinheiro ou ponto recalcula o valor de hoje", () => {

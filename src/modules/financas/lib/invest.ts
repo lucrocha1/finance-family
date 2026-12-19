@@ -106,7 +106,10 @@ export async function createInvestment(p: {
   notes: string | null;
   aplicado: number;
   valeHoje: number | null;
+  /** Desde quando está aplicado (data da abertura). */
   data: string;
+  /** Hoje no app: a data do primeiro ponto ("vale hoje"). */
+  hoje: string;
 }): Promise<{ id?: string; error?: string }> {
   const { data, error } = await supabase.rpc("invest_create", {
     p_name: p.name,
@@ -118,6 +121,7 @@ export async function createInvestment(p: {
     p_aplicado: p.aplicado,
     p_vale_hoje: p.valeHoje,
     p_data: p.data,
+    p_hoje: p.hoje,
   });
   return error ? { error: error.message } : { id: String(data ?? "") };
 }

@@ -89,7 +89,14 @@ const base = () => ({
     inv("b", "Bitcoin", { type: "crypto", current_value: 5312.8, amount_invested: 6000 }),
     inv("z", "CDB antigo"),
   ],
-  movimentos: [abertura("t0", "t", 30000), abertura("p0", "p", 12000), abertura("b0", "b", 6000)],
+  movimentos: [
+    abertura("t0", "t", 30000),
+    abertura("p0", "p", 12000),
+    abertura("b0", "b", 6000),
+    // O encerrado já teve movimento: entrou e saiu tudo.
+    abertura("z0", "z", 1000),
+    { ...abertura("z1", "z", 1000), kind: "resgate" as const, date: "2026-04-01" },
+  ],
   pontos: [ponto("pt", "t", "2026-11-30", 32418.55), ponto("pp", "p", "2026-11-01", 13486.2)],
   fotos: [],
   recorrencias: [],

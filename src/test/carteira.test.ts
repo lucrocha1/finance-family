@@ -118,10 +118,15 @@ describe("rendimento", () => {
   });
   it("sem nada aportado, sem %", () => expect(resumoInvestimento(inv("t"), []).pct).toBeNull());
   it("carteira soma os investimentos e conta só os não encerrados", () => {
-    const m = [mov("a", "aporte", 1000, "2026-01-10"), mov("b", "aporte", 500, "2026-01-10", { investment_id: "u" })];
+    const m = [
+      mov("a", "aporte", 1000, "2026-01-10"),
+      mov("b", "aporte", 500, "2026-01-10", { investment_id: "u" }),
+      mov("z0", "aporte", 1000, "2026-01-10", { investment_id: "z" }),
+      mov("z1", "resgate", 1000, "2026-03-10", { investment_id: "z" }),
+    ];
     const r = resumoCarteira([inv("t", { current_value: 1100, amount_invested: 1000 }), inv("u", { current_value: 450, amount_invested: 500 }), inv("z")], m);
-    expect(r).toMatchObject({ valor: 1550, investido: 1500, rendimento: 50, aportado: 1500, quantidade: 2 });
-    expect(r.pct).toBeCloseTo(3.33, 2);
+    expect(r).toMatchObject({ valor: 1550, investido: 1500, rendimento: 50, aportado: 2500, quantidade: 2 });
+    expect(r.pct).toBeCloseTo(2, 2);
   });
 });
 
@@ -168,9 +173,33 @@ describe("atualizado há", () => {
   });
 });
 
-it("encerrado: valor e custo zerados", () => {
-  expect(encerrado(inv("t"))).toBe(true);
-  expect(encerrado(inv("t", { current_value: 10 }))).toBe(false);
+it("encerrado: valor e custo zerados depois de algum movimento", () => {
+  const fechado = [mov("z0", "aporte", 1000, "2026-01-10"), mov("z1", "resgate", 1000, "2026-03-10")];
+  expect(encerrado(inv("t"), fechado)).toBe(true);
+  expect(encerrado(inv("t", { current_value: 10 }), fechado)).toBe(false);
+});
+
+describe("acertos da revisão final", () => {
+  it("investimento vazio, só com aporte agendado (ou sem movimento), não é encerrado", () => {
+    expect(encerrado(inv("t"), [mov("ag", "aporte", 500, "2027-01-05", { consolidated: false, consolidado_em: null })])).toBe(false);
+    expect(encerrado(inv("t"), [])).toBe(false);
+  });
+  it("um encerrado não deixa os meses seguintes estimados para sempre", () => {
+    const z = inv("z");
+    const m = [...movs, mov("z0", "abertura", 1000, "2026-01-10", { investment_id: "z" }), mov("z1", "resgate", 1000, "2026-03-10", { investment_id: "z" })];
+    const p = [...pontos, ponto("pd", "2026-12-10", 18000), ponto("zr", "2026-03-10", 0, { investment_id: "z", origem: "resgate" })];
+    const s = serieMensal([t, z], m, p, [], "2026-12-18", "12m");
+    expect(s[11].conferido).toBe(true);
+    expect(s.find((x) => x.mes === "2026-02")?.conferido).toBe(false);
+  });
+  it("o ponto de hoje do gráfico é o valor atual, mesmo com foto do dia", () => {
+    const u = inv("u", { current_value: 1550 });
+    const m = [mov("u0", "abertura", 1000, "2026-12-01", { investment_id: "u" }), mov("u1", "aporte", 500, "2026-12-18", { investment_id: "u", consolidado_em: "2026-12-18T15:00:00Z" })];
+    const fotos = [{ investment_id: "u", snapshot_date: "2026-12-18", value: 1050 }];
+    expect(serieMensal([u], m, [], fotos, "2026-12-18", "6m").at(-1)?.valor).toBe(1550);
+    expect(valorNaData(u, m, [], fotos, "2026-12-18", "2026-12-18").valor).toBe(1550);
+    expect(valorNaData(u, m, [], fotos, "2026-12-18").valor).toBe(1050);
+  });
 });
 
 describe("próximo aporte recorrente", () => {

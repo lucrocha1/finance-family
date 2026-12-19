@@ -68,8 +68,8 @@ const InvestmentsPage = () => {
   const [agendando, setAgendando] = useState<PlannedItemRow | null>(null);
   const [excluindoPlanejado, setExcluindoPlanejado] = useState<PlannedItemRow | null>(null);
 
-  const abertos = useMemo(() => investimentos.filter((i) => !encerrado(i)), [investimentos]);
-  const encerrados = useMemo(() => investimentos.filter(encerrado), [investimentos]);
+  const abertos = useMemo(() => investimentos.filter((i) => !encerrado(i, movimentos)), [investimentos, movimentos]);
+  const encerrados = useMemo(() => investimentos.filter((i) => encerrado(i, movimentos)), [investimentos, movimentos]);
   const pontosDe = (id: string) => pontos.filter((p) => p.investment_id === id);
   const diasDe = (id: string) => diasDesdeAtualizacao(pontosDe(id), hojeIso);
 
@@ -114,8 +114,8 @@ const InvestmentsPage = () => {
     const comum = { name: n.nome, type: n.tipo, institution: n.instituicao, targetValue: n.metaValor, targetDate: n.metaData, notes: n.notas };
     const criado =
       n.origem === "aplicado"
-        ? await createInvestment({ ...comum, aplicado: n.aplicado, valeHoje: n.valeHoje, data: n.desde })
-        : await createInvestment({ ...comum, aplicado: 0, valeHoje: null, data: hojeIso });
+        ? await createInvestment({ ...comum, aplicado: n.aplicado, valeHoje: n.valeHoje, data: n.desde, hoje: hojeIso })
+        : await createInvestment({ ...comum, aplicado: 0, valeHoje: null, data: hojeIso, hoje: hojeIso });
     if (criado.error || !criado.id) {
       toast.error(criado.error ?? "Não foi possível criar o investimento");
       return false;

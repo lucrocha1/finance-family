@@ -109,6 +109,7 @@ export const schedulePlannedInvestment = async (
     aplicado: 0,
     valeHoje: null,
     data: hojeIso(),
+    hoje: hojeIso(),
   });
   if (criado.error || !criado.id) return { ok: false, message: criado.error ?? "Falha ao criar investimento" };
   const aporte = await contribute({ investmentId: criado.id, accountId: options.accountId, amount: Number(item.amount || 0), date });

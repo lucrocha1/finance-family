@@ -170,7 +170,8 @@ begin
     insert into public.investment_values (user_id, investment_id, valor_em, valor, origem)
     values (auth.uid(), v_id, p_data, v_valor, 'manual')
     on conflict (investment_id, valor_em) where origem <> 'resgate' do update
-      set valor = excluded.valor, origem = 'manual', transaction_id = null;
+      set valor = excluded.valor, origem = 'manual', transaction_id = null
+      where investment_values.valor is distinct from excluded.valor;
     perform public._invest_recompute(v_id);
     n := n + 1;
   end loop;
@@ -190,18 +191,21 @@ begin
   perform public._invest_recompute(v.investment_id);
 end $fn$;
 
--- 9) Criar investimento: com o que já está aplicado vira abertura (sem mexer em conta) e o primeiro ponto.
+-- 9) Criar investimento: com o que já está aplicado vira abertura (sem mexer em conta) na data "desde" e o
+--    primeiro ponto, o "vale hoje", na data de hoje do app (p_hoje; o banco está em UTC).
 create or replace function public.invest_create(
   p_name text, p_type text, p_institution text, p_target_value numeric, p_target_date date, p_notes text,
-  p_aplicado numeric, p_vale_hoje numeric, p_data date)
+  p_aplicado numeric, p_vale_hoje numeric, p_data date, p_hoje date default null)
 returns uuid language plpgsql security definer set search_path = public as $fn$
 declare v_id uuid; v_aplicado numeric := round(coalesce(p_aplicado, 0), 2); v_hoje numeric;
+  v_hoje_em date := coalesce(p_hoje, current_date);
 begin
   if auth.uid() is null then raise exception 'auth required'; end if;
   if p_name is null or char_length(btrim(p_name)) < 2 or char_length(btrim(p_name)) > 120 then raise exception 'nome invalido'; end if;
   if p_type is null or p_type not in ('stocks','crypto','fixed_income','fund','savings','real_estate','other') then raise exception 'tipo invalido'; end if;
   if v_aplicado < 0 or (p_vale_hoje is not null and p_vale_hoje < 0) then raise exception 'valor invalido'; end if;
   if p_data is null or p_data > current_date then raise exception 'data invalida'; end if;
+  if v_hoje_em < p_data or v_hoje_em > current_date + 1 then raise exception 'data invalida'; end if;
   if p_target_value is not null and p_target_value <= 0 then raise exception 'meta invalida'; end if;
   v_hoje := round(coalesce(p_vale_hoje, v_aplicado), 2);
   insert into public.investments (user_id, name, type, institution, target_value, target_date, notes, amount_invested, unrealized_pnl)
@@ -214,7 +218,7 @@ begin
       (investment_id, account_id, user_id, transaction_id, kind, amount, invested_delta, realized_gain, date, consolidated, consolidado_em)
     values (v_id, null, auth.uid(), null, 'abertura', v_aplicado, v_aplicado, 0, p_data, true, now());
     insert into public.investment_values (user_id, investment_id, valor_em, valor, origem)
-    values (auth.uid(), v_id, p_data, v_hoje, 'abertura');
+    values (auth.uid(), v_id, v_hoje_em, v_hoje, 'abertura');
   end if;
   return v_id;
 end $fn$;
@@ -324,8 +328,8 @@ revoke execute on function public.invest_set_values(date, jsonb) from public, an
 grant execute on function public.invest_set_values(date, jsonb) to authenticated;
 revoke execute on function public.invest_delete_value(uuid) from public, anon;
 grant execute on function public.invest_delete_value(uuid) to authenticated;
-revoke execute on function public.invest_create(text, text, text, numeric, date, text, numeric, numeric, date) from public, anon;
-grant execute on function public.invest_create(text, text, text, numeric, date, text, numeric, numeric, date) to authenticated;
+revoke execute on function public.invest_create(text, text, text, numeric, date, text, numeric, numeric, date, date) from public, anon;
+grant execute on function public.invest_create(text, text, text, numeric, date, text, numeric, numeric, date, date) to authenticated;
 
 notify pgrst, 'reload schema';
 commit;

@@ -69,8 +69,8 @@ describe("funções do banco", () => {
     await setValues("2026-12-18", [{ investmentId: "t", valor: 32540.1 }]);
     expect(db.rpc).toHaveBeenCalledWith("invest_set_values", { p_data: "2026-12-18", p_itens: [{ investment_id: "t", valor: 32540.1 }] });
   });
-  it("criar investimento manda os 9 parâmetros e devolve o id", async () => {
-    const r = await createInvestment({ name: "CDB", type: "fixed_income", institution: "Inter", targetValue: null, targetDate: null, notes: null, aplicado: 1000, valeHoje: 1050, data: "2026-12-18" });
+  it("criar investimento manda os parâmetros (o desde e o hoje do app) e devolve o id", async () => {
+    const r = await createInvestment({ name: "CDB", type: "fixed_income", institution: "Inter", targetValue: null, targetDate: null, notes: null, aplicado: 1000, valeHoje: 1050, data: "2026-06-01", hoje: "2026-12-18" });
     expect(db.rpc).toHaveBeenCalledWith("invest_create", {
       p_name: "CDB",
       p_type: "fixed_income",
@@ -80,7 +80,8 @@ describe("funções do banco", () => {
       p_notes: null,
       p_aplicado: 1000,
       p_vale_hoje: 1050,
-      p_data: "2026-12-18",
+      p_data: "2026-06-01",
+      p_hoje: "2026-12-18",
     });
     expect(r).toEqual({ id: "novo-id" });
   });

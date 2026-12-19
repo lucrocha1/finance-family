@@ -117,12 +117,15 @@ export const valorNaData = (
   pontos: PontoValor[],
   fotos: FotoValor[],
   dataIso: string,
+  /** Com hoje: de hoje em diante vale o valor atual do banco (a foto do dia é da manhã e perde os movimentos). */
+  hojeIso?: string,
 ): { valor: number; base: "ponto" | "foto" | "estimado" } => {
   const meus = movs.filter((m) => m.investment_id === inv.id);
   const ponto = ultimoPonto(
     pontos.filter((p) => p.investment_id === inv.id),
     dataIso,
   );
+  if (hojeIso && dataIso >= hojeIso) return { valor: Number(inv.current_value || 0), base: ponto ? "ponto" : "estimado" };
   if (ponto) {
     const depois = consolidadosAte(meus, dataIso)
       .filter((m) => depoisDoPonto(m, ponto))
@@ -149,7 +152,17 @@ export const resumoInvestimento = (inv: Investimento, movs: Movimento[]): Resumo
   return { valor: valor / 100, investido: investido / 100, rendimento, pct: pctSobre(rendimento, aportado), ganhoResgatado: Number(inv.realized_gain_total || 0), aportado };
 };
 
-export const encerrado = (inv: Investimento): boolean => Math.abs(Number(inv.current_value || 0)) < 0.005 && Math.abs(Number(inv.amount_invested || 0)) < 0.005;
+// Encerrado: valor e custo zerados depois de algum movimento consolidado e sem aporte agendado. Investimento novo,
+// vazio ou só com o aporte agendado, não é encerrado.
+export const encerrado = (inv: Investimento, movs: Movimento[]): boolean => {
+  const meus = movs.filter((m) => m.investment_id === inv.id);
+  return (
+    Math.abs(Number(inv.current_value || 0)) < 0.005 &&
+    Math.abs(Number(inv.amount_invested || 0)) < 0.005 &&
+    meus.some((m) => m.consolidated) &&
+    !meus.some((m) => !m.consolidated)
+  );
+};
 
 export const resumoCarteira = (invs: Investimento[], movs: Movimento[]): ResumoInvestimento & { quantidade: number } => {
   const partes = invs.map((i) => resumoInvestimento(i, movs));
@@ -158,7 +171,7 @@ export const resumoCarteira = (invs: Investimento[], movs: Movimento[]): ResumoI
   const investido = soma("investido");
   const aportado = soma("aportado");
   const rendimento = (cents(valor) - cents(investido)) / 100;
-  return { valor, investido, rendimento, pct: pctSobre(rendimento, aportado), ganhoResgatado: soma("ganhoResgatado"), aportado, quantidade: invs.filter((i) => !encerrado(i)).length };
+  return { valor, investido, rendimento, pct: pctSobre(rendimento, aportado), ganhoResgatado: soma("ganhoResgatado"), aportado, quantidade: invs.filter((i) => !encerrado(i, movs)).length };
 };
 
 export const serieMensal = (
@@ -185,12 +198,19 @@ export const serieMensal = (
     });
     let investido = 0;
     let valor = 0;
+    // Para o mês ser conferido, todo investimento aberto no mês precisa de ponto; o já encerrado (custo e valor
+    // zerados na data) não ganha ponto novo e não segura o mês como estimado.
+    const precisamDePonto: Investimento[] = [];
     for (const i of presentes) {
-      investido += cents(investidoAte(movs.filter((m) => m.investment_id === i.id), data));
-      valor += cents(valorNaData(i, movs, pontos, fotos, data).valor);
+      const meus = movs.filter((m) => m.investment_id === i.id);
+      const valorDele = valorNaData(i, movs, pontos, fotos, data, hojeIso).valor;
+      investido += cents(investidoAte(meus, data));
+      valor += cents(valorDele);
+      if (!(Math.abs(custoAte(meus, data)) < 0.005 && Math.abs(valorDele) < 0.005)) precisamDePonto.push(i);
     }
     const conferido =
-      presentes.length > 0 && presentes.every((i) => pontos.some((p) => p.investment_id === i.id && p.valor_em >= `${mes}-01` && p.valor_em <= data));
+      precisamDePonto.length > 0 &&
+      precisamDePonto.every((i) => pontos.some((p) => p.investment_id === i.id && p.valor_em >= `${mes}-01` && p.valor_em <= data));
     serie.push({ mes, data, rotulo: mes === mesHoje ? "hoje" : MESES[Number(mes.slice(5, 7)) - 1], investido: investido / 100, valor: valor / 100, conferido });
   }
   return serie;

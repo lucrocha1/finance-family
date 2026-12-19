@@ -27,9 +27,12 @@ type AtualizarValoresDialogProps = {
 
 // Atualizar valores: quanto vale cada investimento numa data (pode ser passada). Em branco não muda.
 export const AtualizarValoresDialog = ({ open, onOpenChange, investimentos, movimentos, pontos, fotos, hojeIso, somente, onSalvar }: AtualizarValoresDialogProps) => {
-  const linhas = investimentos.filter((i) => !encerrado(i) && (!somente || i.id === somente));
+  const linhas = investimentos.filter((i) => !encerrado(i, movimentos) && (!somente || i.id === somente));
   const [data, setData] = useState(hojeIso);
   const [digitos, setDigitos] = useState<Record<string, string>>({});
+  // O que veio preenchido (o ponto já gravado na data): igual não vai para salvar, senão o ponto ganharia a hora de
+  // agora e os movimentos do dia registrados depois dele passariam a contar como de antes.
+  const [originais, setOriginais] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
 
   // O ponto já digitado na data vem preenchido (salvar de novo troca o valor do dia).
@@ -51,7 +54,9 @@ export const AtualizarValoresDialog = ({ open, onOpenChange, investimentos, movi
     if (jaAberta.current) return;
     jaAberta.current = true;
     setData(hojeIso);
-    setDigitos(preenchidosNa(hojeIso));
+    const preenchidos = preenchidosNa(hojeIso);
+    setDigitos(preenchidos);
+    setOriginais(preenchidos);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reabre só na transição para aberta
   }, [open, hojeIso]);
 
@@ -65,7 +70,7 @@ export const AtualizarValoresDialog = ({ open, onOpenChange, investimentos, movi
     const inicio = inicioDe(i.id);
     return inicio !== null && data >= inicio;
   });
-  const preenchidas = habilitadas.filter((i) => digitos[i.id]);
+  const preenchidas = habilitadas.filter((i) => digitos[i.id] && digitos[i.id] !== originais[i.id]);
   const rotuloSalvar = preenchidas.length === 0 ? "Salvar valores" : preenchidas.length === 1 ? "Salvar 1 valor" : `Salvar ${preenchidas.length} valores`;
 
   const salvar = async () => {
@@ -100,7 +105,9 @@ export const AtualizarValoresDialog = ({ open, onOpenChange, investimentos, movi
               onChange={(e) => {
                 const dia = e.target.value || hojeIso;
                 setData(dia);
-                setDigitos(preenchidosNa(dia));
+                const preenchidos = preenchidosNa(dia);
+                setDigitos(preenchidos);
+                setOriginais(preenchidos);
               }}
               className={cn(campo, "w-[170px]")}
             />
@@ -113,7 +120,7 @@ export const AtualizarValoresDialog = ({ open, onOpenChange, investimentos, movi
             const inicio = inicioDe(i.id);
             const bloqueada = inicio === null || data < inicio;
             const ultimo = ultimoPonto(pontos.filter((p) => p.investment_id === i.id));
-            const estimado = valorNaData(i, movimentos, pontos, fotos, data).valor;
+            const estimado = valorNaData(i, movimentos, pontos, fotos, data, hojeIso).valor;
             const mostraEstimado = !ultimo || Math.round(ultimo.valor * 100) !== Math.round(estimado * 100);
             const digitado = digitos[i.id] ? valorDe(digitos[i.id]) : null;
             const diferenca = digitado === null ? null : digitado - estimado;
