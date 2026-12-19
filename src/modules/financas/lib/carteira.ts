@@ -48,7 +48,8 @@ export type PontoValor = {
   investment_id: string;
   valor_em: string;
   valor: number;
-  origem: "manual" | "abertura" | "resgate";
+  /** legado: o valor que o app tinha, guardado ao gravar o primeiro ponto com data passada (não é conferido). */
+  origem: "manual" | "abertura" | "resgate" | "legado";
   updated_at: string;
   transaction_id: string | null;
 };
@@ -104,6 +105,9 @@ export const totalAportado = (movs: Movimento[]): number =>
   movs.filter((m) => m.consolidated && m.kind !== "resgate").reduce((sum, m) => sum + cents(m.amount), 0) / 100;
 
 const maisNovoPrimeiro = (a: PontoValor, b: PontoValor) => b.valor_em.localeCompare(a.valor_em) || instante(b.updated_at) - instante(a.updated_at);
+
+/** Pontos que contam como valor conferido (o legado é só o valor que o app tinha). */
+export const pontosConferidos = (pontos: PontoValor[]): PontoValor[] => pontos.filter((p) => p.origem !== "legado");
 
 export const ultimoPonto = (pontos: PontoValor[], ateIso?: string): PontoValor | null =>
   [...pontos].filter((p) => ateIso === undefined || p.valor_em <= ateIso).sort(maisNovoPrimeiro)[0] ?? null;
@@ -164,6 +168,23 @@ export const encerrado = (inv: Investimento, movs: Movimento[]): boolean => {
   );
 };
 
+// Sem os movimentos (erro na leitura): o líquido sai do custo-base menos o ganho já resgatado, que é o mesmo número
+// quando tudo bate; sem o total aportado, sem %.
+export const resumoSemMovimentos = (invs: Investimento[]): ResumoInvestimento & { quantidade: number } => {
+  const soma = (f: (i: Investimento) => number) => invs.reduce((s, i) => s + cents(f(i)), 0) / 100;
+  const valor = soma((i) => i.current_value);
+  const investido = soma((i) => Number(i.amount_invested || 0) - Number(i.realized_gain_total || 0));
+  return {
+    valor,
+    investido,
+    rendimento: (cents(valor) - cents(investido)) / 100,
+    pct: null,
+    ganhoResgatado: soma((i) => i.realized_gain_total),
+    aportado: 0,
+    quantidade: invs.filter((i) => !(Math.abs(Number(i.current_value || 0)) < 0.005 && Math.abs(Number(i.amount_invested || 0)) < 0.005)).length,
+  };
+};
+
 export const resumoCarteira = (invs: Investimento[], movs: Movimento[]): ResumoInvestimento & { quantidade: number } => {
   const partes = invs.map((i) => resumoInvestimento(i, movs));
   const soma = (k: "valor" | "investido" | "ganhoResgatado" | "aportado") => partes.reduce((s, p) => s + cents(p[k]), 0) / 100;
@@ -185,8 +206,10 @@ export const serieMensal = (
   const mesHoje = hojeIso.slice(0, 7);
   const ids = new Set(invs.map((i) => i.id));
   const datas = movs.filter((m) => m.consolidated && ids.has(m.investment_id)).map((m) => m.date).sort();
-  const inicio =
-    periodo === "6m" ? somarMeses(mesHoje, -5) : periodo === "12m" ? somarMeses(mesHoje, -11) : datas[0] && datas[0].slice(0, 7) < mesHoje ? datas[0].slice(0, 7) : mesHoje;
+  // Começa no primeiro movimento (sem meses zerados antes dele); 6m e 12m cortam antes disso.
+  const primeiro = datas[0] && datas[0].slice(0, 7) < mesHoje ? datas[0].slice(0, 7) : mesHoje;
+  const corte = periodo === "6m" ? somarMeses(mesHoje, -5) : periodo === "12m" ? somarMeses(mesHoje, -11) : primeiro;
+  const inicio = corte > primeiro ? corte : primeiro;
   const comeco = new Map(invs.map((i) => [i.id, movs.filter((m) => m.investment_id === i.id && m.consolidated).map((m) => m.date).sort()[0] ?? null]));
 
   const serie: PontoSerie[] = [];
@@ -210,7 +233,7 @@ export const serieMensal = (
     }
     const conferido =
       precisamDePonto.length > 0 &&
-      precisamDePonto.every((i) => pontos.some((p) => p.investment_id === i.id && p.valor_em >= `${mes}-01` && p.valor_em <= data));
+      precisamDePonto.every((i) => pontosConferidos(pontos).some((p) => p.investment_id === i.id && p.valor_em >= `${mes}-01` && p.valor_em <= data));
     serie.push({ mes, data, rotulo: mes === mesHoje ? "hoje" : MESES[Number(mes.slice(5, 7)) - 1], investido: investido / 100, valor: valor / 100, conferido });
   }
   return serie;
@@ -224,9 +247,19 @@ export const segmentos = (serie: PontoSerie[]): { solido: (number | null)[]; tra
   ),
 });
 
+// Dias desde o último valor conferido (nunca negativo: o banco em UTC pode datar um ponto de amanhã à noite).
 export const diasDesdeAtualizacao = (pontos: PontoValor[], hojeIso: string): number | null => {
-  const p = ultimoPonto(pontos);
-  return p ? diasEntre(p.valor_em, hojeIso) : null;
+  const p = ultimoPonto(pontosConferidos(pontos));
+  return p ? Math.max(0, diasEntre(p.valor_em, hojeIso)) : null;
+};
+
+// Para o aviso de desatualizado: sem valor conferido, conta desde o começo do investimento (quem acabou de aportar
+// não fica amarelo no mesmo dia).
+export const diasSemConferir = (pontos: PontoValor[], movs: Movimento[], hojeIso: string): number | null => {
+  const dias = diasDesdeAtualizacao(pontos, hojeIso);
+  if (dias !== null) return dias;
+  const inicio = movs.filter((m) => m.consolidated).map((m) => m.date).sort()[0];
+  return inicio ? Math.max(0, diasEntre(inicio, hojeIso)) : null;
 };
 
 export const desatualizado = (dias: number | null): boolean => dias === null || dias > 35;

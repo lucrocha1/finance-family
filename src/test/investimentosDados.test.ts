@@ -55,19 +55,27 @@ vi.mock("@/integrations/supabase/client", () => {
 });
 vi.mock("@/components/ui/sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
-import { createInvestment, deleteValue, setValues, settleMovement } from "@/modules/financas/lib/invest";
+import { createInvestment, deleteValue, redeem, setValues, settleMovement } from "@/modules/financas/lib/invest";
 import { useInvestimentos } from "@/modules/financas/hooks/useInvestimentos";
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 18, 22, 30));
   db.calls.length = 0;
   db.erro = {};
   db.rpc.mockClear();
 });
 
+afterEach(() => vi.useRealTimers());
+
 describe("funções do banco", () => {
+  it("resgate manda a data de hoje do app (às 22h30 o banco em UTC já está no dia seguinte)", async () => {
+    await redeem({ investmentId: "t", accountId: "nubank", amount: 100, marketValue: 1000 });
+    expect(db.rpc).toHaveBeenCalledWith("invest_redeem", { p_investment_id: "t", p_account_id: "nubank", p_amount: 100, p_market_value: 1000, p_hoje: "2026-12-18" });
+  });
   it("atualizar valores manda a data e os itens", async () => {
     await setValues("2026-12-18", [{ investmentId: "t", valor: 32540.1 }]);
-    expect(db.rpc).toHaveBeenCalledWith("invest_set_values", { p_data: "2026-12-18", p_itens: [{ investment_id: "t", valor: 32540.1 }] });
+    expect(db.rpc).toHaveBeenCalledWith("invest_set_values", { p_data: "2026-12-18", p_itens: [{ investment_id: "t", valor: 32540.1 }], p_hoje: "2026-12-18" });
   });
   it("criar investimento manda os parâmetros (o desde e o hoje do app) e devolve o id", async () => {
     const r = await createInvestment({ name: "CDB", type: "fixed_income", institution: "Inter", targetValue: null, targetDate: null, notes: null, aplicado: 1000, valeHoje: 1050, data: "2026-06-01", hoje: "2026-12-18" });
@@ -87,7 +95,7 @@ describe("funções do banco", () => {
   });
   it("confirmar aporte agendado e apagar um ponto", async () => {
     await settleMovement("x");
-    expect(db.rpc).toHaveBeenCalledWith("invest_settle", { p_transaction_id: "x" });
+    expect(db.rpc).toHaveBeenCalledWith("invest_settle", { p_transaction_id: "x", p_hoje: "2026-12-18" });
     await deleteValue("p");
     expect(db.rpc).toHaveBeenCalledWith("invest_delete_value", { p_id: "p" });
   });

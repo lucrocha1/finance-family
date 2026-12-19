@@ -4,6 +4,13 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { TipoInvestimento } from "@/modules/financas/lib/carteira";
 
+// O dia do app (fuso do celular): o banco está em UTC e, depois das 21h, o "hoje" dele já é amanhã.
+const hojeDoApp = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 export const isInvestmentTransfer = (tx: { type?: string | null; investment_id?: string | null }): boolean =>
   tx.type === "transfer" && Boolean(tx.investment_id);
 
@@ -36,6 +43,7 @@ export async function redeem(p: {
     p_account_id: p.accountId,
     p_amount: p.amount,
     p_market_value: p.marketValue,
+    p_hoje: hojeDoApp(),
   });
   return { error: error?.message };
 }
@@ -80,6 +88,7 @@ export async function setValues(data: string, itens: { investmentId: string; val
   const { data: gravados, error } = await supabase.rpc("invest_set_values", {
     p_data: data,
     p_itens: itens.map((i) => ({ investment_id: i.investmentId, valor: i.valor })),
+    p_hoje: hojeDoApp(),
   });
   return error ? { error: error.message } : { gravados: Number(gravados ?? 0) };
 }
@@ -92,7 +101,7 @@ export async function deleteValue(id: string): Promise<{ error?: string }> {
 
 // Confirma um aporte agendado: o dinheiro sai da conta hoje.
 export async function settleMovement(transactionId: string): Promise<{ error?: string }> {
-  const { error } = await supabase.rpc("invest_settle", { p_transaction_id: transactionId });
+  const { error } = await supabase.rpc("invest_settle", { p_transaction_id: transactionId, p_hoje: hojeDoApp() });
   return { error: error?.message };
 }
 

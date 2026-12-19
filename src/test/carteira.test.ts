@@ -4,9 +4,11 @@ import {
   encerrado,
   historico,
   investidoAte,
+  diasSemConferir,
   progressoMeta,
   proximoAporte,
   resumoCarteira,
+  resumoSemMovimentos,
   resumoInvestimento,
   segmentos,
   serieMensal,
@@ -238,4 +240,33 @@ it("histórico: movimentos e pontos, do mais novo ao mais antigo, com o agendado
   expect(h.map((i) => i.chave)).toEqual(["m:ag", "m:r1", "p:p2", "m:a2", "m:a1", "m:a0"]);
   expect(h[0]).toMatchObject({ tipo: "aporte", pendente: true, valor: 500 });
   expect(h[2]).toMatchObject({ tipo: "ponto", valor: 22600 });
+});
+
+describe("pequenos acertos (19/12)", () => {
+  it("o valor que o app tinha (legado) não conta como conferido nem como atualização", () => {
+    const legado = ponto("lg", "2026-12-18", 32000, { origem: "legado" });
+    expect(serieMensal([t], movs, [legado], [], "2026-12-18", "6m").at(-1)?.conferido).toBe(false);
+    expect(diasDesdeAtualizacao([ponto("a", "2026-11-30", 1), legado], "2026-12-18")).toBe(18);
+    expect(diasDesdeAtualizacao([legado], "2026-12-18")).toBeNull();
+  });
+  it("ponto com a data de amanhã (banco em UTC) não dá dias negativos", () =>
+    expect(diasDesdeAtualizacao([ponto("a", "2026-12-19", 1)], "2026-12-18")).toBe(0));
+  it("sem ponto, conta os dias desde o começo do investimento", () => {
+    expect(diasSemConferir([], [mov("n0", "aporte", 500, "2026-12-15")], "2026-12-18")).toBe(3);
+    expect(diasSemConferir([ponto("a", "2026-11-30", 1)], movs, "2026-12-18")).toBe(18);
+    expect(diasSemConferir([], [], "2026-12-18")).toBeNull();
+  });
+  it("6m e 12m começam no primeiro movimento, sem meses zerados antes", () => {
+    const m = [mov("s0", "abertura", 1000, "2026-09-10")];
+    expect(serieMensal([t], m, [], [], "2026-12-18", "12m").map((p) => p.mes)).toEqual(["2026-09", "2026-10", "2026-11", "2026-12"]);
+    expect(serieMensal([t], [], [], [], "2026-12-18", "12m").map((p) => p.mes)).toEqual(["2026-12"]);
+  });
+  it("sem os movimentos (erro na leitura): investido pelo custo menos o ganho resgatado, sem %", () =>
+    expect(resumoSemMovimentos([inv("t", { current_value: 750, amount_invested: 500, realized_gain_total: 250 }), inv("z")])).toMatchObject({
+      valor: 750,
+      investido: 250,
+      rendimento: 500,
+      pct: null,
+      quantidade: 1,
+    }));
 });

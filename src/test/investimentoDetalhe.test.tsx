@@ -131,10 +131,16 @@ describe("MovimentacoesLista", () => {
   it("apagar um valor digitado; o do resgate e a abertura não têm ação", async () => {
     const p = lista();
     fireEvent.click(screen.getByRole("button", { name: "Apagar o valor de 30/11/2026" }));
-    await confirmar("Apagar o valor de R$ 31.418,55 de 30/11/2026?", "Ele sai do gráfico; o valor de hoje passa a vir do ponto anterior.", "Apagar valor");
+    await confirmar("Apagar o valor de R$ 31.418,55 de 30/11/2026?", "Ele sai do gráfico; o valor de hoje passa a vir do valor de 12/06/2026.", "Apagar valor");
     await waitFor(() => expect(p.onApagar).toHaveBeenCalledWith(pontos[0]));
     expect(screen.queryByRole("button", { name: /12\/06\/2026$/ , hidden: false })).toHaveAccessibleName("Desfazer o resgate de 12/06/2026");
     expect(screen.queryByRole("button", { name: /15\/01\/2026/ })).not.toBeInTheDocument();
+  });
+  it("apagar o único valor, ou um que não é o mais recente: o valor de hoje não muda", async () => {
+    const so = [pontos[0]];
+    render(<MovimentacoesLista itens={historico(movimentos, so)} contas={contas} onDesfazer={vi.fn()} onConfirmar={vi.fn()} onCancelar={vi.fn()} onApagar={vi.fn(async () => true)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Apagar o valor de 30/11/2026" }));
+    expect(within(await screen.findByRole("alertdialog")).getByText("Ele sai do gráfico; o valor de hoje não muda.")).toBeInTheDocument();
   });
   it("o aporte da regra aparece como aporte recorrente; filtro de valores", () => {
     lista();
@@ -239,6 +245,17 @@ describe("InvestmentDetail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apagar o valor de 30/11/2026" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Apagar valor" }));
     await waitFor(() => expect(m.deleteValue).toHaveBeenCalledWith("p1"));
+  });
+  it("encerrado: Atualizar valor desabilitado", () => {
+    m.estado = {
+      ...m.estado,
+      investimentos: [{ ...tesouro, current_value: 0, amount_invested: 0, unrealized_pnl: 0 }],
+      movimentos: [mov("z0", "abertura", 1000, "2026-01-15"), mov("z1", "resgate", 1000, "2026-03-01")],
+      pontos: [],
+      recorrencias: [],
+    };
+    abrir();
+    expect(screen.getByRole("button", { name: "Atualizar valor" })).toBeDisabled();
   });
   it("investimento que não existe", () => {
     abrir("nao-existe");

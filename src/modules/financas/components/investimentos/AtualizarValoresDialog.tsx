@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { campo, dica, rotulo } from "@/modules/financas/components/transacoes/formulario";
-import { encerrado, ultimoPonto, valorNaData, type FotoValor, type Investimento, type Movimento, type PontoValor } from "@/modules/financas/lib/carteira";
+import { encerrado, pontosConferidos, ultimoPonto, valorNaData, type FotoValor, type Investimento, type Movimento, type PontoValor } from "@/modules/financas/lib/carteira";
 
 import { digitosDe, digitosDoValor, mostrarDinheiro, valorDe } from "./dinheiro";
 import { brl, corDoSinal, dataCompleta, diaMes, sinalBrl, sinalPct } from "./formato";
@@ -119,7 +119,7 @@ export const AtualizarValoresDialog = ({ open, onOpenChange, investimentos, movi
           {linhas.map((i) => {
             const inicio = inicioDe(i.id);
             const bloqueada = inicio === null || data < inicio;
-            const ultimo = ultimoPonto(pontos.filter((p) => p.investment_id === i.id));
+            const ultimo = ultimoPonto(pontosConferidos(pontos.filter((p) => p.investment_id === i.id)));
             const estimado = valorNaData(i, movimentos, pontos, fotos, data, hojeIso).valor;
             const mostraEstimado = !ultimo || Math.round(ultimo.valor * 100) !== Math.round(estimado * 100);
             const digitado = digitos[i.id] ? valorDe(digitos[i.id]) : null;

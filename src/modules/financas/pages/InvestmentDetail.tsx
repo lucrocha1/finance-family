@@ -19,7 +19,17 @@ import { MetaCard } from "@/modules/financas/components/investimentos/MetaCard";
 import { MovimentacoesLista } from "@/modules/financas/components/investimentos/MovimentacoesLista";
 import { iconeTipo, rotuloTipo } from "@/modules/financas/components/investimentos/tipos";
 import { useInvestimentos } from "@/modules/financas/hooks/useInvestimentos";
-import { desatualizado, diasDesdeAtualizacao, historico, resumoInvestimento, serieMensal, ultimoPonto, type Periodo } from "@/modules/financas/lib/carteira";
+import {
+  desatualizado,
+  diasSemConferir,
+  encerrado,
+  historico,
+  pontosConferidos,
+  resumoInvestimento,
+  serieMensal,
+  ultimoPonto,
+  type Periodo,
+} from "@/modules/financas/lib/carteira";
 import { deleteInvestment, deleteMovementTx, deleteValue, setValues, settleMovement } from "@/modules/financas/lib/invest";
 import { cn } from "@/lib/utils";
 
@@ -74,8 +84,10 @@ const InvestmentDetailPage = () => {
     );
 
   const resumo = resumoInvestimento(inv, movs);
-  const ponto = ultimoPonto(pontos);
-  const dias = diasDesdeAtualizacao(pontos, hojeIso);
+  const ponto = ultimoPonto(pontosConferidos(pontos));
+  const dias = diasSemConferir(pontos, movs, hojeIso);
+  // Encerrado, ou ainda sem aporte pago: não há valor para conferir.
+  const semValorParaConferir = encerrado(inv, movs) || !movs.some((m) => m.consolidated);
   const inicio = movs.filter((m) => m.consolidated).map((m) => m.date).sort()[0] ?? inv.created_at.slice(0, 10);
   const depois = ponto
     ? movs.filter((m) => m.consolidated && (m.date > ponto.valor_em || (m.date === ponto.valor_em && Date.parse(m.consolidado_em ?? "") > Date.parse(ponto.updated_at))))
@@ -141,7 +153,7 @@ const InvestmentDetailPage = () => {
               <Button type="button" variant="outline" className="h-10 rounded-full px-4" onClick={() => setMovimento("resgate")}>
                 Resgatar
               </Button>
-              <Button type="button" variant="outline" className="h-10 rounded-full px-4" disabled={dados.semPontos} onClick={() => setAtualizarAberto(true)}>
+              <Button type="button" variant="outline" className="h-10 rounded-full px-4" disabled={dados.semPontos || semValorParaConferir} onClick={() => setAtualizarAberto(true)}>
                 <RefreshCw className="mr-1.5 h-4 w-4" />
                 Atualizar valor
               </Button>

@@ -20,7 +20,7 @@ create table public.investment_values (
   investment_id uuid not null references public.investments (id) on delete cascade,
   valor_em date not null,
   valor numeric(14,2) not null check (valor >= 0),
-  origem text not null default 'manual' check (origem in ('manual','abertura','resgate')),
+  origem text not null default 'manual' check (origem in ('manual','abertura','resgate','legado')),
   transaction_id uuid references public.transactions (id) on delete cascade,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -151,22 +151,29 @@ begin
   update public.investments set unrealized_pnl = p.valor + v_depois - amount_invested where id = p_investment_id;
 end $fn$;
 
--- 7) Atualizar valores: um ponto por investimento na data (troca o do dia) e recalcula.
-create or replace function public.invest_set_values(p_data date, p_itens jsonb)
+-- 7) Atualizar valores: um ponto por investimento na data (troca o do dia) e recalcula. Se for o primeiro ponto do
+--    investimento e a data for passada, guarda antes o valor que o app tinha como ponto "legado" de hoje: sem isso, o
+--    valor de hoje passaria a sair do ponto antigo e o valor que a tela antiga tinha se perderia.
+create or replace function public.invest_set_values(p_data date, p_itens jsonb, p_hoje date default null)
 returns int language plpgsql security definer set search_path = public as $fn$
-declare it jsonb; v_id uuid; v_valor numeric; v_inicio date; n int := 0;
+declare it jsonb; v_id uuid; v_valor numeric; v_inicio date; n int := 0; v_hoje_em date := coalesce(p_hoje, current_date);
 begin
   if auth.uid() is null then raise exception 'auth required'; end if;
   if p_data is null or p_data > current_date then raise exception 'data invalida'; end if;
+  if v_hoje_em > current_date + 1 or v_hoje_em < current_date - 1 then raise exception 'data invalida'; end if;
   if p_itens is null or jsonb_typeof(p_itens) <> 'array' then raise exception 'itens invalidos'; end if;
   for it in select value from jsonb_array_elements(p_itens) loop
     v_id := (it->>'investment_id')::uuid;
     v_valor := round((it->>'valor')::numeric, 2);
-    if v_valor is null or v_valor < 0 or v_valor > 1000000000000 then raise exception 'valor invalido'; end if;
+    if v_valor is null or v_valor < 0 or v_valor > 999999999999.99 then raise exception 'valor invalido'; end if;
     perform public._invest_assert_owner(v_id, null);
     select min(date) into v_inicio from public.investment_movements where investment_id = v_id and consolidated;
     if v_inicio is null then raise exception 'investimento ainda sem aporte'; end if;
     if p_data < v_inicio then raise exception 'data antes do inicio do investimento'; end if;
+    if p_data < v_hoje_em and not exists (select 1 from public.investment_values where investment_id = v_id) then
+      insert into public.investment_values (user_id, investment_id, valor_em, valor, origem)
+      select auth.uid(), v_id, v_hoje_em, greatest(round(current_value, 2), 0), 'legado' from public.investments where id = v_id;
+    end if;
     insert into public.investment_values (user_id, investment_id, valor_em, valor, origem)
     values (auth.uid(), v_id, p_data, v_valor, 'manual')
     on conflict (investment_id, valor_em) where origem <> 'resgate' do update
@@ -247,13 +254,17 @@ begin
 end $fn$;
 
 -- 11) Resgate: o de 20260826110000, sem a família; o valor de mercado confirmado vira um ponto (depois do resgate).
+--     As datas saem de p_hoje (o dia do app): o banco está em UTC e, depois das 21h, current_date já é amanhã.
+--     A versão de cinco parâmetros sai: com as duas, a chamada do app ficaria ambígua.
+drop function if exists public.invest_redeem(uuid, uuid, numeric, numeric, text);
 create or replace function public.invest_redeem(
-  p_investment_id uuid, p_account_id uuid, p_amount numeric, p_market_value numeric, p_description text default null)
+  p_investment_id uuid, p_account_id uuid, p_amount numeric, p_market_value numeric, p_description text default null, p_hoje date default null)
 returns uuid language plpgsql security definer set search_path = public as $fn$
-declare v_tx uuid; v_name text; v_i numeric; v_v numeric; v_delta numeric; v_gain numeric;
+declare v_tx uuid; v_name text; v_i numeric; v_v numeric; v_delta numeric; v_gain numeric; v_hoje_em date := coalesce(p_hoje, current_date);
 begin
   if p_amount is null or p_amount <= 0 then raise exception 'valor invalido'; end if;
   if p_market_value is null or p_market_value < 0 then raise exception 'valor de mercado invalido'; end if;
+  if v_hoje_em > current_date + 1 or v_hoje_em < current_date - 1 then raise exception 'data invalida'; end if;
   perform public._invest_assert_owner(p_investment_id, p_account_id);
   select name, amount_invested into v_name, v_i from public.investments where id = p_investment_id;
   update public.investments set unrealized_pnl = p_market_value - v_i where id = p_investment_id;
@@ -265,28 +276,31 @@ begin
   perform set_config('app.investment_ctx', 'on', true);
   insert into public.transactions (user_id, type, transfer_direction, description, amount, date, account_id, card_id, status, investment_id)
   values (auth.uid(), 'transfer', 'in', coalesce(p_description, 'Resgate ← ' || coalesce(v_name, 'investimento')),
-          p_amount, current_date, p_account_id, null, 'pending', p_investment_id)
+          p_amount, v_hoje_em, p_account_id, null, 'pending', p_investment_id)
   returning id into v_tx;
   insert into public.investment_movements (investment_id, account_id, user_id, transaction_id, kind, amount, invested_delta, realized_gain, market_value_at, date, consolidated)
-  values (p_investment_id, p_account_id, auth.uid(), v_tx, 'resgate', p_amount, v_delta, v_gain, v_v, current_date, false);
+  values (p_investment_id, p_account_id, auth.uid(), v_tx, 'resgate', p_amount, v_delta, v_gain, v_v, v_hoje_em, false);
   update public.transactions set status = 'paid' where id = v_tx;
   insert into public.investment_values (user_id, investment_id, valor_em, valor, origem, transaction_id)
-  values (auth.uid(), p_investment_id, current_date, greatest(round(v_v - p_amount, 2), 0), 'resgate', v_tx);
+  values (auth.uid(), p_investment_id, v_hoje_em, greatest(round(v_v - p_amount, 2), 0), 'resgate', v_tx);
   perform public._invest_recompute(p_investment_id);
   return v_tx;
 end $fn$;
 
--- 12) Confirmar aporte agendado: o movimento passa para hoje, como a transferência, e recalcula.
-create or replace function public.invest_settle(p_transaction_id uuid)
+-- 12) Confirmar aporte agendado: o movimento passa para hoje (o dia do app), como a transferência, e recalcula.
+--     A versão de um parâmetro sai (a chamada ficaria ambígua).
+drop function if exists public.invest_settle(uuid);
+create or replace function public.invest_settle(p_transaction_id uuid, p_hoje date default null)
 returns void language plpgsql security definer set search_path = public as $fn$
-declare v_inv uuid;
+declare v_inv uuid; v_hoje_em date := coalesce(p_hoje, current_date);
 begin
+  if v_hoje_em > current_date + 1 or v_hoje_em < current_date - 1 then raise exception 'data invalida'; end if;
   select investment_id into v_inv from public.transactions
     where id = p_transaction_id and user_id = auth.uid() and investment_id is not null;
   if not found then raise exception 'transacao invalida'; end if;
   perform set_config('app.investment_ctx', 'on', true);
-  update public.investment_movements set date = current_date where transaction_id = p_transaction_id and consolidated = false;
-  update public.transactions set status = 'paid', date = current_date where id = p_transaction_id and status <> 'paid';
+  update public.investment_movements set date = v_hoje_em where transaction_id = p_transaction_id and consolidated = false;
+  update public.transactions set status = 'paid', date = v_hoje_em where id = p_transaction_id and status <> 'paid';
   perform public._invest_recompute(v_inv);
 end $fn$;
 
@@ -324,8 +338,12 @@ begin
 end $fn$;
 
 revoke execute on function public._invest_recompute(uuid) from public, anon, authenticated;
-revoke execute on function public.invest_set_values(date, jsonb) from public, anon;
-grant execute on function public.invest_set_values(date, jsonb) to authenticated;
+revoke execute on function public.invest_set_values(date, jsonb, date) from public, anon;
+grant execute on function public.invest_set_values(date, jsonb, date) to authenticated;
+revoke execute on function public.invest_redeem(uuid, uuid, numeric, numeric, text, date) from public, anon;
+grant execute on function public.invest_redeem(uuid, uuid, numeric, numeric, text, date) to authenticated;
+revoke execute on function public.invest_settle(uuid, date) from public, anon;
+grant execute on function public.invest_settle(uuid, date) to authenticated;
 revoke execute on function public.invest_delete_value(uuid) from public, anon;
 grant execute on function public.invest_delete_value(uuid) to authenticated;
 revoke execute on function public.invest_create(text, text, text, numeric, date, text, numeric, numeric, date, date) from public, anon;

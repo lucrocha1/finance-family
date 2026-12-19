@@ -10,6 +10,7 @@ const db = vi.hoisted(() => ({
   calls: [] as { table: string; op: string; args: unknown[]; filtros: [string, unknown[]][] }[],
   rpc: null as unknown as Mock,
   erroAporte: null as unknown,
+  erroMovimentos: null as unknown,
 }));
 
 vi.mock("@/integrations/supabase/client", () => {
@@ -38,7 +39,8 @@ vi.mock("@/integrations/supabase/client", () => {
           if (prop === "then") {
             return (resolve: (v: unknown) => void) => {
               const c = chamada ?? { table, op: "select", args: [], filtros: [] };
-              resolve({ data: c.op === "select" ? responder(c) : null, error: null });
+              const erro = c.table === "investment_movements" ? db.erroMovimentos : null;
+              resolve({ data: erro ? null : c.op === "select" ? responder(c) : null, error: erro });
             };
           }
           return (...args: unknown[]) => {
@@ -70,6 +72,7 @@ beforeEach(() => {
   db.calls.length = 0;
   db.rpc.mockClear();
   db.erroAporte = null;
+  db.erroMovimentos = null;
 });
 
 describe("Agendar um investimento planejado", () => {
@@ -137,8 +140,14 @@ describe("Visão geral", () => {
     expect(leitura?.filtros.some(([p]) => p === "range")).toBe(true);
     expect(leitura?.filtros).toContainEqual(["eq", ["consolidated", true]]);
   });
-  it("o painel usa a regra da tela Investimentos", () => {
+  it("o painel usa a regra da tela Investimentos; sem os movimentos, a conta sem eles", () => {
     const dashboard = readFileSync("src/modules/financas/pages/Dashboard.tsx", "utf8");
-    expect(dashboard).toMatch(/resumoCarteira\(data\.investments, data\.investmentMovements\)/);
+    expect(dashboard).toMatch(/data\.investmentMovementsOk\s*\?\s*resumoCarteira\(data\.investments, data\.investmentMovements\)\s*:\s*resumoSemMovimentos\(data\.investments\)/);
+  });
+  it("erro na leitura dos movimentos fica marcado", async () => {
+    db.erroMovimentos = { message: "falhou" };
+    const { result } = renderHook(() => useVisaoGeralData("u1", inicio, fim, hoje));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.investmentMovementsOk).toBe(false);
   });
 });

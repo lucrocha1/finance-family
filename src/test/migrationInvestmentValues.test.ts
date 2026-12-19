@@ -22,7 +22,7 @@ it("investment_values: um ponto de valor por linha, apagado junto com o investim
   expect(t).toMatch(/user_id uuid not null default auth\.uid\(\)/i);
   expect(t).toMatch(/valor_em date not null/i);
   expect(t).toMatch(/valor numeric\(14,2\) not null check \(valor >= 0\)/i);
-  expect(t).toMatch(/check \(origem in \('manual','abertura','resgate'\)\)/i);
+  expect(t).toMatch(/check \(origem in \('manual','abertura','resgate','legado'\)\)/i);
   expect(t).toMatch(/transaction_id uuid references public\.transactions \(id\) on delete cascade/i);
   expect(sql()).toMatch(/create unique index \w+\s+on public\.investment_values \(investment_id, valor_em\)\s+where origem <> 'resgate'/i);
   expect(sql()).toMatch(/before update on public\.investment_values\s+for each row execute function public\.set_updated_at_timestamp\(\)/i);
@@ -52,7 +52,7 @@ it("_invest_recompute: ponto mais recente, movimentos registrados depois dele, e
 
 it("funções novas: rodam como dono, exigem login e ficam abertas ao app", () => {
   for (const [nome, assinatura] of [
-    ["invest_set_values", "date, jsonb"],
+    ["invest_set_values", "date, jsonb, date"],
     ["invest_delete_value", "uuid"],
     ["invest_create", "text, text, text, numeric, date, text, numeric, numeric, date, date"],
   ]) {
@@ -99,7 +99,7 @@ it("aporte continua nascendo pendente e só depois vira pago (o conserto de agos
 
 it("resgate vira ponto; confirmar leva o movimento para hoje; desfazer tira o ponto do resgate", () => {
   expect(fn("invest_redeem")).toMatch(/insert into public\.investment_values[\s\S]*'resgate', v_tx/i);
-  expect(fn("invest_settle")).toMatch(/update public\.investment_movements set date = current_date/i);
+  expect(fn("invest_settle")).toMatch(/update public\.investment_movements set date = v_hoje_em/i);
   const d = fn("invest_delete_movement");
   expect(d.search(/delete from public\.investment_values where transaction_id = p_transaction_id/i)).toBeGreaterThan(-1);
   expect(d.search(/delete from public\.investment_values/i)).toBeLessThan(d.search(/delete from public\.transactions/i));
@@ -120,4 +120,26 @@ it("os dois reparos estão lá, o de agosto antes do da abertura", () => {
 
 it("não cita família", () => {
   expect(sql()).not.toMatch(/family/i);
+});
+
+describe("pequenos acertos (19/12)", () => {
+  it("o primeiro ponto com data passada guarda antes o valor que o app tinha (legado), na data de hoje", () => {
+    const f = fn("invest_set_values");
+    expect(f).toMatch(/p_hoje date default null/i);
+    expect(f).toMatch(/v_hoje_em date := coalesce\(p_hoje, current_date\)/i);
+    expect(f).toMatch(/'legado'/);
+    expect(f.search(/'legado'/)).toBeLessThan(f.search(/'manual'\)/));
+  });
+  it("o limite do valor cabe no numeric(14,2)", () => expect(fn("invest_set_values")).toMatch(/v_valor > 999999999999\.99/i));
+  it("resgate e confirmação usam a data de hoje do app (o banco está em UTC); as versões antigas saem", () => {
+    expect(sql()).toMatch(/drop function if exists public\.invest_redeem\(uuid, uuid, numeric, numeric, text\);/i);
+    expect(sql()).toMatch(/drop function if exists public\.invest_settle\(uuid\);/i);
+    const r = fn("invest_redeem");
+    expect(r).toMatch(/p_description text default null, p_hoje date default null/i);
+    expect(r).not.toMatch(/current_date,/i);
+    expect(r).toMatch(/v_hoje_em, p_account_id/i);
+    expect(fn("invest_settle")).toMatch(/set status = 'paid', date = v_hoje_em/i);
+    expect(sql()).toMatch(/grant execute on function public\.invest_redeem\(uuid, uuid, numeric, numeric, text, date\) to authenticated/i);
+    expect(sql()).toMatch(/grant execute on function public\.invest_settle\(uuid, date\) to authenticated/i);
+  });
 });

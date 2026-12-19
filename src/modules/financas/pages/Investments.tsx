@@ -34,8 +34,9 @@ import { campo } from "@/modules/financas/components/transacoes/formulario";
 import { useInvestimentos } from "@/modules/financas/hooks/useInvestimentos";
 import {
   desatualizado,
-  diasDesdeAtualizacao,
+  diasSemConferir,
   encerrado,
+  pontosConferidos,
   proximoAporte,
   resumoCarteira,
   resumoInvestimento,
@@ -44,7 +45,7 @@ import {
   type Investimento,
   type Periodo,
 } from "@/modules/financas/lib/carteira";
-import { contribute, createInvestment, setValues } from "@/modules/financas/lib/invest";
+import { contribute, createInvestment, deleteInvestment, setValues } from "@/modules/financas/lib/invest";
 import type { PlannedItemRow } from "@/modules/financas/lib/plannedItems";
 import { cn } from "@/lib/utils";
 
@@ -71,7 +72,7 @@ const InvestmentsPage = () => {
   const abertos = useMemo(() => investimentos.filter((i) => !encerrado(i, movimentos)), [investimentos, movimentos]);
   const encerrados = useMemo(() => investimentos.filter((i) => encerrado(i, movimentos)), [investimentos, movimentos]);
   const pontosDe = (id: string) => pontos.filter((p) => p.investment_id === id);
-  const diasDe = (id: string) => diasDesdeAtualizacao(pontosDe(id), hojeIso);
+  const diasDe = (id: string) => diasSemConferir(pontosDe(id), movimentos.filter((m) => m.investment_id === id), hojeIso);
 
   const resumo = useMemo(() => resumoCarteira(investimentos, movimentos), [investimentos, movimentos]);
   const serie = useMemo(() => serieMensal(investimentos, movimentos, pontos, fotos, hojeIso, periodo), [investimentos, movimentos, pontos, fotos, hojeIso, periodo]);
@@ -79,7 +80,15 @@ const InvestmentsPage = () => {
   const proximos = ativas.map((r) => proximoAporte(r, hojeIso)).filter((d): d is string => d !== null).sort();
 
   const ordenados = useMemo(() => {
-    const comResumo = abertos.map((i) => ({ i, r: resumoInvestimento(i, movimentos), dias: diasDesdeAtualizacao(pontos.filter((p) => p.investment_id === i.id), hojeIso) }));
+    const comResumo = abertos.map((i) => ({
+      i,
+      r: resumoInvestimento(i, movimentos),
+      dias: diasSemConferir(
+        pontos.filter((p) => p.investment_id === i.id),
+        movimentos.filter((m) => m.investment_id === i.id),
+        hojeIso,
+      ),
+    }));
     return comResumo.sort((a, b) => {
       if (ordem === "nome") return a.i.name.localeCompare(b.i.name, "pt-BR");
       if (ordem === "rendimento") return (b.r.pct ?? Number.NEGATIVE_INFINITY) - (a.r.pct ?? Number.NEGATIVE_INFINITY);
@@ -93,7 +102,7 @@ const InvestmentsPage = () => {
       investimento={i}
       resumo={resumoInvestimento(i, movimentos)}
       dias={diasDe(i.id)}
-      ultimoPontoEm={ultimoPonto(pontosDe(i.id))?.valor_em ?? null}
+      ultimoPontoEm={ultimoPonto(pontosConferidos(pontosDe(i.id)))?.valor_em ?? null}
       recorrencia={ativas.find((r) => r.investment_id === i.id) ?? null}
       href={`/investments/${i.id}`}
     />
@@ -122,7 +131,12 @@ const InvestmentsPage = () => {
     }
     if (n.origem === "conta") {
       const aporte = await contribute({ investmentId: criado.id, accountId: n.contaId, amount: n.valor, date: n.data });
-      if (aporte.error) toast.error(`Investimento criado, mas o aporte não foi registrado: ${aporte.error}`);
+      if (aporte.error) {
+        // Sem o aporte, o investimento vazio sai de novo (como no Agendar de um planejado).
+        await deleteInvestment(criado.id);
+        toast.error(`Não foi possível registrar o aporte: ${aporte.error}`);
+        return false;
+      }
     }
     toast.success("Investimento criado");
     await recarregar();

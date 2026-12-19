@@ -143,7 +143,7 @@ export const TransacoesTabela = ({ rows, todayIso, total, startIndex, endIndex, 
                   {tx.investment_id ? (
                     <div className="flex justify-end">
                       <Link
-                        to="/investments"
+                        to={`/investments/${tx.investment_id}`}
                         onClick={(event) => event.stopPropagation()}
                         className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
                       >

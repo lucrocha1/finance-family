@@ -41,6 +41,8 @@ export type VisaoGeralData = {
   /** Investimentos e movimentos consolidados: o rendimento sai de resumoCarteira, como na tela Investimentos. */
   investments: Investimento[];
   investmentMovements: Movimento[];
+  /** false quando a leitura dos movimentos falhou (o painel usa a conta sem eles). */
+  investmentMovementsOk: boolean;
   paidMovements: PaidMovement[];
   debtPaymentTxIds: Set<string>;
 };
@@ -57,6 +59,7 @@ const EMPTY: Omit<VisaoGeralData, "loading" | "loaded"> = {
   scheduledMonth: [],
   investments: [],
   investmentMovements: [],
+  investmentMovementsOk: true,
   paidMovements: [],
   debtPaymentTxIds: new Set(),
 };
@@ -197,7 +200,8 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
         activeDebts: (debtsRes.data as ActiveDebt[] | null) ?? [],
         scheduledMonth: (schedMonthRes.data as ScheduledRow[] | null) ?? [],
         investments: ((investmentsRes.data as Record<string, unknown>[] | null) ?? []).map(paraInvestimento),
-        investmentMovements: invMovRes.data.map(paraMovimento),
+        investmentMovements: invMovRes.error ? [] : invMovRes.data.map(paraMovimento),
+        investmentMovementsOk: !invMovRes.error,
         paidMovements: ((paidRes.data as PaidRow[] | null) ?? []).map(toPaidMovement).filter((m): m is PaidMovement => m !== null),
         debtPaymentTxIds: new Set(((debtPaymentsRes.data as { transaction_id: string }[] | null) ?? []).map((row) => row.transaction_id)),
       });

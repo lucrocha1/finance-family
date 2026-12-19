@@ -10,7 +10,7 @@ import { iconeTipo, rotuloTipo } from "./tipos";
 type InvestimentoLinhaProps = {
   investimento: Investimento;
   resumo: ResumoInvestimento;
-  /** Dias desde o último ponto de valor; null sem nenhum. */
+  /** Dias sem conferir o valor (desde o último ponto; sem ponto, desde o começo). */
   dias: number | null;
   ultimoPontoEm: string | null;
   recorrencia: Recorrencia | null;
@@ -21,7 +21,7 @@ type InvestimentoLinhaProps = {
 export const InvestimentoLinha = ({ investimento, resumo, dias, ultimoPontoEm, recorrencia, href }: InvestimentoLinhaProps) => {
   const Icone = iconeTipo(investimento.type);
   const atrasado = desatualizado(dias);
-  const atualizacao = dias === null ? "sem valor conferido" : atrasado ? `há ${dias} dias` : `atualizado ${diaMes(ultimoPontoEm ?? "")}`;
+  const atualizacao = ultimoPontoEm === null ? "sem valor conferido" : atrasado ? `há ${dias} dias` : `atualizado ${diaMes(ultimoPontoEm)}`;
   const subtitulo = [rotuloTipo(investimento.type), investimento.institution].filter(Boolean).join(" · ");
   const rendimento = resumo.pct === null ? sinalBrl(resumo.rendimento) : `${sinalBrl(resumo.rendimento)} · ${sinalPct(resumo.pct)}`;
 

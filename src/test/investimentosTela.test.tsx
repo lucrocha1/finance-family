@@ -89,6 +89,21 @@ describe("InvestimentoLinha", () => {
     linha(null);
     expect(screen.getByText("sem valor conferido")).toHaveClass("text-warning");
   });
+  it("sem ponto mas começou há poucos dias: sem valor conferido, sem amarelo", () => {
+    render(
+      <MemoryRouter>
+        <InvestimentoLinha
+          investimento={inv("n", { name: "PETR4" })}
+          resumo={{ valor: 500, investido: 500, rendimento: 0, pct: 0, ganhoResgatado: 0, aportado: 500 }}
+          dias={3}
+          ultimoPontoEm={null}
+          recorrencia={null}
+          href="/investments/n"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("sem valor conferido")).not.toHaveClass("text-warning");
+  });
 });
 
 describe("PorTipo", () => {

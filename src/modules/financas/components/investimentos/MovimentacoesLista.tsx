@@ -32,7 +32,10 @@ type Pergunta = { titulo: string; texto: string; acao: string; fazer: () => Prom
 const POR_VEZ = 10;
 
 const titulo = (i: ItemHistorico) => {
-  if (i.tipo === "ponto") return i.ponto?.origem === "resgate" ? "Valor depois do resgate" : i.ponto?.origem === "abertura" ? "Valor no começo" : "Valor atualizado";
+  if (i.tipo === "ponto") {
+    const origem = i.ponto?.origem;
+    return origem === "resgate" ? "Valor depois do resgate" : origem === "abertura" ? "Valor no começo" : origem === "legado" ? "Valor que o app tinha" : "Valor atualizado";
+  }
   if (i.tipo === "abertura") return "Abertura";
   return i.tipo === "resgate" ? "Resgate" : "Aporte";
 };
@@ -51,7 +54,11 @@ export const MovimentacoesLista = ({ itens, contas, onDesfazer, onConfirmar, onC
 
   const detalhe = (i: ItemHistorico) => {
     const m = i.mov;
-    if (i.tipo === "ponto") return i.ponto?.origem === "resgate" ? "o valor confirmado no resgate" : "marcação do valor; não mexe em conta";
+    if (i.tipo === "ponto") {
+      if (i.ponto?.origem === "resgate") return "o valor confirmado no resgate";
+      if (i.ponto?.origem === "legado") return "guardado ao preencher um mês passado; não é valor conferido";
+      return "marcação do valor; não mexe em conta";
+    }
     if (!m) return "";
     if (m.kind === "abertura") return "o que já estava aplicado; não mexeu em conta";
     if (m.kind === "resgate") return `para a conta ${conta(m.account_id)}${Math.abs(m.realized_gain) > 0.004 ? ` · ganho de ${brl(m.realized_gain)}` : ""}`;
@@ -59,6 +66,15 @@ export const MovimentacoesLista = ({ itens, contas, onDesfazer, onConfirmar, onC
   };
 
   const perguntar = (p: Pergunta) => setPergunta(p);
+
+  // O que acontece com o valor de hoje ao apagar um ponto: só muda se for o mais recente e houver outro antes.
+  const pontosEmOrdem = itens.filter((i) => i.tipo === "ponto");
+  const efeitoDeApagar = (p: PontoValor) => {
+    const anterior = pontosEmOrdem[0]?.ponto?.id === p.id ? pontosEmOrdem[1] : undefined;
+    return anterior
+      ? `Ele sai do gráfico; o valor de hoje passa a vir do valor de ${dataCompleta(anterior.data)}.`
+      : "Ele sai do gráfico; o valor de hoje não muda.";
+  };
 
   const acoes = (i: ItemHistorico) => {
     const m = i.mov;
@@ -124,7 +140,7 @@ export const MovimentacoesLista = ({ itens, contas, onDesfazer, onConfirmar, onC
           className="h-8 rounded-full px-3 text-muted-foreground"
           aria-label={`Apagar o valor de ${data}`}
           onClick={() =>
-            perguntar({ titulo: `Apagar o valor de ${brl(p.valor)} de ${data}?`, texto: "Ele sai do gráfico; o valor de hoje passa a vir do ponto anterior.", acao: "Apagar valor", fazer: () => onApagar(p) })
+            perguntar({ titulo: `Apagar o valor de ${brl(p.valor)} de ${data}?`, texto: efeitoDeApagar(p), acao: "Apagar valor", fazer: () => onApagar(p) })
           }
         >
           <Trash2 className="mr-1 h-3.5 w-3.5" />

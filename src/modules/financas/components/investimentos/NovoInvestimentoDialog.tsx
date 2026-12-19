@@ -79,6 +79,7 @@ export const NovoInvestimentoDialog = ({ open, onOpenChange, contas, hojeIso, on
     if (nome.trim().length < 2) return "Dê um nome com pelo menos 2 letras";
     if (origem === "aplicado") {
       if (valorDe(aplicado) <= 0) return "Informe quanto já está aplicado";
+      if (valeEditado && !valeHoje) return "Informe quanto vale hoje";
       if (!desde || desde > hojeIso) return "A data não pode ser depois de hoje";
     } else {
       if (!contaId) return "Escolha a conta";

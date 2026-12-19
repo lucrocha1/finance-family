@@ -113,6 +113,21 @@ describe("AtualizarValoresDialog", () => {
     expect(screen.getByRole("button", { name: /Salvar/ })).toBeDisabled();
     expect(screen.getByText("0 de 2 preenchidos")).toBeInTheDocument();
   });
+  it("o valor que o app tinha (legado) não aparece como último valor conferido", () => {
+    render(
+      <AtualizarValoresDialog
+        open
+        onOpenChange={vi.fn()}
+        investimentos={[bitcoin]}
+        movimentos={movimentos}
+        pontos={[{ id: "lg", investment_id: "b", valor_em: "2026-12-18", valor: 5312.8, origem: "legado", updated_at: "2026-12-18T10:00:00Z", transaction_id: null }]}
+        fotos={[]}
+        hojeIso={HOJE}
+        onSalvar={vi.fn(async () => true)}
+      />,
+    );
+    expect(screen.getByText("sem valor conferido")).toBeInTheDocument();
+  });
   it("só um investimento, pela tela dele", () => {
     abrir({ somente: "t" });
     expect(screen.getByLabelText("Valor de Tesouro Selic 2029")).toBeInTheDocument();
@@ -153,6 +168,15 @@ describe("NovoInvestimentoDialog", () => {
     await waitFor(() =>
       expect(onCriar).toHaveBeenCalledWith(expect.objectContaining({ nome: "PETR4", tipo: "stocks", origem: "conta", contaId: "nubank", valor: 500, data: HOJE })),
     );
+  });
+  it("não cria com o valor de hoje apagado", async () => {
+    const onCriar = abrir();
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "CDB Inter" } });
+    fireEvent.change(screen.getByLabelText("Quanto aplicou"), { target: { value: "100000" } });
+    fireEvent.change(screen.getByLabelText("Quanto vale hoje"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar investimento" }));
+    expect(await screen.findByText("Informe quanto vale hoje")).toBeInTheDocument();
+    expect(onCriar).not.toHaveBeenCalled();
   });
   it("valida o nome e a data da meta", async () => {
     const onCriar = abrir();

@@ -17,12 +17,14 @@ const m = vi.hoisted(() => ({
   setValues: vi.fn(async () => ({ gravados: 1 })),
   createInvestment: vi.fn(async () => ({ id: "novo" })),
   contribute: vi.fn(async () => ({})),
+  deleteInvestment: vi.fn(async () => ({})),
 }));
 vi.mock("@/modules/financas/hooks/useInvestimentos", () => ({ useInvestimentos: () => m.estado }));
 vi.mock("@/modules/financas/lib/invest", () => ({
   setValues: m.setValues,
   createInvestment: m.createInvestment,
   contribute: m.contribute,
+  deleteInvestment: m.deleteInvestment,
   redeem: vi.fn(),
   createRecurrence: vi.fn(),
   runRecurrences: vi.fn(),
@@ -125,7 +127,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 18, 12));
   m.estado = base();
-  for (const f of [m.recarregar, m.setValues, m.createInvestment, m.contribute]) f.mockClear();
+  for (const f of [m.recarregar, m.setValues, m.createInvestment, m.contribute, m.deleteInvestment]) f.mockClear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -204,6 +206,18 @@ it("novo investimento saindo de uma conta: cria vazio e aporta", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Criar investimento" }));
   await waitFor(() => expect(m.contribute).toHaveBeenCalledWith({ investmentId: "novo", accountId: "nubank", amount: 500, date: "2026-12-18" }));
   expect(m.createInvestment).toHaveBeenCalledWith(expect.objectContaining({ aplicado: 0, valeHoje: null }));
+});
+
+it("aporte recusado ao criar saindo de uma conta: desfaz o investimento vazio e a janela fica aberta", async () => {
+  m.contribute.mockResolvedValueOnce({ error: "conta invalida ou nao e sua" });
+  abrir();
+  fireEvent.click(screen.getByRole("button", { name: "Novo investimento" }));
+  fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: "PETR4" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sai de uma conta agora" }));
+  fireEvent.change(screen.getByLabelText("Valor do aporte"), { target: { value: "50000" } });
+  fireEvent.click(screen.getByRole("button", { name: "Criar investimento" }));
+  await waitFor(() => expect(m.deleteInvestment).toHaveBeenCalledWith("novo"));
+  expect(screen.getByRole("button", { name: "Criar investimento" })).toBeInTheDocument();
 });
 
 it("Planejados: a lista de hoje, com Agendar", () => {
