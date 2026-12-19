@@ -1,7 +1,7 @@
 # Flow — sistema pessoal
 
 ## O que é
-Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app de finanças "Finance Family". O roteiro das fases está em `docs/roteiro.md`. Hoje existem os módulos Finanças, Metas (só a tela Metas do ano) e Tarefas.
+Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app de finanças "Finance Family". O roteiro das fases está em `docs/roteiro.md`. Hoje existem os módulos Finanças, Metas (só a tela Metas do ano), Tarefas e Hábitos (com Métricas).
 
 É um sistema de uma pessoa só: não há família, membros nem cadastro aberto (novas contas ficam desligadas no Supabase). Os dados são isolados **por usuário** (RLS `user_id = auth.uid()`).
 
@@ -29,12 +29,13 @@ O código é dividido por módulo (Finanças, e depois Tarefas, Notas, Hábitos.
 
 **Pastas:**
 - `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje existem `src/modules/financas/` e `src/modules/metas/` (a tela Metas do ano, em `/metas`; o Orçamento ficou em Finanças, em `/goals`) e `src/modules/tarefas/` (Tarefas em `/tarefas` e Projetos em `/tarefas/projetos`; as áreas são um filtro dentro dessas telas, sem tela própria; um projeto pode ter entregáveis, opcionais, que agrupam as tarefas dele).
+- `src/modules/habitos/` — Hábitos (`/habitos`, no espaço Tarefas & Projetos, com a aba Meditar: cronômetro livre ou com tempo) e Métricas (`/metricas`: cronômetros de Trabalho e Estudo, minutos de meditação, gráfico da semana e as sessões do dia, que podem ser corrigidas ou lançadas à mão). Trabalho e estudo são só cronômetro, não hábitos. O `CronometroProvider` (`hooks/useCronometro.tsx`) é montado pelo `App.tsx` em volta do `AppLayout`: só um cronômetro roda por vez, e o tempo na tela é sempre agora menos o início.
 - `src/modules/financas/FinancasEmSegundoPlano.tsx` — o que Finanças faz sozinha ao entrar no app, sem tela (gerar as transações recorrentes). O `App.tsx` monta dentro da rota protegida.
 - `src/components/ui/` — primitivos do shadcn, só os usados. Precisou de outro: `npx shadcn add`.
 - `src/components/base/` — componentes base do Flow (abaixo).
-- `src/components/layout/` — `AppLayout`: menu lateral com o sino (`NotificationsMenu`) no topo e a conta (`AccountMenu`: Perfil, Configurações, Sair) no pé. No computador não há barra de cima: o título da tela é um `h1` só para o leitor de tela. No celular a barra de cima tem o botão do menu, o título e o sino.
+- `src/components/layout/` — `AppLayout`: menu lateral com o sino (`NotificationsMenu`) no topo e a conta (`AccountMenu`: Perfil, Configurações, Sair) no pé. No computador não há barra de cima: o título da tela é um `h1` só para o leitor de tela. No celular a barra de cima tem o botão do menu, o título e o sino. O `AppLayout` recebe o encaixe `menuExtra` (função com `compacto`): é onde entra o selo do cronômetro (`SeloDoCronometro`), no computador numa linha abaixo da logo, no celular na barra de cima, antes do sino.
 - `src/components/layout/navigation.ts` — o mapa do Flow: espaços, telas, endereços e situação (`pronto` ou `em-breve`, com a fase e o que vai ter). O menu (`SidebarNav`), o título do cabeçalho, as rotas em breve, a tela `src/pages/EmBreve.tsx` e o Ctrl+K leem daqui. Tela nova: mudar a linha dela para `pronto` e ligar a rota no `App.tsx`.
-- `src/lib/`, `src/hooks/` — o que é de todos: cores e gráficos, formatação, `authGuard`, PWA, notificações. Para onde leva um aviso: `notificationLink` (`src/lib/notificationLink.ts`); os avisos de meta vão para `/metas`, também os já gravados com `/goals` (que hoje é o Orçamento).
+- `src/lib/`, `src/hooks/` — o que é de todos: cores e gráficos, formatação, `authGuard`, PWA, notificações. Para onde leva um aviso: `notificationLink` (`src/lib/notificationLink.ts`); os avisos de meta vão para `/metas`, também os já gravados com `/goals` (que hoje é o Orçamento). Peças que Tarefas e Hábitos dividem: `usePreferencia`, `useLista` (com `soAsChaves`), `useItemNaRota(parametro)` (`src/hooks/`) e `enterQueConfirma` (`src/lib/teclado.ts`).
 - `src/pages/` — telas do app, fora dos módulos: Login, Configurações (`Settings`), Em breve, 404 e `Index`.
 - `src/contexts/AuthContext.tsx` — autenticação (user, session, profile)
 - `src/components/auth/ProtectedRoute.tsx` — `ProtectedRoute` (exige login) e `PublicAuthRoute` (logado vai ao Dashboard)
@@ -89,11 +90,13 @@ Referência visual: `docs/design/flow-referencia.html`. Tudo em `src/index.css`:
 **Marca:** `FlowWordmark` e `FlowMark` em `src/components/brand/FlowLogo.tsx` (SVG em `currentColor`).
 
 ## Tabelas no Supabase
-profiles, categories, accounts, cards, card_benefits, card_benefit_uses, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, areas, projects, deliverables, tasks, task_checklist_items
+profiles, categories, accounts, cards, card_benefits, card_benefit_uses, transactions, scheduled_payments, debts, debt_payments, investments, budgets, goals, goal_contributions, areas, projects, deliverables, tasks, task_checklist_items, habits, habit_days, metric_entries
 
 Cartões: `card_benefits` guarda os benefícios de cada cartão (um bloco por tipo, campos do tipo em `dados`) e `card_benefit_uses` os usos da sala VIP. O limite usado soma tudo o que não foi pago (`computeSpentByCard`), e a fatura é chamada pelo dia do fechamento (`lib/faturas.ts`).
 
 Tarefas: a função `conclude_project` conclui o projeto e cancela as tarefas que sobraram. A repetição de tarefa (criar a próxima) roda num gatilho do banco, não no app. A próxima copia também o entregável (migration `20261218110000_entregaveis_repeticao.sql`). Entregáveis (`deliverables`) são de um projeto (nome, prazo opcional, posição); `tasks.deliverable_id` tem chave composta com `project_id`, então a tarefa só aponta para entregável do mesmo projeto.
+
+Hábitos: `habit_days` guarda só os dias em que o hábito está `fazendo` ou `feito`; a fazer é não ter linha. `metric_entries` tem uma linha por sessão de Trabalho, Estudo ou Meditação (ou um lançamento à mão, com `value`), e só um cronômetro roda por usuário (índice único). Para ligar um cronômetro, use a função `start_metric_timer`, que fecha o que estava rodando e abre o novo numa chamada só. A meditação marca o hábito ligado a ela num gatilho do banco (`metric_entries_mark_meditation`): fazendo enquanto roda, feito quando termina ou é lançada à mão. Migration `20261218150000_habitos_metricas.sql`.
 
 `csv_imports` ficou sem uso pelo app: o Importar CSV saiu em 16/12/2026.
 

@@ -1,6 +1,6 @@
 # Roteiro: de Finance Family a sistema pessoal
 
-Atualizado em 17/12/2026.
+Atualizado em 18/12/2026.
 
 ## O que é
 
@@ -42,7 +42,7 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | # | Fase | O que entra | Tamanho |
 |---|------|-------------|---------|
 | 0 | Fundação | nome, logo, paleta, tipografia e design system; família removida; navegação por espaços e Ctrl+K; código por módulo; componentes base; Tailwind 4; limpeza do que sobrou do Lovable; CLAUDE.md atualizado; financeiro com a nova identidade | G |
-| 1 | Tarefas, Hábitos & Hoje | quatro partes, cada uma com o seu desenho e o seu plano: (1) Tarefas, Projetos e Áreas: componentes base de lista, quadro e painel de detalhes, áreas como filtro, projetos, tarefas (lista e quadro), recorrência e checklist; (2) Hábitos, Métricas e o cronômetro; (3) Hoje, com a % de tarefas feitas no dia; (4) Inbox, que pode ir com o MCP | G |
+| 1 | Tarefas, Hábitos & Hoje | quatro partes, cada uma com o seu desenho e o seu plano: (1) Tarefas, Projetos e Áreas: componentes base de lista, quadro e painel de detalhes, áreas como filtro, projetos, tarefas (lista e quadro), recorrência e checklist; (2) Hábitos, Métricas e o cronômetro, feita em 18/12/2026; (3) Hoje, com a % de tarefas feitas no dia; (4) Inbox, que pode ir com o MCP | G |
 | 2 | MCP v1 | captura no Inbox, tarefas e consultas ao financeiro | M |
 | 3 | Esportes & o resto das métricas | hábitos com sequência de dias e métricas do dia (a base vem da Fase 1); dieta (sim/não); esportes: academia (treino e carga de cada máquina), jiu-jitsu, corpo (peso e % de gordura do dia) e performance; histórico e gráficos; ferramentas no MCP | M |
 | 4 | Financeiro (ajuste) | quebrar as telas gigantes (Metas 1.672 linhas, Transações 1.508, Dashboard 1.201), polir o visual, ferramentas no MCP | M |
@@ -63,7 +63,7 @@ pagamentos", para não confundir com o espaço Agenda. "Metas & Orçamento" viro
 as metas financeiras foram para "Metas do ano", no espaço Metas (16/12/2026). A agenda de pagamentos passa
 a fazer parte do módulo Agenda na Fase 6; as Metas ganham o resto (metas pessoais, revisões) na Fase 9.
 "Hábitos & Métricas" virou "Métricas" e os Hábitos foram para Tarefas & Projetos (17/12/2026). As horas de
-trabalho e de estudo vão por um cronômetro.
+trabalho e de estudo são só cronômetro na Métricas, não hábitos.
 
 ## Fase 0 em partes
 
