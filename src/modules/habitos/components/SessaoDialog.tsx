@@ -237,7 +237,8 @@ export const SessaoDialog = (props: Props) => {
             </p>
           )}
           {encosta && (
-            <p role="status" className="text-xs text-warning">Esta sessão encosta em outra.
+            <p role="status" className="text-xs text-warning">
+              Esta sessão encosta em outra.
             </p>
           )}
         </div>

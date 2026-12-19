@@ -295,8 +295,22 @@ describe("SessaoDialog", () => {
     await montar(
       <SessaoDialog aberto onFechar={onFechar} agoraMs={AGORA} modo="editar" registro={r} dia="2026-12-18" outras={[]} onSalvar={onSalvar} />,
     );
+    mudarHora("Fim", "12:30");
     await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
     await waitFor(() => expect(onFechar).toHaveBeenCalled());
+    expect(onSalvar).toHaveBeenCalledTimes(1);
+  });
+
+  it("salvar sem mudar nada fecha sem chamar onSalvar", async () => {
+    const onFechar = vi.fn();
+    const onSalvar = vi.fn().mockResolvedValue(true);
+    const r = sessao("f", local(18, 9, 0), local(18, 12, 10));
+    await montar(
+      <SessaoDialog aberto onFechar={onFechar} agoraMs={AGORA} modo="editar" registro={r} dia="2026-12-18" outras={[]} onSalvar={onSalvar} />,
+    );
+    await agir(() => fireEvent.click(screen.getByRole("button", { name: "Salvar" })));
+    expect(onSalvar).not.toHaveBeenCalled();
+    expect(onFechar).toHaveBeenCalledTimes(1);
   });
 
   it("lançar 2h de estudo salva value 120", async () => {
