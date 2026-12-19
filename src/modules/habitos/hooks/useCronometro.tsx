@@ -36,6 +36,9 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
   const jaLeu = useRef(false);
   // Id da meditação vencida que já está sendo fechada: o relógio não dispara o fechamento de novo.
   const fechando = useRef<string | null>(null);
+  // Id da meditação vencida cujo fechamento falhou: o relógio não insiste a cada segundo; uma releitura
+  // aceita limpa isto e tenta de novo.
+  const falhou = useRef<string | null>(null);
 
   const definir = useCallback((e: MetricEntry | null) => {
     ref.current = e;
@@ -49,13 +52,20 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
     async (e: MetricEntry, fim: string) => {
       if (fechando.current === e.id) return;
       fechando.current = e.id;
-      const { error } = await supabase.from("metric_entries").update({ ended_at: fim }).eq("id", e.id).is("ended_at", null);
-      if (error) {
-        toast.error(ERRO);
-        return;
+      try {
+        const { error } = await supabase.from("metric_entries").update({ ended_at: fim }).eq("id", e.id).is("ended_at", null);
+        if (error) {
+          falhou.current = e.id;
+          toast.error(ERRO);
+          return;
+        }
+        falhou.current = null;
+        ++pedido.current;
+        if (ref.current?.id === e.id) definir(null);
+        subir();
+      } finally {
+        fechando.current = null;
       }
-      if (ref.current?.id === e.id) definir(null);
-      subir();
     },
     [definir, subir],
   );
@@ -73,9 +83,10 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
     setAgoraMs(agora);
     const lido = ((data ?? []) as MetricEntry[])[0] ?? null;
     const antes = ref.current;
-    if (lido?.id !== fechando.current) fechando.current = null;
+    falhou.current = null;
     const fim = lido ? fimDaMeditacaoVencida(lido, agora) : null;
     if (lido && fim) {
+      jaLeu.current = true;
       definir(lido);
       await fecharVencida(lido, fim);
       return;
@@ -109,7 +120,7 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
       setAgoraMs(agora);
       const atual = ref.current;
       const fim = atual ? fimDaMeditacaoVencida(atual, agora) : null;
-      if (atual && fim) void fecharVencida(atual, fim);
+      if (atual && fim && falhou.current !== atual.id) void fecharVencida(atual, fim);
     }, 1000);
     return () => clearInterval(t);
   }, [idRodando, fecharVencida]);
@@ -151,12 +162,14 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
     fechando.current = e.id;
     definir(null);
     const { error } = await supabase.from("metric_entries").update({ ended_at: fim }).eq("id", e.id).is("ended_at", null);
+    fechando.current = null;
     if (error) {
-      fechando.current = null;
       if (!ref.current) definir(e);
       toast.error(ERRO);
       return;
     }
+    // Uma releitura que começou durante a gravação pode ter lido o registro ainda aberto: descarta.
+    ++pedido.current;
     subir();
   }, [user?.id, definir, subir]);
 
@@ -167,13 +180,14 @@ export function CronometroProvider({ children }: { children: ReactNode }) {
     ++pedido.current;
     fechando.current = e.id;
     definir(null);
-    const { error } = await supabase.from("metric_entries").delete().eq("id", e.id);
+    const { error } = await supabase.from("metric_entries").delete().eq("id", e.id).is("ended_at", null);
+    fechando.current = null;
     if (error) {
-      fechando.current = null;
       if (!ref.current) definir(e);
       toast.error(ERRO);
       return;
     }
+    ++pedido.current;
     subir();
   }, [user?.id, definir, subir]);
 

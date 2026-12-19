@@ -107,10 +107,14 @@ describe("CronometroProvider", () => {
     // Outro aparelho começou uma sessão enquanto o app estava escondido.
     db.rows.metric_entries = [registro({ id: "r2", metric: "estudo" })];
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-    await act(async () => {
-      document.dispatchEvent(new Event("visibilitychange"));
-      await vi.advanceTimersByTimeAsync(0);
-    });
+    try {
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+    }
     expect(selects("metric_entries")).toBe(2);
     expect(result.current.rodando?.id).toBe("r2");
     expect(result.current.versao).toBe(1);
@@ -161,6 +165,88 @@ describe("CronometroProvider", () => {
     await act(async () => { solta(); await vi.advanceTimersByTimeAsync(0); });
     expect(result.current.rodando).toBeNull();
     expect(result.current.versao).toBe(1);
+  });
+
+  it("fechamento que falha tenta de novo na releitura, não no relógio", async () => {
+    relogioFalso();
+    const inicio = minAtras(30);
+    db.rows.metric_entries = [registro({ metric: "meditacao", started_at: inicio, planned_minutes: 10 })];
+    let falhar = true;
+    db.responder = (c) => (c.op === "update" ? { data: null, error: falhar ? { message: "fora do ar" } : null } : undefined);
+    const { result } = renderHook(() => useCronometro(), { wrapper });
+    await passar(0);
+    expect(updates()).toHaveLength(1);
+    expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
+    expect(result.current.rodando?.id).toBe("r1");
+    // O relógio não insiste a cada segundo.
+    await passar(3000);
+    expect(updates()).toHaveLength(1);
+    // Voltando a olhar o app, tenta de novo e fecha.
+    falhar = false;
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(updates()).toHaveLength(2);
+    expect(updates()[1].payload).toEqual(updates()[0].payload);
+    expect(result.current.rodando).toBeNull();
+  });
+
+  it("depois de fechar a vencida na primeira leitura, a mudança seguinte sobe a versão", async () => {
+    relogioFalso();
+    db.rows.metric_entries = [registro({ metric: "meditacao", started_at: minAtras(30), planned_minutes: 10 })];
+    const { result } = renderHook(() => useCronometro(), { wrapper });
+    await passar(0);
+    expect(result.current.versao).toBe(1);
+    db.responder = (c) => (c.op === "select" ? { data: [registro({ id: "r8", metric: "estudo" })], error: null } : undefined);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.rodando?.id).toBe("r8");
+    expect(result.current.versao).toBe(2);
+  });
+
+  it("o relógio só anda enquanto há um rodando", async () => {
+    relogioFalso();
+    const { result, unmount } = renderHook(() => useCronometro(), { wrapper });
+    await passar(3000);
+    expect(vi.getTimerCount()).toBe(0);
+    db.rpc.mockResolvedValue({ data: registro({ id: "r4", started_at: AGORA.toISOString() }), error: null });
+    await act(async () => { await result.current.iniciar("trabalho"); });
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => { await result.current.parar(); });
+    expect(vi.getTimerCount()).toBe(0);
+    unmount();
+  });
+
+  it("uma releitura que lê o registro parado durante a gravação é descartada", async () => {
+    relogioFalso();
+    db.rows.metric_entries = [registro()];
+    const { result } = renderHook(() => useCronometro(), { wrapper });
+    await passar(0);
+    let solta: () => void = () => {};
+    const segurada = new Promise<Resposta>((r) => { solta = () => r({ data: null, error: null }); });
+    let seguraLeitura: () => void = () => {};
+    const leitura = new Promise<Resposta>((r) => { seguraLeitura = () => r({ data: [registro()], error: null }); });
+    db.responder = (c) => (c.op === "update" ? segurada : c.op === "select" ? leitura : undefined);
+    let parando: Promise<void> = Promise.resolve();
+    let relendo: Promise<void> = Promise.resolve();
+    act(() => { parando = result.current.parar(); });
+    act(() => { relendo = result.current.recarregar(); });
+    await act(async () => { solta(); await parando; });
+    await act(async () => { seguraLeitura(); await relendo; });
+    expect(result.current.rodando).toBeNull();
+  });
+
+  it("cancelar só apaga o que ainda está rodando", async () => {
+    relogioFalso();
+    db.rows.metric_entries = [registro()];
+    const { result } = renderHook(() => useCronometro(), { wrapper });
+    await passar(0);
+    await act(async () => { await result.current.cancelar(); });
+    const apagou = db.calls.find((c) => c.table === "metric_entries" && c.op === "delete");
+    expect(apagou?.filters).toMatchObject({ "eq:id": "r1", "is:ended_at": null });
   });
 
   it("parar numa meditação vencida grava o fim previsto, não agora", async () => {
@@ -279,6 +365,70 @@ describe("useHabitos", () => {
     expect(result.current.dias).toEqual([expect.objectContaining({ id: "d1", status: "fazendo" })]);
     expect(toastError).toHaveBeenCalledTimes(2);
     expect(toastError).toHaveBeenCalledWith("Não deu para salvar. Tente de novo.");
+  });
+
+  it("duas marcações seguidas no mesmo dia: vale a segunda, mesmo com a primeira chegando por último", async () => {
+    db.rows.habits = [habito()];
+    const { result } = renderHook(() => useHabitos(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let solta: () => void = () => {};
+    const primeira = new Promise<Resposta>((r) => { solta = () => r({ data: { id: "d1", habit_id: "h1", day: "2026-12-18", status: "feito" }, error: null }); });
+    db.responder = (c) => {
+      if (c.op !== "upsert") return undefined;
+      const status = (c.payload as { status: string }).status;
+      return status === "feito" ? primeira : { data: { id: "d1", habit_id: "h1", day: "2026-12-18", status }, error: null };
+    };
+    let a: Promise<void> = Promise.resolve();
+    act(() => { a = result.current.marcar("h1", "2026-12-18", "feito"); });
+    await act(async () => { await result.current.marcar("h1", "2026-12-18", "fazendo"); });
+    await act(async () => { solta(); await a; });
+    expect(result.current.dias).toEqual([expect.objectContaining({ status: "fazendo" })]);
+  });
+
+  it("a primeira marcação que falha, depois da segunda, não desfaz a segunda", async () => {
+    db.rows.habits = [habito()];
+    const { result } = renderHook(() => useHabitos(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let falha: () => void = () => {};
+    const primeira = new Promise<Resposta>((r) => { falha = () => r({ data: null, error: { message: "negado" } }); });
+    db.responder = (c) => {
+      if (c.op !== "upsert") return undefined;
+      const status = (c.payload as { status: string }).status;
+      return status === "feito" ? primeira : { data: { id: "d1", habit_id: "h1", day: "2026-12-18", status }, error: null };
+    };
+    let a: Promise<void> = Promise.resolve();
+    act(() => { a = result.current.marcar("h1", "2026-12-18", "feito"); });
+    await act(async () => { await result.current.marcar("h1", "2026-12-18", "fazendo"); });
+    await act(async () => { falha(); await a; });
+    expect(result.current.dias).toEqual([expect.objectContaining({ status: "fazendo" })]);
+  });
+
+  it("uma releitura durante a gravação não faz a marca sumir", async () => {
+    db.rows.habits = [habito()];
+    const { result } = renderHook(() => ({ h: useHabitos(), c: useCronometro() }), { wrapper });
+    await waitFor(() => expect(result.current.h.loading).toBe(false));
+    let solta: () => void = () => {};
+    const segurada = new Promise<Resposta>((r) => { solta = () => r({ data: { id: "d1", habit_id: "h1", day: "2026-12-18", status: "feito" }, error: null }); });
+    db.responder = (c) => (c.op === "upsert" ? segurada : undefined);
+    let a: Promise<void> = Promise.resolve();
+    act(() => { a = result.current.h.marcar("h1", "2026-12-18", "feito"); });
+    // A releitura das marcações (o banco ainda não tem a linha) apaga a otimista.
+    await act(async () => { await result.current.h.recarregar(); });
+    expect(result.current.h.dias).toHaveLength(0);
+    await act(async () => { solta(); await a; });
+    expect(result.current.h.dias).toEqual([expect.objectContaining({ status: "feito" })]);
+  });
+
+  it("loading só termina depois das marcações", async () => {
+    db.rows.habits = [habito()];
+    let solta: () => void = () => {};
+    const dias = new Promise<Resposta>((r) => { solta = () => r({ data: [], error: null }); });
+    db.responder = (c) => (c.table === "habit_days" && c.op === "select" ? dias : undefined);
+    const { result } = renderHook(() => useHabitos(), { wrapper });
+    await waitFor(() => expect(result.current.habitos).toHaveLength(1));
+    expect(result.current.loading).toBe(true);
+    await act(async () => { solta(); await dias; });
+    expect(result.current.loading).toBe(false);
   });
 
   it("lê as marcações desde 34 dias atrás e relê quando o cronômetro muda", async () => {
@@ -418,6 +568,20 @@ describe("useRegistros", () => {
     expect(ok).toBe(true);
     expect(db.calls.find((c) => c.op === "insert")?.payload).toEqual({ metric: "estudo", day: "2026-12-18", value: 120 });
     expect(result.current.registros.map((r) => r.id)).toEqual(["n1"]);
+  });
+
+  it("lançar usa o intervalo de agora, não o do desenho em que foi chamado", async () => {
+    let solta: () => void = () => {};
+    const segurada = new Promise<Resposta>((r) => { solta = () => r({ data: sem({ id: "n2", day: "2026-12-25", started_at: null, ended_at: null, value: 30 }), error: null }); });
+    db.responder = (c) => (c.op === "insert" ? segurada : c.op === "select" ? { data: [], error: null } : undefined);
+    const { result, rerender } = renderHook(({ de, ate }) => useRegistros({ de, ate }), { wrapper, initialProps: { de: "2026-12-14", ate: "2026-12-20" } });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let p: Promise<boolean> = Promise.resolve(false);
+    act(() => { p = result.current.lancar({ metric: "estudo", day: "2026-12-25", value: 30 }); });
+    rerender({ de: "2026-12-21", ate: "2026-12-27" });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { solta(); await p; });
+    expect(result.current.registros.map((r) => r.id)).toEqual(["n2"]);
   });
 
   it("editar que falha volta só o que mudou", async () => {

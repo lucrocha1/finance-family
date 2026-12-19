@@ -28,7 +28,11 @@ export function useHabitos() {
   const { versao } = useCronometro();
   const [todos, refHabitos, mudarHabitos] = useLista<Habit>();
   const [dias, refDias, mudarDias] = useLista<HabitDay>();
-  const [loading, setLoading] = useState(true);
+  const [leuHabitos, setLeuHabitos] = useState(false);
+  const [leuDias, setLeuDias] = useState(false);
+  const loading = !(leuHabitos && leuDias);
+  // Última chamada de `marcar` por (hábito, dia): só ela aplica ou desfaz o seu resultado.
+  const marcas = useRef(new Map<string, number>());
   const pedidoHabitos = useRef(0);
   const pedidoDias = useRef(0);
   const desde = isoDoDia(subDays(hoje, DIAS_LIDOS));
@@ -39,6 +43,7 @@ export function useHabitos() {
     if (meu !== pedidoHabitos.current) return;
     if (error) toast.error("Não deu para carregar os hábitos.");
     else mudarHabitos(() => (data ?? []) as Habit[]);
+    setLeuHabitos(true);
   }, [mudarHabitos]);
 
   const recarregarDias = useCallback(async () => {
@@ -47,15 +52,15 @@ export function useHabitos() {
     if (meu !== pedidoDias.current) return;
     if (error) toast.error("Não deu para carregar as marcações.");
     else mudarDias(() => (data ?? []) as HabitDay[]);
+    setLeuDias(true);
   }, [desde, mudarDias]);
 
   const recarregar = useCallback(async () => {
     await Promise.all([recarregarHabitos(), recarregarDias()]);
-    setLoading(false);
   }, [recarregarHabitos, recarregarDias]);
 
   useEffect(() => {
-    void recarregarHabitos().then(() => setLoading(false));
+    void recarregarHabitos();
   }, [recarregarHabitos]);
 
   // A meditação marca o hábito pelo banco: relê as marcações a cada mudança do cronômetro e na virada do dia.
@@ -129,8 +134,15 @@ export function useHabitos() {
   const marcar = async (habitId: string, dia: string, situacao: SituacaoDoDia) => {
     if (!requireUser(user?.id)) return;
     const mesmo = (d: HabitDay) => d.habit_id === habitId && d.day === dia;
+    const chave = `${habitId}|${dia}`;
+    const meu = (marcas.current.get(chave) ?? 0) + 1;
+    marcas.current.set(chave, meu);
+    const aindaMinha = () => marcas.current.get(chave) === meu;
     const antes = refDias.current.find(mesmo);
-    const volta = () => mudarDias((l) => (antes ? [...l.filter((d) => !mesmo(d)), antes] : l.filter((d) => !mesmo(d))));
+    const volta = () => {
+      if (!aindaMinha()) return;
+      mudarDias((l) => (antes ? [...l.filter((d) => !mesmo(d)), antes] : l.filter((d) => !mesmo(d))));
+    };
     if (situacao === "a_fazer") {
       mudarDias((l) => l.filter((d) => !mesmo(d)));
       const { error } = await supabase.from("habit_days").delete().eq("habit_id", habitId).eq("day", dia);
@@ -152,7 +164,8 @@ export function useHabitos() {
       toast.error(ERRO);
       return;
     }
-    if (data) mudarDias((l) => l.map((d) => (mesmo(d) ? (data as HabitDay) : d)));
+    // Põe a linha do servidor na lista (mesmo que uma releitura tenha tirado a otimista); uma marca mais nova vale mais.
+    if (data && aindaMinha()) mudarDias((l) => [...l.filter((d) => !mesmo(d)), data as HabitDay]);
   };
 
   // Total de dias feitos (a lista só guarda 34 dias): é o número da confirmação de apagar.

@@ -23,6 +23,11 @@ export function useRegistros({ de, ate }: { de: string; ate: string }) {
   const [loading, setLoading] = useState(true);
   const pedido = useRef(0);
   const chave = useRef("");
+  // O intervalo de agora (não o do desenho em que `lancar` foi chamado).
+  const faixa = useRef({ de, ate });
+  useEffect(() => {
+    faixa.current = { de, ate };
+  }, [de, ate]);
 
   const recarregar = useCallback(async () => {
     const meu = ++pedido.current;
@@ -49,7 +54,7 @@ export function useRegistros({ de, ate }: { de: string; ate: string }) {
     void recarregar();
   }, [recarregar, versao]);
 
-  const dentro = (dia: string) => dia >= de && dia <= ate;
+  const dentro = (dia: string) => dia >= faixa.current.de && dia <= faixa.current.ate;
 
   const lancar = async (n: { metric: Metrica; day: string; value: number }): Promise<boolean> => {
     if (!requireUser(user?.id)) return false;
