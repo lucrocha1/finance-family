@@ -48,6 +48,7 @@ it("checagens do desenho", () => {
   expect(body).toContain("'trabalho','estudo','meditacao'");
   expect(body).toContain("weekdays <@ '{1,2,3,4,5,6,7}'");
   expect(body).toContain("planned_minutes between 1 and 180");
+  expect(body).toContain("planned_minutes is null or");
   expect(body).toContain("started_at is not null or value is not null");
   expect(body).toContain("ended_at > started_at");
 });
@@ -70,6 +71,9 @@ it("o dia da sessão é o de São Paulo", () => {
 it("a meditação marca o hábito", () => {
   expect(sql()).toMatch(/after insert or update or delete on public\.metric_entries/i);
   expect(sql()).toContain("on conflict (habit_id, day)");
+  expect(sql()).toMatch(/on conflict \(habit_id, day\) do nothing/);
+  expect(sql()).toContain("where habit_days.status <> 'feito'");
+  expect(sql()).toMatch(/delete from public\.habit_days where habit_id = h and day = r\.day and status = 'fazendo'/);
 });
 
 it("ligar é uma função só", () => {

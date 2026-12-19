@@ -43,10 +43,11 @@ create table public.metric_entries (
   day date not null,
   started_at timestamptz,
   ended_at timestamptz,
-  planned_minutes int check (planned_minutes between 1 and 180 and metric = 'meditacao'),
+  planned_minutes int,
   value numeric check (value is null or value > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint metric_entries_planned_minutes_check check (planned_minutes is null or (planned_minutes between 1 and 180 and metric = 'meditacao')),
   constraint metric_entries_start_or_value check (started_at is not null or value is not null),
   constraint metric_entries_end_after_start check (ended_at is null or (started_at is not null and ended_at > started_at))
 );
@@ -150,6 +151,11 @@ begin
     return null;
   end if;
 
+  -- Início de uma sessão rodando movido para outro dia: tira o fazendo que ficou no dia antigo.
+  if tg_op = 'UPDATE' and old.started_at is not null and old.ended_at is null and old.day <> new.day then
+    delete from public.habit_days where habit_id = h and day = old.day and status = 'fazendo';
+  end if;
+
   if tg_op = 'DELETE' then
     if r.started_at is not null and r.ended_at is null then
       delete from public.habit_days where habit_id = h and day = r.day and status = 'fazendo';
@@ -157,7 +163,7 @@ begin
   elsif r.ended_at is not null or r.value is not null then
     insert into public.habit_days (user_id, habit_id, day, status)
     values (r.user_id, h, r.day, 'feito')
-    on conflict (habit_id, day) do update set status = 'feito';
+    on conflict (habit_id, day) do update set status = 'feito' where habit_days.status <> 'feito';
   elsif r.started_at is not null then
     insert into public.habit_days (user_id, habit_id, day, status)
     values (r.user_id, h, r.day, 'fazendo')
@@ -181,7 +187,7 @@ begin
        when metric = 'meditacao' and planned_minutes is not null
             and started_at + make_interval(mins => planned_minutes) <= now()
          then started_at + make_interval(mins => planned_minutes)
-       else now()
+       else greatest(now(), started_at + interval '1 second')
      end
    where user_id = auth.uid() and started_at is not null and ended_at is null;
 
