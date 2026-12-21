@@ -1,0 +1,579 @@
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { vi } from "vitest";
+
+type Linha = Record<string, unknown>;
+type Chamada = { table: string; op: string; payload: unknown; columns: unknown; filters: Record<string, unknown>; single: boolean };
+const db = vi.hoisted(() => ({
+  calls: [] as Chamada[],
+  notas: {} as Record<string, Linha>,
+  relogio: 1,
+  // Enquanto houver trava, os updates esperam: a gravação fica "a caminho".
+  trava: null as Promise<void> | null,
+  responder: null as null | ((c: Chamada) => unknown),
+  rpc: vi.fn(),
+  remove: vi.fn(),
+}));
+const toastError = vi.hoisted(() => vi.fn());
+
+vi.mock("@/integrations/supabase/client", () => {
+  // Um banco em memória: o update confere o updated_at como o filtro do PostgREST e o gatilho dá um novo.
+  const padrao = (c: Chamada) => {
+    const id = c.filters["eq:id"] as string;
+    const n = db.notas[id] ?? null;
+    if (c.op === "select") return { data: c.single ? (n ? { ...n } : null) : n ? [{ ...n }] : [], error: null };
+    if (c.op === "update") {
+      if (!n || ("eq:updated_at" in c.filters && c.filters["eq:updated_at"] !== n.updated_at)) return { data: [], error: null };
+      db.notas[id] = { ...n, ...(c.payload as Linha), updated_at: `t${++db.relogio}` };
+      return { data: [{ ...db.notas[id] }], error: null };
+    }
+    if (c.op === "delete") {
+      delete db.notas[id];
+      return { data: null, error: null };
+    }
+    return { data: null, error: null };
+  };
+  const make = (table: string) => {
+    let chamada: Chamada | null = null;
+    const builder: Record<string, unknown> = new Proxy({}, {
+      get: (_t, prop: string) => {
+        if (prop === "then") {
+          return (resolve: (v: unknown) => void, reject: (e: unknown) => void) => {
+            const c = chamada ?? { table, op: "select", payload: null, columns: null, filters: {}, single: false };
+            const espera = c.op === "update" ? db.trava : null;
+            return Promise.resolve(espera)
+              .then(() => db.responder?.(c) ?? padrao(c))
+              .then(resolve, reject);
+          };
+        }
+        return (...args: unknown[]) => {
+          if (["select", "insert", "update", "delete", "upsert"].includes(prop)) {
+            if (!chamada) {
+              chamada = { table, op: prop, payload: args[0], columns: prop === "select" ? args[0] : null, filters: {}, single: false };
+              db.calls.push(chamada);
+            } else if (prop === "select") chamada.columns = args[0];
+          }
+          if (chamada && (prop === "single" || prop === "maybeSingle")) chamada.single = true;
+          if (chamada && ["eq", "is"].includes(prop)) chamada.filters[`${prop}:${args[0]}`] = args[1];
+          return builder;
+        };
+      },
+    });
+    return builder;
+  };
+  return {
+    supabase: {
+      from: (table: string) => make(table),
+      rpc: (...a: unknown[]) => db.rpc(...a),
+      storage: { from: (bucket: string) => ({ remove: (caminhos: string[]) => db.remove(bucket, caminhos) }) },
+    },
+  };
+});
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
+vi.mock("@/components/ui/sonner", () => ({ toast: Object.assign(vi.fn(), { error: toastError, success: vi.fn() }) }));
+
+import { usePagina } from "@/modules/conhecimento/hooks/usePagina";
+import { guardarRascunho, lerRascunho } from "@/modules/conhecimento/lib/rascunho";
+
+const ERRO = "Não deu para salvar. Tente de novo.";
+const PAGINA = {
+  id: "p1", kind: "nota", title: "Discurso", subject_id: null, tags: [], cover: null, source: null, status: null, url: null,
+  completed_at: null, created_at: "2026-12-01T00:00:00Z", updated_at: "t1", content: "Texto do banco",
+};
+
+const updates = () => db.calls.filter((c) => c.table === "notes" && c.op === "update");
+const leituras = () => db.calls.filter((c) => c.table === "notes" && c.op === "select").length;
+const passar = async (ms: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+const abrir = async (id: string | undefined = "p1") => {
+  const r = renderHook(({ id }: { id: string | undefined }) => usePagina(id), { initialProps: { id } });
+  await passar(0);
+  return r;
+};
+const esconder = async () => {
+  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+  try {
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  } finally {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+  }
+};
+const segurarGravacao = () => {
+  let solta!: () => void;
+  db.trava = new Promise<void>((r) => (solta = r));
+  return async () => {
+    await act(async () => {
+      solta();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  };
+};
+// Outro aparelho (ou o Claude) grava a página enquanto ela está aberta aqui.
+const mudarEmOutroLugar = (extra: Linha) => {
+  db.notas.p1 = { ...db.notas.p1, ...extra, updated_at: "t7" };
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(new Date("2026-12-21T12:00:00Z"));
+  localStorage.clear();
+  db.calls = [];
+  db.notas = { p1: { ...PAGINA } };
+  db.relogio = 1;
+  db.trava = null;
+  db.responder = null;
+  db.remove.mockReset();
+  db.remove.mockResolvedValue({ data: [], error: null });
+  db.rpc.mockReset();
+  db.rpc.mockImplementation(async (_nome: string, args: { p_note_id: string; p_title: string }) => {
+    const n = db.notas[args.p_note_id];
+    if (!n) return { data: null, error: { code: "P0002", message: "Página não encontrada." } };
+    db.notas[args.p_note_id] = { ...n, title: args.p_title, updated_at: `t${++db.relogio}` };
+    return { data: { ...db.notas[args.p_note_id] }, error: null };
+  });
+  toastError.mockReset();
+});
+afterEach(async () => {
+  cleanup();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  vi.useRealTimers();
+});
+
+describe("usePagina: salvar", () => {
+  it("grava 1 s depois de parar de digitar, com a base", async () => {
+    const { result } = await abrir();
+    expect(result.current.loading).toBe(false);
+    expect(result.current.pagina?.content).toBe("Texto do banco");
+    expect(db.calls[0].columns).toContain("content");
+    expect(result.current.estado).toBe("salvo");
+
+    act(() => result.current.mudarTexto("A"));
+    expect(result.current.estado).toBe("pendente");
+    expect(result.current.pagina?.content).toBe("A");
+    await passar(500);
+    act(() => result.current.mudarTexto("AB"));
+    await passar(999);
+    expect(updates()).toHaveLength(0);
+    await passar(1);
+
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0]).toMatchObject({ payload: { content: "AB" }, columns: "updated_at", filters: { "eq:id": "p1", "eq:updated_at": "t1" } });
+    expect(db.notas.p1).toMatchObject({ content: "AB", updated_at: "t2" });
+    expect(result.current.estado).toBe("salvo");
+    expect(result.current.pagina?.updated_at).toBe("t2");
+    expect(lerRascunho("p1")).toBeNull();
+    expect(result.current.versaoDoTexto).toBe(0);
+  });
+
+  it("não grava ao abrir e sair sem mudar", async () => {
+    const { unmount } = await abrir();
+    await esconder();
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    unmount();
+    await passar(3000);
+    expect(updates()).toHaveLength(0);
+    expect(localStorage.getItem("flow.conhecimento.rascunho.p1")).toBeNull();
+  });
+
+  it("mudança durante a gravação usa a base nova", async () => {
+    const { result } = await abrir();
+    const soltar = segurarGravacao();
+    act(() => result.current.mudarTexto("A"));
+    await passar(1000);
+    expect(updates()).toHaveLength(1);
+    expect(result.current.estado).toBe("salvando");
+
+    db.trava = null;
+    act(() => result.current.mudarTexto("AB"));
+    expect(result.current.estado).toBe("salvando");
+    await soltar();
+
+    expect(db.notas.p1).toMatchObject({ content: "A", updated_at: "t2" });
+    // O que ainda não chegou ao banco já está no aparelho, com a base nova.
+    expect(lerRascunho("p1")).toEqual({ content: "AB", base: "t2" });
+    expect(result.current.estado).toBe("pendente");
+
+    await passar(1000);
+    expect(updates()).toHaveLength(2);
+    expect(updates()[1]).toMatchObject({ payload: { content: "AB" }, filters: { "eq:updated_at": "t2" } });
+    expect(result.current.conflito).toBeNull();
+    expect(db.notas.p1).toMatchObject({ content: "AB", updated_at: "t3" });
+    expect(result.current.estado).toBe("salvo");
+    expect(lerRascunho("p1")).toBeNull();
+  });
+
+  it("uma gravação por vez: pedir de novo durante a gravação espera a primeira", async () => {
+    const { result } = await abrir();
+    const soltar = segurarGravacao();
+    act(() => result.current.mudarTexto("A"));
+    await passar(1000);
+    db.trava = null;
+    act(() => result.current.mudarTexto("AB"));
+    let terminou = false;
+    act(() => {
+      void result.current.salvarAgora().then(() => (terminou = true));
+    });
+    await esconder();
+    await passar(0);
+    expect(updates()).toHaveLength(1);
+    expect(terminou).toBe(false);
+
+    await soltar();
+    expect(terminou).toBe(true);
+    expect(updates()).toHaveLength(2);
+    expect(updates()[1]).toMatchObject({ payload: { content: "AB" }, filters: { "eq:updated_at": "t2" } });
+    expect(db.notas.p1).toMatchObject({ content: "AB", updated_at: "t3" });
+    expect(result.current.conflito).toBeNull();
+    expect(result.current.estado).toBe("salvo");
+  });
+
+  it("esconder o app grava na hora", async () => {
+    const { result } = await abrir();
+    const soltar = segurarGravacao();
+    act(() => result.current.mudarTexto("A"));
+    act(() => result.current.mudarTexto("AB"));
+    // O rascunho vai no máximo a cada 300 ms: o segundo toque ainda não foi.
+    expect(lerRascunho("p1")).toEqual({ content: "A", base: "t1" });
+
+    await esconder();
+    expect(lerRascunho("p1")).toEqual({ content: "AB", base: "t1" });
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0].payload).toEqual({ content: "AB" });
+
+    await soltar();
+    expect(lerRascunho("p1")).toBeNull();
+    expect(result.current.estado).toBe("salvo");
+  });
+
+  it("sair da tela grava na hora", async () => {
+    const { result, unmount } = await abrir();
+    act(() => result.current.mudarTexto("Último parágrafo"));
+    unmount();
+    await passar(0);
+    expect(updates()).toHaveLength(1);
+    expect(db.notas.p1.content).toBe("Último parágrafo");
+    expect(lerRascunho("p1")).toBeNull();
+  });
+
+  it("rascunho no máximo a cada 300 ms", async () => {
+    const { result } = await abrir();
+    act(() => result.current.mudarTexto("A"));
+    expect(lerRascunho("p1")?.content).toBe("A");
+    await passar(100);
+    act(() => result.current.mudarTexto("AB"));
+    act(() => result.current.mudarTexto("ABC"));
+    expect(lerRascunho("p1")?.content).toBe("A");
+    await passar(200);
+    expect(lerRascunho("p1")).toEqual({ content: "ABC", base: "t1" });
+  });
+
+  it("erro ao gravar mantém o texto e o rascunho", async () => {
+    const { result } = await abrir();
+    db.responder = (c) => (c.op === "update" ? { data: null, error: { code: "500", message: "rede" } } : null);
+    act(() => result.current.mudarTexto("Não perca isto"));
+    await passar(1000);
+    expect(result.current.estado).toBe("erro");
+    expect(toastError).toHaveBeenCalledWith(ERRO);
+    expect(result.current.pagina?.content).toBe("Não perca isto");
+    expect(lerRascunho("p1")).toEqual({ content: "Não perca isto", base: "t1" });
+    expect(db.notas.p1.content).toBe("Texto do banco");
+
+    db.responder = null;
+    await act(async () => {
+      await result.current.salvarAgora();
+    });
+    expect(result.current.estado).toBe("salvo");
+    expect(db.notas.p1.content).toBe("Não perca isto");
+    expect(lerRascunho("p1")).toBeNull();
+  });
+});
+
+describe("usePagina: conflito e rascunho", () => {
+  const abrirComConflito = async () => {
+    const r = await abrir();
+    mudarEmOutroLugar({ content: "Do outro aparelho" });
+    act(() => r.result.current.mudarTexto("Minha versão"));
+    await passar(1000);
+    return r;
+  };
+
+  it("banco mudou: conflito em vez de sobrescrever", async () => {
+    const { result } = await abrirComConflito();
+    expect(updates()).toHaveLength(1);
+    expect(leituras()).toBe(2);
+    expect(db.notas.p1.content).toBe("Do outro aparelho");
+    expect(result.current.conflito?.nova.content).toBe("Do outro aparelho");
+    expect(result.current.conflito?.minha).toBe("Minha versão");
+    expect(result.current.pagina?.content).toBe("Minha versão");
+    // Fechar o app agora: o rascunho continua preso à base antiga, então reabrir avisa de novo.
+    expect(lerRascunho("p1")).toEqual({ content: "Minha versão", base: "t1" });
+    await passar(5000);
+    expect(updates()).toHaveLength(1);
+  });
+
+  it("Manter a minha grava sobre a nova", async () => {
+    const { result } = await abrirComConflito();
+    const versao = result.current.versaoDoTexto;
+    await act(async () => {
+      await result.current.resolverConflito("minha");
+    });
+    expect(updates()).toHaveLength(2);
+    expect(updates()[1]).toMatchObject({ payload: { content: "Minha versão" }, filters: { "eq:updated_at": "t7" } });
+    expect(db.notas.p1.content).toBe("Minha versão");
+    expect(result.current.conflito).toBeNull();
+    expect(result.current.estado).toBe("salvo");
+    expect(result.current.versaoDoTexto).toBe(versao);
+    expect(lerRascunho("p1")).toBeNull();
+  });
+
+  it("Ver a nova troca o texto", async () => {
+    const { result } = await abrirComConflito();
+    const versao = result.current.versaoDoTexto;
+    await act(async () => {
+      await result.current.resolverConflito("nova");
+    });
+    expect(result.current.conflito).toBeNull();
+    expect(result.current.pagina?.content).toBe("Do outro aparelho");
+    expect(result.current.versaoDoTexto).toBe(versao + 1);
+    expect(result.current.estado).toBe("salvo");
+    expect(lerRascunho("p1")).toBeNull();
+    await passar(3000);
+    expect(updates()).toHaveLength(1);
+    expect(db.notas.p1.content).toBe("Do outro aparelho");
+  });
+
+  it("banco mudou só nos campos: grava sem conflito", async () => {
+    const { result } = await abrir();
+    mudarEmOutroLugar({ tags: ["retorica"] });
+    act(() => result.current.mudarTexto("Minha versão"));
+    await passar(1000);
+    expect(result.current.conflito).toBeNull();
+    expect(updates()).toHaveLength(2);
+    expect(updates()[1].filters["eq:updated_at"]).toBe("t7");
+    expect(db.notas.p1).toMatchObject({ content: "Minha versão", tags: ["retorica"] });
+    expect(result.current.pagina?.tags).toEqual(["retorica"]);
+    expect(result.current.estado).toBe("salvo");
+  });
+
+  it("campo mudado na fila não volta atrás quando a gravação relê a página", async () => {
+    const { result } = await abrir();
+    mudarEmOutroLugar({ tags: ["de-fora"] });
+    const soltar = segurarGravacao();
+    act(() => result.current.mudarTexto("Minha versão"));
+    await passar(1000);
+    db.trava = null;
+    let campo!: Promise<boolean>;
+    act(() => {
+      campo = result.current.atualizar({ subject_id: "s1" });
+    });
+    expect(result.current.pagina?.subject_id).toBe("s1");
+    await soltar();
+    // A releitura trouxe as tags de fora sem desfazer o assunto que ainda estava na fila.
+    expect(result.current.pagina).toMatchObject({ subject_id: "s1", tags: ["de-fora"], content: "Minha versão" });
+    await act(async () => {
+      expect(await campo).toBe(true);
+    });
+    expect(result.current.pagina).toMatchObject({ subject_id: "s1", tags: ["de-fora"] });
+    expect(db.notas.p1).toMatchObject({ subject_id: "s1", tags: ["de-fora"], content: "Minha versão" });
+    expect(result.current.conflito).toBeNull();
+  });
+
+  it("rascunho volta quando o banco não mudou", async () => {
+    guardarRascunho("p1", { content: "Do rascunho", base: "t1" });
+    const { result } = await abrir();
+    expect(result.current.versaoDoTexto).toBe(1);
+    expect(result.current.pagina?.content).toBe("Do rascunho");
+    expect(result.current.conflito).toBeNull();
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0]).toMatchObject({ payload: { content: "Do rascunho" }, filters: { "eq:updated_at": "t1" } });
+    expect(db.notas.p1.content).toBe("Do rascunho");
+    expect(lerRascunho("p1")).toBeNull();
+    expect(result.current.estado).toBe("salvo");
+  });
+
+  it("rascunho com banco mudado vira conflito", async () => {
+    guardarRascunho("p1", { content: "Do rascunho", base: "t0" });
+    const { result } = await abrir();
+    expect(result.current.conflito).toEqual({ nova: expect.objectContaining({ content: "Texto do banco", updated_at: "t1" }), minha: "Do rascunho" });
+    expect(updates()).toHaveLength(0);
+    expect(lerRascunho("p1")).toEqual({ content: "Do rascunho", base: "t0" });
+
+    await act(async () => {
+      await result.current.resolverConflito("minha");
+    });
+    expect(updates()[0]).toMatchObject({ payload: { content: "Do rascunho" }, filters: { "eq:updated_at": "t1" } });
+    expect(lerRascunho("p1")).toBeNull();
+  });
+
+  it("rascunho igual ao banco some sem gravar", async () => {
+    guardarRascunho("p1", { content: "Texto do banco", base: "t0" });
+    const { result } = await abrir();
+    expect(result.current.conflito).toBeNull();
+    expect(result.current.versaoDoTexto).toBe(0);
+    expect(lerRascunho("p1")).toBeNull();
+    await passar(3000);
+    expect(updates()).toHaveLength(0);
+  });
+
+  it("trocar de página grava a anterior com a base dela", async () => {
+    db.notas.p2 = { ...PAGINA, id: "p2", title: "Outra", content: "Texto da outra", updated_at: "t5" };
+    const { result, rerender } = await abrir();
+    act(() => result.current.mudarTexto("Fim da primeira"));
+    rerender({ id: "p2" });
+    await passar(0);
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0]).toMatchObject({ payload: { content: "Fim da primeira" }, filters: { "eq:id": "p1", "eq:updated_at": "t1" } });
+    expect(result.current.pagina).toMatchObject({ id: "p2", content: "Texto da outra" });
+    expect(result.current.estado).toBe("salvo");
+
+    act(() => result.current.mudarTexto("Na segunda"));
+    await passar(1000);
+    expect(updates()[1]).toMatchObject({ payload: { content: "Na segunda" }, filters: { "eq:id": "p2", "eq:updated_at": "t5" } });
+  });
+
+  it("voltar à página durante uma gravação antiga não apaga o rascunho novo", async () => {
+    db.notas.p2 = { ...PAGINA, id: "p2", title: "Outra", content: "Texto da outra", updated_at: "t5" };
+    const { result, rerender } = await abrir();
+    const soltar = segurarGravacao();
+    act(() => result.current.mudarTexto("A"));
+    await passar(1000);
+    db.trava = null;
+    rerender({ id: "p2" });
+    await passar(0);
+    rerender({ id: "p1" });
+    await passar(0);
+    // A volta achou o rascunho "A" com a base do banco e já gravou.
+    expect(result.current.pagina?.content).toBe("A");
+    expect(db.notas.p1).toMatchObject({ content: "A", updated_at: "t2" });
+
+    act(() => result.current.mudarTexto("AB"));
+    await passar(300);
+    expect(lerRascunho("p1")).toEqual({ content: "AB", base: "t2" });
+    // A gravação da primeira visita termina agora: o banco já tem o "A" dela, então não há conflito,
+    // e o rascunho da visita nova continua.
+    await soltar();
+    expect(lerRascunho("p1")).toEqual({ content: "AB", base: "t2" });
+    expect(result.current.conflito).toBeNull();
+    await passar(1000);
+    expect(db.notas.p1).toMatchObject({ content: "AB", updated_at: "t3" });
+    expect(lerRascunho("p1")).toBeNull();
+  });
+});
+
+describe("usePagina: título, campos, tipo e excluir", () => {
+  it("renomear com nome repetido devolve a mensagem", async () => {
+    const { result } = await abrir();
+    db.rpc.mockResolvedValueOnce({ data: null, error: { code: "23505", message: "duplicate key" } });
+    let msg: string | null = null;
+    await act(async () => {
+      msg = await result.current.renomear("Retórica");
+    });
+    expect(msg).toBe("Já existe uma página com esse nome.");
+    expect(db.rpc).toHaveBeenCalledWith("rename_note", { p_note_id: "p1", p_title: "Retórica" });
+    expect(result.current.pagina?.title).toBe("Discurso");
+
+    db.rpc.mockResolvedValueOnce({ data: null, error: { code: "P0002", message: "Página não encontrada." } });
+    await act(async () => {
+      msg = await result.current.renomear("Outro");
+    });
+    expect(msg).toBe("Esta página não existe mais.");
+  });
+
+  it("renomear e gravar campos atualizam a base", async () => {
+    const { result } = await abrir();
+    let msg: string | null = "x";
+    await act(async () => {
+      msg = await result.current.renomear("Discurso persuasivo");
+    });
+    expect(msg).toBeNull();
+    expect(result.current.pagina?.title).toBe("Discurso persuasivo");
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.atualizar({ tags: ["retorica"] });
+    });
+    expect(ok).toBe(true);
+    expect(updates()[0].payload).toEqual({ tags: ["retorica"] });
+    expect(result.current.pagina?.tags).toEqual(["retorica"]);
+    expect(db.notas.p1.updated_at).toBe("t3");
+
+    act(() => result.current.mudarTexto("Depois"));
+    await passar(1000);
+    expect(updates()[1]).toMatchObject({ payload: { content: "Depois" }, filters: { "eq:updated_at": "t3" } });
+    expect(result.current.conflito).toBeNull();
+  });
+
+  it("virar nota limpa status e fonte", async () => {
+    db.notas.p1 = { ...PAGINA, kind: "conteudo", status: "concluido", source: "curso" };
+    const { result } = await abrir();
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.mudarTipo("nota");
+    });
+    expect(ok).toBe(true);
+    expect(updates()[0].payload).toEqual({ kind: "nota", status: null, source: null });
+    expect(result.current.pagina).toMatchObject({ kind: "nota", status: null, source: null });
+
+    await act(async () => {
+      ok = await result.current.mudarTipo("conteudo");
+    });
+    expect(updates()[1].payload).toEqual({ kind: "conteudo", status: "quero" });
+    expect(result.current.pagina).toMatchObject({ kind: "conteudo", status: "quero" });
+  });
+
+  it("campo com erro volta ao anterior", async () => {
+    const { result } = await abrir();
+    db.responder = (c) => (c.op === "update" ? { data: null, error: { code: "500", message: "rede" } } : null);
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.atualizar({ tags: ["x"] });
+    });
+    expect(ok).toBe(false);
+    expect(result.current.pagina?.tags).toEqual([]);
+    expect(toastError).toHaveBeenCalledWith(ERRO);
+  });
+
+  it("excluir apaga a capa do armazenamento, e uma falha nele não desfaz", async () => {
+    db.notas.p1 = { ...PAGINA, cover: "flow-arquivo:u1/capa.png" };
+    db.remove.mockResolvedValue({ data: null, error: { message: "storage fora" } });
+    const { result } = await abrir();
+    act(() => result.current.mudarTexto("Rascunho que vai junto"));
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.excluir();
+    });
+    expect(ok).toBe(true);
+    expect(db.calls.some((c) => c.op === "delete" && c.filters["eq:id"] === "p1")).toBe(true);
+    expect(db.notas.p1).toBeUndefined();
+    expect(db.remove).toHaveBeenCalledWith("conhecimento", ["u1/capa.png"]);
+    expect(lerRascunho("p1")).toBeNull();
+    await passar(3000);
+    expect(updates()).toHaveLength(0);
+  });
+
+  it("excluir com capa de fora não mexe no armazenamento", async () => {
+    db.notas.p1 = { ...PAGINA, cover: "https://i.ytimg.com/vi/x/hqdefault.jpg" };
+    const { result } = await abrir();
+    await act(async () => {
+      await result.current.excluir();
+    });
+    expect(db.remove).not.toHaveBeenCalled();
+  });
+
+  it("página que não existe", async () => {
+    db.notas = {};
+    const { result } = await abrir("sumiu");
+    expect(result.current.naoExiste).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.pagina).toBeNull();
+  });
+});
