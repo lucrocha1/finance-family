@@ -67,6 +67,7 @@ type Tela = {
   setPagina(p: PaginaCompleta | null): void;
   setLoading(v: boolean): void;
   setNaoExiste(v: boolean): void;
+  setErroAoCarregar(v: boolean): void;
   setEstado(e: EstadoDaGravacao): void;
   setConflito(c: Conflito | null): void;
   subirVersao(): void;
@@ -91,13 +92,16 @@ function criarMotor(tela: Tela) {
   };
 
   // Rascunho: o texto ainda não gravado, com a base dele. Sem nada a gravar, o rascunho some.
+  const escreverRascunho = (s: Sessao) => {
+    if (s.parada || donos.get(s.id) !== s) return;
+    if (sujo(s)) guardarRascunho(s.id, { content: s.texto, base: s.base });
+    else apagarRascunho(s.id);
+  };
   const gravarRascunho = (s: Sessao) => {
     if (s.timerDoRascunho) clearTimeout(s.timerDoRascunho);
     s.timerDoRascunho = null;
     s.ultimoRascunho = Date.now();
-    if (s.parada || donos.get(s.id) !== s) return;
-    if (sujo(s)) guardarRascunho(s.id, { content: s.texto, base: s.base });
-    else apagarRascunho(s.id);
+    escreverRascunho(s);
   };
   const agendarRascunho = (s: Sessao) => {
     if (s.timerDoRascunho) return;
@@ -236,41 +240,71 @@ function criarMotor(tela: Tela) {
     else pararTimer(s);
   };
 
+  // Abrir (e recarregar): lê a página e decide o que fazer com o texto ainda não gravado.
   const carregar = async (s: Sessao) => {
     const { data, error } = await supabase.from("notes").select(COLUNAS).eq("id", s.id).maybeSingle();
     if (!naTela(s)) return;
     if (error) {
+      // Erro de rede ou do banco não é "não existe": a tela oferece tentar de novo (recarregar).
       toast.error("Não deu para abrir a página.");
+      tela.setErroAoCarregar(true);
       tela.setLoading(false);
       return;
     }
+    tela.setErroAoCarregar(false);
     if (!data) {
+      if (s.carregada) {
+        gravarRascunho(s);
+        s.parada = true;
+        pararTimer(s);
+      }
       tela.setNaoExiste(true);
       tela.setLoading(false);
       return;
     }
     const banco = data as PaginaCompleta;
-    s.pagina = banco;
+    // O texto ainda não gravado: o da tela, se a página já estava aberta; senão, o rascunho do aparelho.
+    const pendente = s.carregada ? (sujo(s) ? { content: s.texto, base: s.base } : null) : lerRascunho(s.id);
+    const naTelaAntes = s.carregada ? s.texto : banco.content;
+    s.pagina = doBanco(s, banco);
     s.base = banco.updated_at;
     s.salvo = banco.content;
     s.texto = banco.content;
+    s.nova = null;
+    s.falhou = false;
+    s.falhasSeguidas = 0;
     s.carregada = true;
-    const r = lerRascunho(s.id);
-    if (r && r.content !== banco.content) {
-      // Ficou texto sem gravar da última vez (o app fechou no meio): ele volta para a tela.
-      s.texto = r.content;
-      tela.subirVersao();
-      if (r.base === banco.updated_at) void salvar(s);
+    tela.setConflito(null);
+    tela.setNaoExiste(false);
+    if (pendente && pendente.content !== banco.content) {
+      // Ficou texto sem gravar (o app fechou no meio, ou a página está aberta): ele fica na tela.
+      s.texto = pendente.content;
+      if (pendente.base === banco.updated_at) void salvar(s);
       else {
         // O banco mudou depois daquele texto: a pessoa escolhe.
-        s.base = r.base;
+        s.base = pendente.base;
         s.nova = banco;
-        tela.setConflito({ nova: banco, minha: r.content });
+        tela.setConflito({ nova: banco, minha: pendente.content });
       }
-    } else if (r) apagarRascunho(s.id);
+    }
+    // Guarda o que falta gravar com a base certa, ou apaga o rascunho que ficou igual ao banco (sem contar
+    // no intervalo do rascunho: o primeiro toque depois de abrir vai para o aparelho na hora).
+    escreverRascunho(s);
+    if (s.texto !== naTelaAntes) tela.subirVersao();
     mostrar(s);
     mostrarEstado(s);
     tela.setLoading(false);
+  };
+
+  // Tentar de novo depois de um erro ao abrir (ou reler a página aberta, sem perder o que falta gravar).
+  const recarregar = async (): Promise<void> => {
+    const s = atual;
+    if (!s) return;
+    if (!s.carregada) {
+      tela.setErroAoCarregar(false);
+      tela.setLoading(true);
+    }
+    await enfileirar(s, () => carregar(s));
   };
 
   const abrir = (id: string): Sessao => {
@@ -284,6 +318,7 @@ function criarMotor(tela: Tela) {
     tela.setPagina(null);
     tela.setLoading(true);
     tela.setNaoExiste(false);
+    tela.setErroAoCarregar(false);
     tela.setConflito(null);
     tela.setEstado("salvo");
     void enfileirar(s, () => carregar(s));
@@ -305,6 +340,7 @@ function criarMotor(tela: Tela) {
     tela.setConflito(null);
     tela.setEstado("salvo");
     tela.setNaoExiste(true);
+    tela.setErroAoCarregar(false);
     tela.setLoading(false);
   };
 
@@ -459,7 +495,7 @@ function criarMotor(tela: Tela) {
   };
 
   return {
-    abrir, fechar, descarregar, semPagina,
+    abrir, fechar, descarregar, semPagina, recarregar,
     mudarTexto, salvarAgora, resolverConflito, atualizar, mudarTipo, renomear, excluir,
   };
 }
@@ -471,6 +507,7 @@ export function usePagina(id: string | undefined) {
   const [pagina, setPagina] = useState<PaginaCompleta | null>(null);
   const [loading, setLoading] = useState(true);
   const [naoExiste, setNaoExiste] = useState(false);
+  const [erroAoCarregar, setErroAoCarregar] = useState(false);
   const [estado, setEstado] = useState<EstadoDaGravacao>("salvo");
   const [versaoDoTexto, setVersaoDoTexto] = useState(0);
   const [conflito, setConflito] = useState<Conflito | null>(null);
@@ -480,7 +517,7 @@ export function usePagina(id: string | undefined) {
   }, [user?.id]);
   const [motor] = useState(() =>
     criarMotor({
-      setPagina, setLoading, setNaoExiste, setEstado, setConflito,
+      setPagina, setLoading, setNaoExiste, setErroAoCarregar, setEstado, setConflito,
       subirVersao: () => setVersaoDoTexto((v) => v + 1),
       usuario: () => usuario.current,
     }),
@@ -509,6 +546,7 @@ export function usePagina(id: string | undefined) {
     pagina,
     loading,
     naoExiste,
+    erroAoCarregar,
     estado,
     versaoDoTexto,
     conflito,
@@ -519,5 +557,6 @@ export function usePagina(id: string | undefined) {
     mudarTipo: motor.mudarTipo,
     excluir: motor.excluir,
     resolverConflito: motor.resolverConflito,
+    recarregar: motor.recarregar,
   };
 }

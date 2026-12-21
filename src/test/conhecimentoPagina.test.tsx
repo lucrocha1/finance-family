@@ -569,6 +569,58 @@ describe("usePagina: título, campos, tipo e excluir", () => {
     expect(db.remove).not.toHaveBeenCalled();
   });
 
+  it("erro ao abrir avisa, sem dizer que a página não existe", async () => {
+    db.responder = (c) => (c.op === "select" ? { data: null, error: { code: "500", message: "rede" } } : null);
+    const { result } = await abrir();
+    expect(result.current.erroAoCarregar).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.naoExiste).toBe(false);
+    expect(result.current.pagina).toBeNull();
+  });
+
+  it("recarregar depois do erro abre a página e devolve o rascunho", async () => {
+    guardarRascunho("p1", { content: "Do rascunho", base: "t1" });
+    db.responder = (c) => (c.op === "select" ? { data: null, error: { code: "500", message: "rede" } } : null);
+    const { result } = await abrir();
+    expect(result.current.erroAoCarregar).toBe(true);
+    expect(lerRascunho("p1")).toEqual({ content: "Do rascunho", base: "t1" });
+
+    db.responder = null;
+    await act(async () => {
+      await result.current.recarregar();
+    });
+    expect(result.current.erroAoCarregar).toBe(false);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.pagina?.content).toBe("Do rascunho");
+    expect(result.current.versaoDoTexto).toBe(1);
+    await passar(0);
+    expect(updates()[0]).toMatchObject({ payload: { content: "Do rascunho" }, filters: { "eq:updated_at": "t1" } });
+    expect(lerRascunho("p1")).toBeNull();
+    expect(result.current.estado).toBe("salvo");
+  });
+
+  it("recarregar com a página aberta não perde o que foi digitado", async () => {
+    const { result } = await abrir();
+    act(() => result.current.mudarTexto("Ainda não gravado"));
+    await act(async () => {
+      await result.current.recarregar();
+    });
+    await passar(0);
+    expect(result.current.pagina?.content).toBe("Ainda não gravado");
+    expect(result.current.versaoDoTexto).toBe(0);
+    expect(db.notas.p1.content).toBe("Ainda não gravado");
+
+    // Com o banco mudado em outro lugar, a releitura avisa em vez de trocar o texto.
+    mudarEmOutroLugar({ content: "Do outro aparelho" });
+    act(() => result.current.mudarTexto("Mais um pouco"));
+    await act(async () => {
+      await result.current.recarregar();
+    });
+    expect(result.current.conflito).toEqual({ nova: expect.objectContaining({ content: "Do outro aparelho" }), minha: "Mais um pouco" });
+    expect(result.current.pagina?.content).toBe("Mais um pouco");
+    expect(db.notas.p1.content).toBe("Do outro aparelho");
+  });
+
   it("página que não existe", async () => {
     db.notas = {};
     const { result } = await abrir("sumiu");
