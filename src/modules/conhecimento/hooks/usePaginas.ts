@@ -28,9 +28,12 @@ export function usePaginas() {
   const pedidoLinks = useRef(0);
   const previas = useRef(new Map<string, Previa>());
   const linksRef = useRef<Link[]>([]);
+  // Muda a cada recarregar: uma prévia que começou antes não grava o que leu.
+  const geracao = useRef(0);
 
   const recarregar = useCallback(async () => {
     previas.current.clear();
+    geracao.current++;
     const a = ++pedidoPaginas.current;
     const b = ++pedidoLinks.current;
     const [p, l] = await Promise.all([
@@ -64,7 +67,7 @@ export function usePaginas() {
       kind: n.kind,
       title: n.title ?? proximoSemTitulo(ref.current.map((p) => p.title)),
       content: MODELO[n.kind],
-      status: "quero",
+      ...(n.kind === "conteudo" ? { status: "quero" } : {}),
       ...(n.subject_id !== undefined ? { subject_id: n.subject_id } : {}),
     };
     const { data, error } = await supabase.from("notes").insert(linha).select(PAGINA_COLUNAS).single();
@@ -87,12 +90,16 @@ export function usePaginas() {
     }
     const desfazer = soAsChaves(antes, Object.keys(envio));
     mudar((l) => l.map((p) => (p.id === id ? { ...p, ...envio } : p)));
+    previas.current.clear();
+    geracao.current++;
     const { error } = await supabase.from("notes").update(envio).eq("id", id);
     if (error) {
       mudar((l) => l.map((p) => (p.id === id ? { ...p, ...desfazer } : p)));
       toast.error(ERRO);
       return false;
     }
+    previas.current.clear();
+    geracao.current++;
     return true;
   };
 
@@ -110,6 +117,7 @@ export function usePaginas() {
     if (guardada) return guardada;
     const pagina = ref.current.find((p) => p.id === id);
     if (!pagina) return null;
+    const minha = geracao.current;
     const { data, error } = await supabase.from("notes").select("content").eq("id", id).single();
     if (error || !data) return null;
     const rede = montarRede(ref.current, linksRef.current);
@@ -119,7 +127,7 @@ export function usePaginas() {
       trecho: textoSimples((data as { content: string }).content ?? ""),
       citadoEm: ligacoesDe(rede, id).citadoEm.length,
     };
-    previas.current.set(id, resultado);
+    if (minha === geracao.current) previas.current.set(id, resultado);
     return resultado;
   };
 

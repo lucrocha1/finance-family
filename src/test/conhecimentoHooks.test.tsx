@@ -162,6 +162,55 @@ describe("usePaginas: leitura e prévia", () => {
   });
 });
 
+describe("usePaginas: correções", () => {
+  it("nota nasce sem status", async () => {
+    const { result } = renderHook(() => usePaginas());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.criar({ kind: "nota" });
+    });
+    const ins = db.calls.find((c) => c.table === "notes" && c.op === "insert");
+    expect(ins?.payload).toEqual({ kind: "nota", title: "Sem título", content: MODELO.nota });
+  });
+
+  it("atualizar invalida a prévia guardada", async () => {
+    db.rows = { notes: [pagina({ id: "a", title: "Alvo" })] };
+    db.responder = (c) => (c.table === "notes" && c.columns === "content" ? { data: { content: "texto" }, error: null } : null);
+    const { result } = renderHook(() => usePaginas());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const lidas = () => db.calls.filter((c) => c.columns === "content").length;
+    await act(async () => {
+      await result.current.previa("a");
+      await result.current.atualizar("a", { tags: ["x"] });
+      await result.current.previa("a");
+    });
+    expect(lidas()).toBe(2);
+  });
+
+  it("prévia em andamento durante recarregar não grava dado velho", async () => {
+    db.rows = { notes: [pagina({ id: "a", title: "Alvo" })] };
+    let solta!: () => void;
+    const trava = new Promise<void>((r) => (solta = r));
+    db.responder = (c) => (c.table === "notes" && c.columns === "content" ? trava.then(() => ({ data: { content: "texto" }, error: null })) : null);
+    const { result } = renderHook(() => usePaginas());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const lidas = () => db.calls.filter((c) => c.columns === "content").length;
+    let emVoo!: Promise<unknown>;
+    act(() => {
+      emVoo = result.current.previa("a");
+    });
+    await act(async () => {
+      await result.current.recarregar();
+    });
+    solta();
+    await act(async () => {
+      await emVoo;
+      await result.current.previa("a");
+    });
+    expect(lidas()).toBe(2);
+  });
+});
+
 describe("useAssuntos", () => {
   it("nome repetido mostra o aviso e devolve null", async () => {
     const { result } = renderHook(() => useAssuntos());
