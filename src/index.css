@@ -308,6 +308,11 @@
     border-color: rgba(255, 255, 255, 0.16);
   }
 
+  /* Brilho leve do ponto aceso no grafo do Conhecimento (o ponto sob o mouse e os vizinhos). */
+  .brilho-dado {
+    filter: drop-shadow(0 0 6px hsl(var(--data) / 0.6));
+  }
+
   /* Promoção global: todo bg-card vira vidro com luz interna. */
   .bg-card {
     background-color: hsl(var(--glass-bg)) !important;
