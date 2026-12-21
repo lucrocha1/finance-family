@@ -268,6 +268,15 @@
     border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 12px;
   }
+
+  /* O previsto na barra do Orçamento: riscado na cor do dado (ou de atenção). */
+  .barra-prevista {
+    background: repeating-linear-gradient(135deg, hsl(var(--data) / 0.6) 0 3px, hsl(var(--data) / 0.18) 3px 6px);
+  }
+
+  .barra-prevista-atencao {
+    background: repeating-linear-gradient(135deg, hsl(var(--warning) / 0.65) 0 3px, hsl(var(--warning) / 0.2) 3px 6px);
+  }
 }
 
 @layer utilities {

@@ -310,9 +310,8 @@ describe("correções da revisão final", () => {
   });
 
   it("o Orçamento e o aviso de orçamento ignoram o repasse, mesmo se ganhar categoria", () => {
-    const budget = readFileSync("src/modules/financas/pages/Budget.tsx", "utf8");
-    expect(budget).toMatch(/\.select\("[^"]*\brepasse_id\b[^"]*"\)\.eq\("type", "expense"\)/);
-    expect(budget).toMatch(/if \(tx\.repasse_id\) return;/);
+    const regras = readFileSync("src/modules/financas/lib/orcamento.ts", "utf8");
+    expect(regras).toMatch(/if \(x\.repasse_id \|\| isInvoicePayment\(x\)/);
     const fn = readFileSync("supabase/functions/generate-notifications/index.ts", "utf8");
     expect(fn).toMatch(/\.select\("category_id, amount, card_id, description, repasse_id"\)/);
     expect((fn.match(/if \(t\.repasse_id\) return;/g) ?? []).length).toBe(2);
