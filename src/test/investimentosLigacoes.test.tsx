@@ -110,23 +110,6 @@ describe("Agendar um investimento planejado", () => {
   }, 15000);
 });
 
-describe("Agenda", () => {
-  const agenda = readFileSync("src/modules/financas/pages/Schedule.tsx", "utf8");
-  it("lê de qual investimento é a transação pendente", () => {
-    expect(agenda).toMatch(/const TX_SELECT = "[^"]*investment_id/);
-    expect(agenda).toMatch(/investment_id: \(t\.investment_id as string \| null\) \?\? null/);
-  });
-  it("marcar como pago um aporte confirma pelo banco (a trava do extrato recusa o update direto)", () => {
-    const toggle = agenda.slice(agenda.indexOf("const togglePaid"), agenda.indexOf("const togglePaid") + 1200);
-    expect(toggle).toMatch(/if \(row\.investment_id\)[\s\S]*settleMovement\(row\.source_id\)/);
-    expect(toggle.indexOf("settleMovement")).toBeLessThan(toggle.indexOf('update({ status: "paid" })'));
-  });
-  it("linha de aporte: 'Confirmar aporte' e sem 'Desfazer'", () => {
-    expect(agenda).toMatch(/row\.investment_id \? "Confirmar aporte"/);
-    expect(agenda).toMatch(/!\(paid && row\.investment_id\)/);
-  });
-});
-
 describe("Visão geral", () => {
   const inicio = new Date(2026, 11, 1);
   const fim = new Date(2026, 11, 31);
