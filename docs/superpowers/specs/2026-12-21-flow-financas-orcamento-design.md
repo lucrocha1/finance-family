@@ -52,7 +52,9 @@ O Orçamento (`/goals`, `pages/Budget.tsx`, 974 linhas) mostra limites por categ
 - **Limite "que continua"** (`lib/budgetSticky.ts`, cópia na função de avisos): o limite de uma categoria vale do
   `(year, month)` em que foi gravado em diante, até um registro mais novo. `amount = 0` marca o fim (sem limite dali em
   diante). Salvar num mês com registro daquele mês atualiza; senão cria um registro novo daquele mês (os meses
-  anteriores ficam). Tirar o limite: apaga se o registro é do mês visto; senão grava o marcador 0 no mês visto.
+  anteriores ficam). Tirar o limite, hoje: apaga se o registro é do mês visto; senão grava o marcador 0. **Muda**
+  (achado da revisão): apagar o registro do mês trazia de volta um limite mais antigo; passa a gravar sempre 0 no mês
+  visto (atualiza o registro do mês ou cria um).
 - **Grupos** (`budget_groups`, `budget_group_limits` com a mesma regra, `budget_group_categories` com uma categoria em
   no máximo um grupo, `unique (user_id, category_id)`): com teto ativo no mês, as categorias do grupo, a partir do mês
   em que entraram (`created_at`), contam só no grupo e o limite próprio delas não aparece. Sem teto ativo, cada uma
@@ -64,7 +66,10 @@ O Orçamento (`/goals`, `pages/Budget.tsx`, 974 linhas) mostra limites por categ
 
 Sem migration (chamada minha). As leituras e gravações usam as mesmas tabelas e colunas de hoje
 (`budgets`: `user_id, category_id, amount, month, year`, único em `(user_id, category_id, month, year)`; os três de
-grupos como acima). Salvar um grupo continua em passos, na ordem nome → teto → categorias; se o teto de um grupo novo
+grupos como acima). **Só o mês atual e os futuros mudam**: num mês passado a tela é só de leitura (sem lápis, "Novo
+limite", "Novo grupo" nem "Definir limite"), porque gravar num mês passado mudaria também os meses seguintes até hoje.
+Excluir um grupo continua apagando o grupo inteiro (os tetos e as categorias dele, também nos meses passados, que
+voltam a mostrar as categorias pelo limite próprio). Salvar um grupo continua em passos, na ordem nome → teto → categorias; se o teto de um grupo novo
 falhar, o grupo recém-criado é apagado (como hoje); se uma categoria falhar, o aviso diz que nem todas foram salvas e a
 tela recarrega (cada passo deixa um estado válido, e salvar de novo completa).
 
@@ -76,13 +81,17 @@ tela recarrega (cada passo deixa um estado válido, e salvar de novo completa).
 - `debt_payments.transaction_id` (pagamento de dívida fica fora, como na Visão geral);
 - compromissos da Agenda a pagar e não pagos com vencimento em M (`scheduled_payments`: `type = 'payable'`,
   `is_paid` não verdadeiro): `category_id, amount`;
+- compromissos a pagar pagos **fora do app** (`is_paid`, `transaction_id` nulo) com `paid_at` na janela das
+  despesas: `category_id, amount, paid_amount, paid_at` (o dia é o de São Paulo, como na Agenda);
 - categorias, `budgets` e as três tabelas de grupos (todas as linhas: a regra do limite precisa do histórico).
 
 **Cada despesa de M** (fora repasse, fatura e pagamento de dívida):
-- **já gasto**: `status = 'paid'` **ou** compra no cartão (`card_id`), na data dela (a parcela de cartão do mês conta
-  no mês);
-- **previsto**: o resto (pendente sem cartão, atrasada ou futura dentro de M);
-- **compromisso não pago de M**: previsto, na categoria dele. Pago, ele já é uma transação (gasto).
+- **já gasto**: `status = 'paid'` **ou** compra no cartão (`card_id`) com data até hoje;
+- **previsto**: o resto: pendente sem cartão (atrasada ou futura dentro de M) e compra no cartão com data depois de
+  hoje (a parcela do dia 28 é previsto até o dia 28; num mês futuro, todas);
+- **compromisso não pago de M**: previsto, na categoria dele. Pago pela conta, ele já é uma transação (entra acima);
+- **compromisso pago fora do app**: já gasto, no dia do pagamento, valor `paid_amount` (sem ele, `amount`), na categoria
+  dele.
 - Sem categoria: vai para "Sem categoria".
 
 **Itens com limite:** grupos com teto ativo em M e categorias com limite ativo em M que não estão num grupo com teto
@@ -105,7 +114,11 @@ lançamentos previstos (transações + compromissos) há nos itens.
 somados) e a média; grupos sem teto ativo em M (com "Definir teto"); e "Sem categoria" (total e quantos lançamentos).
 As categorias sem gasto ficam atrás de "Mostrar as N categorias sem gasto no mês".
 
-**Média de 3 meses:** soma das despesas (pagas ou não, mesmas exclusões) dos 3 meses inteiros antes de M ÷ 3 (mês sem
+**Mês futuro:** só os compromissos que já existem com vencimento nele (um compromisso que repete só tem a próxima
+ocorrência, como na Agenda; não há projeção).
+
+**Média de 3 meses:** soma das despesas (pagas ou não, mesmas exclusões, com os compromissos pagos fora do app) dos 3
+meses inteiros antes de M ÷ 3 (mês sem
 gasto conta como zero). Do grupo, na janela: a soma das médias das categorias marcadas.
 
 ## Telas
@@ -124,6 +137,7 @@ pelo nome, com um ícone genérico; grupo com o ícone de camadas). Sem o gráfi
   categorias dele com o gasto de cada uma.
 - "Sem limite · N": nome, "média de 3 meses R$ x", o total do mês e "Definir limite"; "Sem categoria" leva a Transações.
 - Pé: a nota do mockup.
+- Mês passado: a linha "Mês fechado: os limites mudam do mês atual em diante." no lugar dos botões de editar.
 - Vazio (nenhum limite e nenhum gasto no mês): `EmptyState` com "Novo limite".
 - Celular: a mesma lista em linhas empilhadas; tocar numa linha abre o limite (ou o grupo).
 
@@ -155,7 +169,14 @@ ao limite próprio; nenhuma transação é apagada) e "Salvar grupo". Pelo menos
 ## Chamadas minhas (para o Lucas conferir)
 
 - Sem migration: as gravações continuam como hoje, em passos; uma falha no meio deixa um estado válido.
-- Compra no cartão conta como gasto na data dela, mesmo antes de pagar a fatura (é dinheiro já comprometido).
+- Compra no cartão conta como gasto na data dela, mesmo antes de pagar a fatura (é dinheiro já comprometido); com
+  data depois de hoje, é previsto (revisão).
+- Mês passado só de leitura: limites e grupos mudam do mês atual em diante (revisão: gravar no passado mudava os meses
+  seguintes até hoje).
+- Compromisso pago fora do app conta como gasto no dia do pagamento (revisão: senão o gasto sumia do orçamento).
+- Tirar o limite grava 0 no mês, em vez de apagar o registro (revisão: apagar trazia de volta o limite antigo).
+- Mês futuro não projeta compromissos que repetem (só o que já existe na Agenda).
+- Excluir um grupo apaga o histórico dele também nos meses passados (como hoje).
 - Conta pendente atrasada (sem cartão) é previsto, não gasto: o dinheiro ainda não saiu.
 - Compromisso a receber não entra; o a pagar não pago do mês entra como previsto.
 - Pagamento de dívida fica fora do orçamento, como na Visão geral (senão cairia em "Sem categoria").
