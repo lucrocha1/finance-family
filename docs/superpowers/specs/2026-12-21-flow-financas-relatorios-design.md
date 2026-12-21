@@ -45,7 +45,10 @@ Responder, para um período (os últimos 12 meses, o ano atual ou o anterior):
 ## Regras (numa lib pura, `lib/relatorios.ts`)
 
 **Período:** "Últimos 12 meses" (o mês atual e os 11 antes; padrão), o ano atual e o ano anterior. Meses depois de hoje
-não entram (no ano atual, só até o mês atual). O mês atual vai até hoje e aparece marcado como incompleto.
+não entram (no ano atual, só até o mês atual). O mês atual vai até hoje e aparece marcado como incompleto. **O período
+começa no primeiro mês com algum lançamento que conta** (o histórico do app começa em abril de 2026): os meses antes
+dele não entram em nada (barras, médias, melhor e pior, "o que mudou"); daí em diante todo mês entra, mesmo vazio. Um
+período sem nenhum lançamento mostra o vazio.
 
 **O que conta** (a mesma regra do "Até hoje" da Visão geral, `computeMonthResult` em `lib/monthResult.ts`): receitas e
 despesas (`type` `income`/`expense`) já acontecidas, ou seja, pagas **ou** compra no cartão, com data até hoje; fora
@@ -69,13 +72,17 @@ ainda não há meses suficientes.
 cada uma; as 7 maiores e "Outras N" juntando o resto; "Sem categoria" entra como uma categoria.
 
 **Maiores gastos:** as despesas que contam, do período, fora as que se repetem (`is_recurring` ou
-`recurrence_parent_id`), da maior para a menor: 5 na tela e "Mostrar os 20 maiores" abre a lista ali mesmo.
+`recurrence_parent_id`), da maior para a menor: 5 na tela e "Mostrar os 20 maiores" abre a lista ali mesmo. **Compra
+parcelada vira uma linha só** (as parcelas com o mesmo `installment_group_id`): o valor é a soma das parcelas que
+contam no período, a data é a da primeira delas no período, o nome é a descrição sem o "(3/10)" e a linha mostra
+"10×" (`installment_total`).
 
 ## Leitura
 
 Um hook (`useRelatorios`): as transações do período (`type` `income`/`expense`, data no período), **em páginas**
 (`fetchAllRows`, ordem por data e id), com `id, type, amount, date, status, card_id, description, is_invoice_payment,
-category_id, repasse_id, is_recurring, recurrence_parent_id, categories(id, name)`; e `debt_payments.transaction_id`.
+category_id, repasse_id, is_recurring, recurrence_parent_id, installment_group_id, installment_total, categories(id,
+name)`; e `debt_payments.transaction_id`.
 Erro em qualquer leitura é erro da tela, com "Tentar de novo".
 
 ## Tela
@@ -122,3 +129,7 @@ vermelho para o que faltou, amarelo para a categoria que subiu, verde para a que
 - Maiores gastos: 5 na tela e os 20 maiores ali mesmo (Transações não tem ordem por valor pelo endereço, então o link
   do mockup vira "Mostrar os 20 maiores").
 - Saem os gráficos de hoje: pizza de categorias, tendência por categoria e fluxo acumulado.
+- Revisão: o período começa no primeiro mês com lançamento (senão os meses de antes do app contariam como zero e
+  estragariam médias, o pior mês e "o que mudou").
+- Revisão: compra parcelada aparece como uma compra só em "Maiores gastos", com o que caiu no período e "10×".
+- Revisão: o texto de "o que mudou" diz quantos meses foram comparados (no mockup estava fixo em 9).
