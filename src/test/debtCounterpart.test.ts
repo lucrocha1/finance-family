@@ -23,6 +23,10 @@ it.each([
   expect(editableCounterpartType(type)).toBe(expected);
 });
 
-it.each(["src/modules/financas/pages/Debts.tsx", "src/modules/financas/pages/DebtDetail.tsx"])("%s não oferece membro da família", (f) => {
+it.each([
+  "src/modules/financas/pages/Debts.tsx",
+  "src/modules/financas/pages/DebtDetail.tsx",
+  "src/modules/financas/components/dividas/DividaFormDialog.tsx",
+])("%s não oferece membro da família", (f) => {
   expect(readFileSync(f, "utf8")).not.toMatch(/family_member|Membro da família|counterpartMemberId/);
 });
