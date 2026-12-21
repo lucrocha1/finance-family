@@ -66,12 +66,30 @@ export const OrcamentoLinha = ({ item, marcaHoje, editavel, onEditar }: Orcament
   const deQuanto = `${brl(item.gasto)} de ${brl(item.limite)}`;
   const detalhe = grupo ? `grupo · ${deQuanto}` : item.previsto > 0 ? `${deQuanto} · ${brl(item.previsto)} previsto` : deQuanto;
   return (
-    <div data-linha className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/6 px-4 py-3.5 text-foreground sm:px-5">
+    <div
+      data-linha
+      className={cn(
+        "relative flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/6 px-4 py-3.5 text-foreground sm:px-5",
+        editavel && "transition-colors hover:bg-white/3",
+      )}
+    >
       <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-white/6">
         <Icone className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
       </span>
       <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-0.5">
-        <span className="truncate text-[14.5px] font-medium">{item.nome}</span>
+        {editavel ? (
+          // A linha inteira abre o limite (no celular, tocar na linha): o botão do nome se estica sobre ela.
+          <button
+            type="button"
+            aria-label={grupo ? `Editar o grupo ${item.nome}` : `Editar o limite de ${item.nome}`}
+            onClick={() => onEditar(item)}
+            className="block max-w-full truncate text-left text-[14.5px] font-medium after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+          >
+            {item.nome}
+          </button>
+        ) : (
+          <span className="truncate text-[14.5px] font-medium">{item.nome}</span>
+        )}
         <span className="text-[12.5px] text-muted-foreground">{detalhe}</span>
       </div>
       <div className="flex min-w-[180px] flex-[2_1_260px] flex-col gap-1.5">
@@ -91,14 +109,9 @@ export const OrcamentoLinha = ({ item, marcaHoje, editavel, onEditar }: Orcament
         <Direita item={item} editavel={editavel} />
       </div>
       {editavel && (
-        <button
-          type="button"
-          aria-label={grupo ? `Editar o grupo ${item.nome}` : `Editar o limite de ${item.nome}`}
-          onClick={() => onEditar(item)}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-faint transition-colors hover:bg-white/6 hover:text-foreground"
-        >
-          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        <span className="grid h-8 w-8 shrink-0 place-items-center text-faint" aria-hidden="true">
+          <Pencil className="h-3.5 w-3.5" />
+        </span>
       )}
     </div>
   );

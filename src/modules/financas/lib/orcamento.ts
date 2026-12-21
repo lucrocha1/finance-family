@@ -199,7 +199,8 @@ export const montarOrcamento = (d: DadosOrcamento, mes: Mes, hojeIso: string): O
   const tetoAtivo = new Map(d.grupos.map((g) => [g.id, activeStickyAmount(d.tetos.filter((t) => t.group_id === g.id), year, month)]));
   const ativosDoGrupo = new Map<string, string[]>();
   for (const m of d.membros) {
-    if (ordemDoMes(m.created_at) > ordemM) continue;
+    // O mês de entrada é o de São Paulo (como na tela antiga e nos avisos do celular), não o do horário UTC gravado.
+    if (ordemDoMes(diaEmSaoPaulo(m.created_at)) > ordemM) continue;
     ativosDoGrupo.set(m.group_id, [...(ativosDoGrupo.get(m.group_id) ?? []), m.category_id]);
   }
   const suprimidas = new Set<string>();

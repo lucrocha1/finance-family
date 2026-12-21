@@ -44,7 +44,10 @@ const BudgetPage = () => {
   const orcamento = useMemo(() => montarOrcamento(dados, mesDasContas, hojeIso), [dados, mesDasContas, hojeIso]);
   const medias = useMemo(() => mediaDe3Meses(dados, mesDasContas), [dados, mesDasContas]);
   const quando = mesDasContas.fim < hojeIso ? "passado" : mesDasContas.inicio > hojeIso ? "futuro" : "atual";
-  const editavel = mes.fim >= hojeIso;
+  // Só edita com os dados do mês pedido na tela: durante a carga (ou se ela falhou) os dados são de outro mês, e
+  // gravar ali mudaria um mês que a pessoa não está vendo (até um mês passado).
+  const carregado = mesDosDados?.inicio === mes.inicio;
+  const editavel = carregado && !erro && mes.fim >= hojeIso;
 
   const [limiteAberto, setLimiteAberto] = useState<{ categoria: Categoria | null; atual: number | null } | null>(null);
   const [grupoAberto, setGrupoAberto] = useState<GrupoAberto | null | "novo">(null);
@@ -198,12 +201,24 @@ const BudgetPage = () => {
       {carregando ? (
         <PageSkeleton rows={3} />
       ) : erro ? (
-        <EmptyState icon={Target} title="Não foi possível carregar o orçamento" description="Recarregue a página para tentar de novo." />
+        <>
+          {barraDoMes}
+          <EmptyState
+            icon={Target}
+            title="Não foi possível carregar o orçamento"
+            description="Verifique a conexão e tente de novo."
+            action={
+              <Button type="button" variant="outline" className="h-10 rounded-full px-4" onClick={() => void recarregar()}>
+                Tentar de novo
+              </Button>
+            }
+          />
+        </>
       ) : (
         <>
           {!vazio && <OrcamentoResumo resumo={orcamento.resumo} mes={mesDasContas} quando={quando} />}
           {barraDoMes}
-          {!editavel && <p className="px-1 text-[12.5px] text-muted-foreground">Mês fechado: os limites mudam do mês atual em diante.</p>}
+          {mes.fim < hojeIso && <p className="px-1 text-[12.5px] text-muted-foreground">Mês fechado: os limites mudam do mês atual em diante.</p>}
           {vazio ? (
             <EmptyState
               icon={Target}
@@ -214,7 +229,7 @@ const BudgetPage = () => {
           ) : (
             <div className={cn("transition-opacity", atualizando && "opacity-60")}>
               <OrcamentoLista
-                orcamento={orcamento}
+                orcamento={{ ...orcamento, editavel: orcamento.editavel && editavel }}
                 onEditar={editar}
                 onDefinir={definir}
                 onDefinirCategoria={(c) => setLimiteAberto({ categoria: c, atual: null })}

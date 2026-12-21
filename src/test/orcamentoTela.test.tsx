@@ -88,6 +88,15 @@ describe("OrcamentoLinha", () => {
     expect(parte(container, "hoje")).toBeNull();
   });
 
+  it("a linha inteira abre o limite (no celular, tocar na linha)", () => {
+    const onEditar = vi.fn();
+    render(<OrcamentoLinha {...props} item={item("Mercado")} onEditar={onEditar} />);
+    const botao = screen.getByRole("button", { name: "Editar o limite de Mercado" });
+    expect(botao).toHaveTextContent("Mercado");
+    expect(botao.className).toMatch(/after:absolute/);
+    expect(botao.className).toMatch(/after:inset-0/);
+  });
+
   it("lápis da categoria", () => {
     const onEditar = vi.fn();
     render(<OrcamentoLinha {...props} item={item("Mercado")} onEditar={onEditar} />);

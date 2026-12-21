@@ -151,6 +151,17 @@ describe("outros meses", () => {
   });
 });
 
+describe("mês de entrada no grupo", () => {
+  it("é o de São Paulo: 01/11 à 01h UTC ainda é 31/10, então conta em outubro", () => {
+    const d = dados();
+    d.membros.push({ id: "m-presentes", group_id: "g1", category_id: "presentes", created_at: "2026-11-01T01:00:00Z" });
+    d.despesas.push(despesa({ category_id: "presentes", amount: 60, date: "2026-10-20" }));
+    const out = montarOrcamento(d, mesDe("2026-10-01"), HOJE);
+    expect(out.itens.find((i) => i.tipo === "grupo")!.membros.map((m) => m.id)).toContain("presentes");
+    expect(out.semLimite.some((s) => s.nome === "Presentes")).toBe(false);
+  });
+});
+
 describe("grupo sem teto", () => {
   it("vai para Sem limite e as categorias voltam ao limite próprio", () => {
     const d = dados({ tetos: [{ id: "t1", group_id: "g1", amount: 1000, month: 10, year: 2026 }, { id: "t2", group_id: "g1", amount: 0, month: 12, year: 2026 }] });

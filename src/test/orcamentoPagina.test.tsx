@@ -11,6 +11,8 @@ import { HOJE, dados } from "./orcamentoFixture";
 const m = vi.hoisted(() => ({
   estado: null as unknown as { carregando: boolean; atualizando: boolean; erro: boolean; dados: DadosOrcamento; recarregar: () => Promise<void> },
   meses: [] as { inicio: string; fim: string }[],
+  /** Mês dos dados carregados, quando diferente do pedido (carga em andamento ou falha). */
+  mesCarregado: null as { inicio: string; fim: string } | null,
   recarregar: vi.fn(async () => {}),
   salvarLimite: vi.fn(async () => ({})),
   tirarLimite: vi.fn(async () => ({})),
@@ -22,7 +24,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/modules/financas/hooks/useOrcamento", () => ({
   useOrcamento: (_u: string, mes: { inicio: string; fim: string }) => {
     m.meses.push(mes);
-    return { ...m.estado, mesDosDados: mes };
+    return { ...m.estado, mesDosDados: m.mesCarregado ?? mes };
   },
 }));
 vi.mock("@/modules/financas/lib/orcamentoBanco", () => ({
@@ -52,6 +54,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 21, 10, 0));
   m.meses.length = 0;
+  m.mesCarregado = null;
   for (const f of [m.recarregar, m.salvarLimite, m.tirarLimite, m.salvarGrupo, m.excluirGrupo, m.erroToast]) f.mockClear();
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.scrollIntoView ??= () => {};
@@ -154,8 +157,22 @@ describe("Orçamento", () => {
     expect(screen.getAllByRole("button", { name: "Novo limite" }).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("erro ao carregar", () => {
+  it("erro ao carregar: o mês continua na tela, dá para tentar de novo e nada se edita", () => {
     montar(dados(), { erro: true });
     expect(screen.getByText("Não foi possível carregar o orçamento")).toBeInTheDocument();
+    expect(screen.getByText("Dezembro de 2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(m.recarregar).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Novo limite" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Novo grupo" })).toBeNull();
+  });
+
+  it("enquanto o mês pedido não carregou, nada se edita (os dados são de outro mês)", () => {
+    m.mesCarregado = mesDe("2026-11-01");
+    montar();
+    expect(screen.getByText("Dezembro de 2026")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Novo limite" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Editar/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Definir limite" })).toBeNull();
   });
 });
