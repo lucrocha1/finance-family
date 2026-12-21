@@ -267,10 +267,9 @@ describe("repasse fica fora do resultado do mês", () => {
     expect(fonte).toMatch(/const TX_COLUMNS =\s*"[^"]*\brepasse_id\b/);
   });
 
-  it("os Relatórios leem o repasse_id e tiram os repasses", () => {
-    const fonte = readFileSync("src/modules/financas/pages/Reports.tsx", "utf8");
-    expect(fonte).toMatch(/\.select\("[^"]*\brepasse_id\b/);
-    expect(fonte).toMatch(/filter\(\(tx\) => !isRepasse\(tx\)\)/);
+  it("os Relatórios tiram os repasses", () => {
+    const regras = readFileSync("src/modules/financas/lib/relatorios.ts", "utf8");
+    expect(regras).toMatch(/!l\.repasse_id/);
   });
 
   it("o fechamento do mês nos avisos lê o repasse_id e pula o repasse", () => {
