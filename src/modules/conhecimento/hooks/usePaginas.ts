@@ -5,12 +5,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { soAsChaves, useLista } from "@/hooks/useLista";
 import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { MODELO } from "../editor/modelos";
 import { montarRede, ligacoesDe } from "../lib/rede";
 import { proximoSemTitulo, textoSimples } from "../lib/textos";
 import type { CamposDaPagina, Link, Pagina, Previa, TipoDePagina } from "../lib/tipos";
 import { capaDoYoutube } from "../lib/youtube";
 
+type Pagina_<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
 const ERRO = "Não deu para salvar. Tente de novo.";
 export const PAGINA_COLUNAS = "id, kind, title, subject_id, tags, cover, source, status, url, completed_at, created_at, updated_at";
 
@@ -32,18 +34,20 @@ export function usePaginas() {
     const a = ++pedidoPaginas.current;
     const b = ++pedidoLinks.current;
     const [p, l] = await Promise.all([
-      supabase.from("notes").select(PAGINA_COLUNAS).order("updated_at", { ascending: false }),
-      supabase.from("note_links").select("from_note_id, to_title"),
+      fetchAllRows<Pagina>((from, to) => supabase.from("notes").select(PAGINA_COLUNAS).order("id").range(from, to) as unknown as Pagina_<Pagina>),
+      fetchAllRows<Link>((from, to) =>
+        supabase.from("note_links").select("from_note_id, to_title").order("from_note_id").order("to_title").range(from, to) as unknown as Pagina_<Link>,
+      ),
     ]);
     if (a === pedidoPaginas.current) {
       if (p.error) toast.error("Não deu para carregar as páginas.");
-      else mudar(() => (p.data ?? []) as Pagina[]);
+      else mudar(() => [...p.data].sort((x, y) => y.updated_at.localeCompare(x.updated_at)));
       setLePaginas(true);
     }
     if (b === pedidoLinks.current) {
       if (l.error) toast.error("Não deu para carregar as ligações.");
       else {
-        linksRef.current = (l.data ?? []) as Link[];
+        linksRef.current = l.data;
         setLinks(linksRef.current);
       }
       setLeLinks(true);

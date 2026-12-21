@@ -33,6 +33,7 @@ vi.mock("@/integrations/supabase/client", () => {
               db.calls.push(chamada);
             } else if (prop === "select") chamada.columns = args[0];
           }
+          if (chamada && prop === "range") chamada.filters.range = args[0];
           if (chamada && ["eq", "is", "gte", "lte"].includes(prop)) chamada.filters[`${prop}:${args[0]}`] = args[1];
           return builder;
         };
@@ -47,6 +48,7 @@ vi.mock("@/components/ui/sonner", () => ({ toast: Object.assign(vi.fn(), { error
 
 import { MODELO } from "@/modules/conhecimento/editor/modelos";
 import { useAssuntos } from "@/modules/conhecimento/hooks/useAssuntos";
+import { textoSimples } from "@/modules/conhecimento/lib/textos";
 import { PAGINA_COLUNAS, usePaginas } from "@/modules/conhecimento/hooks/usePaginas";
 
 const pagina = (extra: Record<string, unknown> = {}) => ({
@@ -118,6 +120,45 @@ describe("usePaginas", () => {
     const ups = db.calls.filter((c) => c.table === "notes" && c.op === "update");
     expect(ups[0].payload).toEqual({ url, cover: "https://i.ytimg.com/vi/abc123XYZ_-/hqdefault.jpg" });
     expect(ups[1].payload).toEqual({ url });
+  });
+});
+
+describe("usePaginas: leitura e prévia", () => {
+  it("lê os links em páginas de 1000", async () => {
+    db.rows = { notes: [pagina()] };
+    db.responder = (c) => {
+      if (c.table !== "note_links") return null;
+      const n = c.filters.range === 0 ? 1000 : 1;
+      return { data: Array.from({ length: n }, (_, i) => ({ from_note_id: "p1", to_title: `T${c.filters.range}-${i}` })), error: null };
+    };
+    const { result } = renderHook(() => usePaginas());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.links).toHaveLength(1001);
+  });
+
+  it("previa lê só o content, conta citações e guarda até recarregar", async () => {
+    db.rows = {
+      notes: [pagina({ id: "a", title: "Alvo", kind: "nota" }), pagina({ id: "b", title: "Outra" })],
+      note_links: [{ from_note_id: "b", to_title: "Alvo" }],
+    };
+    db.responder = (c) => (c.table === "notes" && c.columns === "content" ? { data: { content: "# Alvo\n\nTexto **simples**" }, error: null } : null);
+    const { result } = renderHook(() => usePaginas());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const lidas = () => db.calls.filter((c) => c.columns === "content" && c.filters["eq:id"] === "a").length;
+    let p: Awaited<ReturnType<typeof result.current.previa>> = null;
+    await act(async () => {
+      p = await result.current.previa("a");
+    });
+    expect(p).toEqual({ title: "Alvo", kind: "nota", trecho: textoSimples("# Alvo\n\nTexto **simples**"), citadoEm: 1 });
+    await act(async () => {
+      await result.current.previa("a");
+    });
+    expect(lidas()).toBe(1);
+    await act(async () => {
+      await result.current.recarregar();
+      await result.current.previa("a");
+    });
+    expect(lidas()).toBe(2);
   });
 });
 
