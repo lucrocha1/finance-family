@@ -15,14 +15,19 @@ const ENTIDADE = /^&(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|[A-Za-z][A-Za-z\d]{0,31});/
 /**
  * Escapa o texto de um nó (fora de código), só onde o Markdown leria outra coisa.
  * Na borda do nó o vizinho é desconhecido (pode ser outra marcação), então lá o escape é o seguro.
+ * `realce`: o nó está dentro de ==...==, onde todo = sai escapado (senão fecharia o realce).
  */
-export function escaparTexto(texto: string, pai?: string): string {
+export function escaparTexto(texto: string, pai?: string, realce = false): string {
   let saida = "";
   for (let i = 0; i < texto.length; i++) {
     const c = texto[i];
     const antes = texto[i - 1];
     const depois = texto[i + 1];
 
+    if (c === "=" && realce) {
+      saida += "\\=";
+      continue;
+    }
     if (c === "=") {
       // Realce é ==texto==: uma sequência de 2 ou mais = colada em algo pode abrir um realce.
       let fim = i;
@@ -88,7 +93,8 @@ export function escaparInicioDeLinha(md: string): string {
       for (const regra of regras) {
         if (regra.test(linha)) return linha.replace(regra, "$1\\$2");
       }
-      if (i > 0 && linha.includes("|") && ALINHAMENTO_DE_TABELA.test(linha)) return linha.replace("-", "\\-");
+      // Mesmo sem | ("---:"), a linha de alinhamento faz da linha anterior uma tabela de uma coluna.
+      if (i > 0 && ALINHAMENTO_DE_TABELA.test(linha)) return linha.replace("-", "\\-");
       return linha;
     })
     .join("\n");
@@ -113,7 +119,8 @@ export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
     // Em código o TipTap devolve o texto como está. A sonda pergunta a ele se é código, sem copiar a
     // regra dele (marca `code` ou pai `codeBlock`).
     if (doTipTap.call(this, "*", no, pai) === "*") return texto;
-    return escaparTexto(texto, pai?.type);
+    const realce = (no.marks ?? []).some((marca) => marca.type === "highlight");
+    return escaparTexto(texto, pai?.type, realce);
   };
   return gerente;
 }

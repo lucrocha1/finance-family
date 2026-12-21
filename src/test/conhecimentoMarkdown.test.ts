@@ -38,6 +38,7 @@ const TAMBEM_NA_FORMA = [
   "- item\n  > [!ideia] x\n  > y",
   "> a\n> b\n>\n> c",
   "[[Nota^abc]] e [[Nota|]]",
+  "````md\n```js\nx\n```\n````",
 ];
 
 function nos(no: JSONContent, tipo: string): JSONContent[] {
@@ -122,6 +123,10 @@ describe("o contrato do Markdown", () => {
     expect(paraMarkdown(deMarkdown(md))).toBe(md);
   });
 
+  it.each(["x[^1]: y", "a\n[^1]: nota"])("definição de nota colada no parágrafo volta igual: %j", (md) => {
+    expect(paraMarkdown(deMarkdown(md))).toBe(md);
+  });
+
   it("a nota de rodapé volta igual (a referência e a definição ficam cruas)", () => {
     const md = "Texto[^1]\n\n[^1]: nota";
     expect(paraMarkdown(deMarkdown(md))).toBe(md);
@@ -186,6 +191,7 @@ const TEXTOS_DIGITADOS = [
   "+ não é tópico",
   "3) não é numerada",
   "#",
+  "[^1]: fonte X",
 ];
 
 const umDoc = (...blocos: JSONContent[]): JSONContent => ({ type: "doc", content: blocos });
@@ -206,6 +212,7 @@ describe("texto digitado", () => {
     ["depois de uma quebra de linha", umDoc(umParagrafo(umTexto("a"), { type: "hardBreak" }, umTexto("- b")))],
     ["sublinhado depois da quebra", umDoc(umParagrafo(umTexto("a"), { type: "hardBreak" }, umTexto("--")))],
     ["linha de tabela depois da quebra", umDoc(umParagrafo(umTexto("a | b"), { type: "hardBreak" }, umTexto("--- | ---")))],
+    ["alinhamento de tabela sem |", umDoc(umParagrafo(umTexto("`"), { type: "hardBreak" }, umTexto("---:")))],
     ["no item de tópico", umDoc({ type: "bulletList", content: [{ type: "listItem", content: [umParagrafo(umTexto("1. x"))] }] })],
     ["título que termina com #", umDoc({ type: "heading", attrs: { level: 2 }, content: [umTexto("Item #")] })],
   ])("o começo de linha que viraria bloco é escapado: %s", (_, original) => {
@@ -223,6 +230,30 @@ describe("texto digitado", () => {
     const prototipo = MarkdownManager.prototype as unknown as Record<string, unknown>;
     expect(typeof prototipo.encodeTextForMarkdown).toBe("function");
   });
+
+  it.each([
+    ["citação", (p: JSONContent) => umDoc({ type: "blockquote", content: [p] })],
+    ["destaque", (p: JSONContent) => umDoc({ type: "destaque", attrs: { tipo: "nota", titulo: null }, content: [p] })],
+  ])("[^1]: digitado dentro de %s volta igual", (_, envolver) => {
+    const original = envolver(umParagrafo(umTexto("[^1]: fonte X")));
+    expect(deMarkdown(paraMarkdown(original))).toEqual(conferir(original));
+  });
+
+  it("bloco de código com uma linha de crases dentro volta igual", () => {
+    const original = umDoc({ type: "codeBlock", attrs: { language: null }, content: [umTexto("```js\nconst a = 1;\n```")] });
+    const md = paraMarkdown(original);
+    expect(md).toBe("````\n```js\nconst a = 1;\n```\n````");
+    expect(deMarkdown(md)).toEqual(conferir(original));
+    expect(paraMarkdown(deMarkdown(md))).toBe(md);
+  });
+
+  it.each(["E = mc²", "a == b", "=", "==", "a=b=c", "termina com barra \\"])(
+    "realce com = volta com o realce e o texto: %j",
+    (t) => {
+      const original = umDoc(umParagrafo(umTexto("veja "), { ...umTexto(t), marks: [{ type: "highlight" }] }));
+      expect(deMarkdown(paraMarkdown(original))).toEqual(conferir(original));
+    },
+  );
 
   it("dentro de código nada é escapado", () => {
     const md = "Use `P&L <b> *x* [[y]]`.\n\n```\na & b < c *d* \\e\n```";

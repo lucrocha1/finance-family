@@ -9,6 +9,7 @@ import {
   type MarkdownToken,
 } from "@tiptap/core";
 import { Blockquote } from "@tiptap/extension-blockquote";
+import { CodeBlock } from "@tiptap/extension-code-block";
 import { Document } from "@tiptap/extension-document";
 import { HardBreak } from "@tiptap/extension-hard-break";
 import { Highlight } from "@tiptap/extension-highlight";
@@ -244,7 +245,10 @@ const NotaDeRodape = Extension.create({
   markdownTokenizer: {
     name: "notaDeRodape",
     level: "block",
-    start: (src) => (NOTA_DE_RODAPE.test(src) ? 0 : -1),
+    // A definição não interrompe um parágrafo (como a `def` do marked). O marked chama o `start` com o
+    // resto do parágrafo e o corta ali; sem `start` o TipTap faria um a partir do `tokenize`, com o
+    // mesmo efeito. Então: nunca no meio. No começo de um bloco o `tokenize` é tentado assim mesmo.
+    start: () => -1,
     tokenize(src) {
       const m = NOTA_DE_RODAPE.exec(src);
       return m ? { type: "notaDeRodape", raw: m[0] } : undefined;
@@ -300,6 +304,26 @@ const Paragrafo = Paragraph.extend({
   },
 });
 
+/**
+ * Realce (==texto==). O leitor do TipTap não aceita = dentro (`[^=]*`): "==E = mc²==" virava texto com
+ * os ==. Aqui o conteúdo aceita qualquer coisa menos = solto, e o escape de texto (escapes.ts) escreve
+ * todo = de dentro do realce como \=.
+ */
+const REALCE = /^==(?![\s=])((?:\\[\s\S]|[^\\=])*?(?:\\[\s\S]|[^\\=\s]))==/;
+
+const Realce = Highlight.extend({
+  markdownTokenizer: {
+    name: "highlight",
+    level: "inline",
+    start: (src) => src.indexOf("=="),
+    tokenize(src, _tokens, lexer) {
+      const m = REALCE.exec(src);
+      if (!m) return undefined;
+      return { type: "highlight", raw: m[0], text: m[1], tokens: lexer.inlineTokens(m[1]) };
+    },
+  },
+});
+
 /** O Markdown do editor com o escape de texto do Flow (ver escapes.ts). */
 const MarkdownDoFlow = Markdown.extend({
   onBeforeCreate(event) {
@@ -312,6 +336,20 @@ const MarkdownDoFlow = Markdown.extend({
 /** Blocos separados por uma linha em branco, sem parágrafos vazios e sem quebra de linha no fim. */
 const Documento = Document.extend({
   renderMarkdown: (node, h) => blocosEmMarkdown(node, h).join("\n\n").replace(/\n+$/, ""),
+});
+
+/**
+ * Bloco de código: a cerca tem mais crases que qualquer linha de dentro que comece com crases (no
+ * mínimo 3). Com a cerca fixa de 3 do TipTap, uma linha ``` no conteúdo fecharia o bloco no meio.
+ */
+const BlocoDeCodigo = CodeBlock.extend({
+  renderMarkdown: (node, h) => {
+    const linguagem = node.attrs?.language || "";
+    const conteudo = node.content ? h.renderChildren(node.content) : "";
+    const maior = Math.max(0, ...Array.from(conteudo.matchAll(/^ {0,3}(`+)/gm), (m) => m[1].length));
+    const cerca = "`".repeat(Math.max(3, maior + 1));
+    return `${cerca}${linguagem}\n${conteudo}\n${cerca}`;
+  },
 });
 
 /** A quebra de linha simples (Shift+Enter) é só `\n`, sem os dois espaços no fim da linha. */
@@ -345,6 +383,7 @@ export function extensoesDoTexto(): Extensions {
       hardBreak: false,
       blockquote: false,
       listItem: false,
+      codeBlock: false,
       underline: false, // fora do contrato do Markdown
     }),
     Documento,
@@ -352,9 +391,10 @@ export function extensoesDoTexto(): Extensions {
     QuebraDeLinha,
     Citacao,
     ItemDeLista,
+    BlocoDeCodigo,
     TaskList,
     TaskItem.configure({ nested: true }),
-    Highlight.configure({ multicolor: false }),
+    Realce.configure({ multicolor: false }),
     Image.configure({ inline: false, allowBase64: false }),
     WikiLink,
     Destaque,
