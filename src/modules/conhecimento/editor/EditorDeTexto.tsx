@@ -107,6 +107,8 @@ export function EditorDeTexto(props: Props) {
   const [enviando, setEnviando] = useState(0);
   const [alca, setAlca] = useState<{ pos: number; top: number } | null>(null);
   const sobOMouse = useRef<HTMLElement | null>(null);
+  // A coluna da alça (24 px) encosta no texto: o mouse passa do bloco para ela sem sair do editor.
+  const alcaNaTela = useRef<HTMLButtonElement>(null);
   const [previa, setPrevia] = useState<EstadoDaPrevia | null>(null);
   const imagens = useRef(new Set<() => void>());
   const [ponteDosBlocos] = useState(() => new PonteDaSugestao<ItemDoMenu>());
@@ -252,15 +254,25 @@ export function EditorDeTexto(props: Props) {
   };
 
   return (
-    <div ref={raiz} className="relative" onMouseMove={aoMover} onMouseLeave={() => setAlca(null)}>
+    <div
+      ref={raiz}
+      className="relative"
+      onMouseMove={aoMover}
+      onMouseLeave={(e) => {
+        // Ir do texto para a alça não é sair: ela fica enquanto o mouse está nela.
+        if (e.relatedTarget instanceof Node && alcaNaTela.current?.contains(e.relatedTarget)) return;
+        setAlca(null);
+      }}
+    >
       {alca && (
         <button
+          ref={alcaNaTela}
           type="button"
           draggable
           aria-label="Arrastar bloco"
           title="Arrastar para mover · clicar para selecionar"
           style={{ top: alca.top }}
-          className="absolute -left-6 hidden h-6 w-5 cursor-grab items-center justify-center rounded-sm text-faint hover:bg-white/5 hover:text-muted-foreground active:cursor-grabbing md:flex"
+          className="absolute -left-6 hidden h-6 w-6 cursor-grab items-center justify-center rounded-sm text-faint hover:bg-white/5 hover:text-muted-foreground active:cursor-grabbing md:flex"
           onMouseDown={selecionarBloco}
           onClick={() => editor.view.focus()}
           onDragStart={arrastar}

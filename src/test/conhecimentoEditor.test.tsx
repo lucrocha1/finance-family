@@ -177,16 +177,76 @@ describe("EditorDeTexto", () => {
 
   it("[[ sugere páginas pelo título e, por último, Criar", async () => {
     const { p } = montar({ markdown: "Veja" });
+    // A pessoa digita o [[ e depois o começo do título.
     act(() => {
-      oEditor().chain().focus("end").insertContent(" [[disc").run();
+      oEditor().chain().focus("end").insertContent(" [[").run();
+    });
+    act(() => {
+      oEditor().commands.insertContent("disc");
     });
     const lista = await screen.findByRole("listbox", { name: "Páginas" });
+    await waitFor(() => expect(within(lista).getAllByRole("option")).toHaveLength(3));
     const opcoes = within(lista).getAllByRole("option");
     expect(opcoes.map((o) => o.textContent)).toEqual(["DiscursoNota", "Discussão em grupoNota", "Criar «disc»"]);
+    expect(opcoes[0]).toHaveAttribute("aria-selected", "true");
 
     fireEvent.keyDown(oTexto(), { key: "ArrowDown" });
     fireEvent.keyDown(oTexto(), { key: "Enter" });
     expect(p.onMudar).toHaveBeenLastCalledWith("Veja [[Discussão em grupo]]");
+  });
+
+  it("[[ esquecido no texto não toma o Enter nem o Tab", async () => {
+    const { p } = montar({ markdown: "Use [[ para criar links" });
+    // O cursor chega depois do [[ sem digitar: a busca não volta.
+    act(() => {
+      oEditor().commands.focus("end");
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.queryByRole("listbox", { name: "Páginas" })).not.toBeInTheDocument();
+    fireEvent.keyDown(oTexto(), { key: "Enter" });
+    expect(oEditor().getJSON().content).toEqual([
+      { type: "paragraph", content: [{ type: "text", text: "Use [[ para criar links" }] },
+      { type: "paragraph" },
+    ]);
+
+    // Digitando depois de um [[ antigo, a lista pode aparecer, mas sem nada escolhido: Enter e Tab seguem
+    // para o texto. Só as setas (ou o mouse) escolhem.
+    act(() => {
+      oEditor().chain().setContent("<p>Use [[ para criar links</p>").focus("end").run();
+    });
+    act(() => {
+      oEditor().commands.insertContent(".");
+    });
+    const opcoes = await screen.findAllByRole("option");
+    expect(opcoes.every((o) => o.getAttribute("aria-selected") === "false")).toBe(true);
+    fireEvent.keyDown(oTexto(), { key: "Tab" });
+    fireEvent.keyDown(oTexto(), { key: "Enter" });
+    const json = JSON.stringify(oEditor().getJSON());
+    expect(json).not.toContain("wikiLink");
+    expect(oEditor().getJSON().content?.[0]).toEqual({
+      type: "paragraph",
+      content: [{ type: "text", text: "Use [[ para criar links." }],
+    });
+    expect(p.onMudar).toHaveBeenLastCalledWith("Use \\[\\[ para criar links.");
+  });
+
+  it("consulta longa demais não mostra sugestão", async () => {
+    montar({ markdown: "" });
+    act(() => {
+      oEditor().chain().focus().insertContent("[[").run();
+    });
+    act(() => {
+      oEditor().commands.insertContent("a".repeat(80));
+    });
+    expect(await screen.findByRole("option", { name: `Criar «${"a".repeat(80)}»` })).toBeInTheDocument();
+    await act(async () => {
+      oEditor().commands.insertContent("a");
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.queryByRole("listbox", { name: "Páginas" })).not.toBeInTheDocument();
+    expect(oEditor().state.doc.textContent).toBe(`[[${"a".repeat(81)}`);
   });
 
   it("Criar «q» insere o link sem destino, sem os caracteres proibidos", async () => {
@@ -196,10 +256,11 @@ describe("EditorDeTexto", () => {
     });
     expect(await screen.findByRole("option", { name: "Criar «Nova»" })).toBeInTheDocument();
     // # é âncora: com ele a busca não sugere nada (nem Criar), até a pessoa voltar ao título.
-    act(() => {
+    await act(async () => {
       oEditor().commands.insertContent(" #ideia");
+      await new Promise((r) => setTimeout(r, 20));
     });
-    await waitFor(() => expect(screen.queryByRole("listbox", { name: "Páginas" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("listbox", { name: "Páginas" })).not.toBeInTheDocument();
     act(() => {
       const { to } = oEditor().state.selection;
       oEditor().chain().deleteRange({ from: to - 7, to }).insertContent(" ideia").run();
@@ -340,6 +401,21 @@ describe("EditorDeTexto", () => {
     expect(area).toHaveClass("font-mono");
     fireEvent.input(area, { target: { value: `${tabela}\n| 3 | 4 |` } });
     expect(p.onMudar).toHaveBeenLastCalledWith(`antes\n\n${tabela}\n| 3 | 4 |`);
+  });
+
+  it("a alça fica quando o mouse vai do texto para ela, e sai quando ele sai do editor", () => {
+    const { container } = montar({ markdown: "primeiro\n\nsegundo" });
+    const raiz = container.firstChild as HTMLElement;
+    fireEvent.mouseMove(screen.getByText("segundo"));
+    const alca = screen.getByRole("button", { name: "Arrastar bloco" });
+    // A coluna da alça encosta no texto: o mouse passa direto do texto para ela.
+    expect(alca).toHaveClass("-left-6", "w-6");
+    fireEvent.mouseLeave(raiz, { relatedTarget: alca });
+    expect(screen.getByRole("button", { name: "Arrastar bloco" })).toBe(alca);
+    fireEvent.mouseMove(alca);
+    expect(screen.getByRole("button", { name: "Arrastar bloco" })).toBe(alca);
+    fireEvent.mouseLeave(raiz, { relatedTarget: document.body });
+    expect(screen.queryByRole("button", { name: "Arrastar bloco" })).not.toBeInTheDocument();
   });
 
   it("a alça seleciona o bloco e o arrasta como nó", () => {

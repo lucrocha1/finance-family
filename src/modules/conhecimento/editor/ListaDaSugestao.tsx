@@ -19,19 +19,21 @@ export function ListaDaSugestao<I>({ ponte, ...resto }: Props<I>) {
 }
 
 function Lista<I>({ estado, ponte, rotulo, chave, desenhar }: Props<I> & { estado: EstadoDaSugestao<I> }) {
-  const [ativo, setAtivo] = useState(0);
-  const atual = Math.min(ativo, estado.itens.length - 1);
+  // Sem escolha (-1) até a pessoa usar a lista: aí Enter e Tab seguem para o texto (ver EstadoDaSugestao).
+  const [ativo, setAtivo] = useState(estado.engajada ? 0 : -1);
+  const atual = ativo < 0 ? -1 : Math.min(ativo, estado.itens.length - 1);
   const lista = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const total = estado.itens.length;
     const tecla = (e: KeyboardEvent) => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const passo = e.key === "ArrowDown" ? 1 : -1;
-        setAtivo((i) => (Math.min(i, total - 1) + passo + total) % total);
+        const desce = e.key === "ArrowDown";
+        ponte.engajar();
+        setAtivo((i) => (i < 0 ? (desce ? 0 : total - 1) : (Math.min(i, total - 1) + (desce ? 1 : -1) + total) % total));
         return true;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
+      if ((e.key === "Enter" || e.key === "Tab") && atual >= 0) {
         estado.escolher(estado.itens[atual]);
         return true;
       }
@@ -64,7 +66,10 @@ function Lista<I>({ estado, ponte, rotulo, chave, desenhar }: Props<I> & { estad
             e.preventDefault();
             estado.escolher(item);
           }}
-          onMouseEnter={() => setAtivo(i)}
+          // O mouse parado onde a lista apareceu não escolhe nada: passar por cima só marca na lista em uso.
+          onMouseEnter={() => {
+            if (estado.engajada) setAtivo(i);
+          }}
           className={cn(
             "flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-foreground/85",
             i === atual && "bg-white/7 text-foreground",

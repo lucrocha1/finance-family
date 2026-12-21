@@ -148,6 +148,8 @@ export function menuDeBlocos({ ponte, escolherImagem }: Opcoes) {
             const $de = state.doc.resolve(range.from);
             return $de.parentOffset === 0 && !$de.parent.type.spec.code;
           },
+          // Como no `[[`: abre ao digitar a `/`, não quando o cursor chega numa `/palavra` antiga.
+          shouldShow: ({ query, transaction }) => ponte.podeMostrar(query, transaction),
           items: ({ query }) => filtrarBlocos(query),
           command: ({ editor, range, props }) => aplicarBloco(editor, range, props.id, escolherImagem),
           render: ponte.render,

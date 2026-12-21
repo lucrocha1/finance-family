@@ -19,8 +19,20 @@ export type ItemDeLink = { tipo: "pagina"; pagina: PaginaResumo } | { tipo: "cri
 
 const LIMITE = 8;
 
+/**
+ * A busca do `[[` vale enquanto o que vem depois dele parece um título: até 80 caracteres, numa linha, sem
+ * `]]` fechando. Mais que isso é um `[[` esquecido no meio do texto (ou "Use [[ para criar links"): a
+ * busca sai, e nada do texto vira link.
+ */
+export const CONSULTA_MAXIMA = 80;
+
+export function consultaDeLink(consulta: string): boolean {
+  return consulta.length <= CONSULTA_MAXIMA && !/[\r\n]/.test(consulta) && !consulta.includes("]]");
+}
+
 /** Até 8 páginas pelo título (sem acento) e, por último, "Criar «q»" quando nenhum título bate exato. */
 export function sugerirLinks(paginas: PaginaResumo[], consulta: string): ItemDeLink[] {
+  if (!consultaDeLink(consulta)) return [];
   // `]`, `|`, `#`, `^`: a pessoa está escrevendo o link à mão (texto mostrado, âncora); a busca sai.
   if (/[[\]|#^]/.test(consulta)) return [];
   const achadas: ItemDeLink[] = filtrarPorTitulo(paginas, consulta)
@@ -90,6 +102,7 @@ export function sugestaoDeLinks({ ponte, paginas, paginaId }: OpcoesDaSugestao) 
             const $de = state.doc.resolve(range.from);
             return !$de.parent.type.spec.code && !$de.marks().some((m) => m.type.spec.code);
           },
+          shouldShow: ({ query, transaction }) => ponte.podeMostrar(query, transaction, consultaDeLink(query)),
           items: ({ query }) =>
             sugerirLinks(
               paginas().filter((p) => p.id !== paginaId),
