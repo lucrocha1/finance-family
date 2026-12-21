@@ -52,13 +52,24 @@ it("todo componente de ui é usado fora de ui", () => {
 });
 
 it("toda dependência é importada", () => {
-  // date-fns: o calendário (react-day-picker) depende dele.
-  const EXCECOES = new Set(["date-fns"]);
+  // date-fns: o calendário (react-day-picker) depende dele. marked: o leitor por trás do @tiptap/markdown.
+  // @tiptap/extension-text-style: exigido pelo @tiptap/extension-file-handler.
+  const EXCECOES = new Set(["date-fns", "marked", "@tiptap/extension-text-style"]);
+  // Instaladas junto com o contrato do Markdown para o editor do Conhecimento, que as importa depois.
+  // Quando o editor importar, o teste avisa para tirar daqui.
+  const PARA_O_EDITOR = new Set([
+    "@tiptap/react",
+    "@tiptap/suggestion",
+    "@tiptap/extension-placeholder",
+    "@tiptap/extension-file-handler",
+  ]);
   const sources = [...APP, "vite.config.ts"].map((f) => read(f));
   for (const dep of Object.keys(pkg.dependencies)) {
     if (EXCECOES.has(dep)) continue;
     const imported = new RegExp(`["']${escape(dep)}(?:/[^"']*)?["']`);
-    expect(sources.some((src) => imported.test(src)), `${dep} sem uso`).toBe(true);
+    const usado = sources.some((src) => imported.test(src));
+    if (PARA_O_EDITOR.has(dep)) expect(usado, `${dep} já é usado: tire de PARA_O_EDITOR`).toBe(false);
+    else expect(usado, `${dep} sem uso`).toBe(true);
   }
 });
 

@@ -1,0 +1,308 @@
+import {
+  Extension,
+  Node,
+  mergeAttributes,
+  type Extensions,
+  type JSONContent,
+  type MarkdownParseHelpers,
+  type MarkdownRendererHelpers,
+  type MarkdownToken,
+} from "@tiptap/core";
+import { Blockquote } from "@tiptap/extension-blockquote";
+import { Document } from "@tiptap/extension-document";
+import { HardBreak } from "@tiptap/extension-hard-break";
+import { Highlight } from "@tiptap/extension-highlight";
+import { Image } from "@tiptap/extension-image";
+import { ListItem, TaskItem, TaskList } from "@tiptap/extension-list";
+import { Markdown, type MarkdownExtensionOptions } from "@tiptap/markdown";
+import { StarterKit } from "@tiptap/starter-kit";
+
+// O esquema do texto do Conhecimento e o seu Markdown (desenho, "O texto em Markdown"). É o mesmo no
+// editor e nos testes; o editor só acrescenta extensões de tela, que não mudam o esquema nem o Markdown.
+
+/** A quebra de linha simples é quebra de linha (`breaks`), como no Obsidian. */
+export const OPCOES_DO_MARKDOWN: MarkdownExtensionOptions = {
+  indentation: { style: "space", size: 2 },
+  markedOptions: { gfm: true, breaks: true },
+};
+
+/** Um bloco guardado como estava, sem a quebra de linha que o leitor deixa no fim. */
+export function blocoCru(md: string | undefined): JSONContent {
+  return { type: "markdownCru", attrs: { md: (md ?? "").replace(/\n+$/, "") } };
+}
+
+function paragrafoVazio(no: JSONContent): boolean {
+  return no.type === "paragraph" && !no.content?.length;
+}
+
+/** O Markdown de cada bloco filho, sem os vazios (parágrafo vazio não é conteúdo). */
+function blocosEmMarkdown(no: JSONContent, h: MarkdownRendererHelpers): string[] {
+  return (no.content ?? [])
+    .map((filho, i) => (paragrafoVazio(filho) ? "" : (h.renderChild?.(filho, i) ?? h.renderChildren([filho]))))
+    .filter((md) => md.trim() !== "");
+}
+
+/** Prefixa cada linha com `> `; a linha vazia, e a que separa os blocos, fica só `>`. */
+function citar(blocos: string[]): string {
+  return blocos
+    .map((bloco) =>
+      bloco
+        .split("\n")
+        .map((linha) => (linha.trim() === "" ? ">" : `> ${linha}`))
+        .join("\n"),
+    )
+    .join("\n>\n");
+}
+
+// --- Link para página: [[Título]], [[Título#Seção]], [[Título^bloco]], [[Título|texto mostrado]] ---
+// Mesma regra de lib/links.ts e do gatilho do banco: o título é o que vem antes de |, # ou ^.
+const LINK_DE_PAGINA = /^\[\[([^[\]|#^]+)([#^][^[\]|]*)?(?:\|([^[\]]*))?\]\]/;
+
+export const WikiLink = Node.create({
+  name: "wikiLink",
+  group: "inline",
+  inline: true,
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      titulo: {
+        default: "",
+        parseHTML: (el) => el.getAttribute("data-titulo") ?? "",
+        renderHTML: (a) => ({ "data-titulo": a.titulo }),
+      },
+      ancora: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-ancora"),
+        renderHTML: (a) => (a.ancora == null ? {} : { "data-ancora": a.ancora }),
+      },
+      texto: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-texto"),
+        renderHTML: (a) => (a.texto == null ? {} : { "data-texto": a.texto }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "span[data-wiki-link]" }];
+  },
+
+  // O que aparece: o texto mostrado, ou o título (também em [[Título|]]).
+  renderHTML({ node, HTMLAttributes }) {
+    return ["span", mergeAttributes({ "data-wiki-link": "" }, HTMLAttributes), node.attrs.texto || node.attrs.titulo];
+  },
+
+  renderText({ node }) {
+    return node.attrs.texto || node.attrs.titulo;
+  },
+
+  markdownTokenizer: {
+    name: "wikiLink",
+    level: "inline",
+    start: (src) => src.indexOf("[["),
+    tokenize(src) {
+      const m = LINK_DE_PAGINA.exec(src);
+      if (!m) return undefined;
+      return { type: "wikiLink", raw: m[0], titulo: m[1], ancora: m[2] ?? null, texto: m[3] ?? null };
+    },
+  },
+
+  parseMarkdown: (token, h) =>
+    h.createNode("wikiLink", { titulo: token.titulo, ancora: token.ancora, texto: token.texto }),
+
+  // O título fica como foi escrito (sem aparar), para voltar igual.
+  renderMarkdown: (node) => {
+    const { titulo, ancora, texto } = node.attrs ?? {};
+    return `[[${titulo ?? ""}${ancora ?? ""}${texto == null ? "" : `|${texto}`}]]`;
+  },
+});
+
+// --- Destaque: > [!tipo] Título opcional, e o corpo nas linhas seguintes com > ---
+// O tipo é qualquer palavra sem espaço (tipo desconhecido aparece como nota, mas volta igual).
+const CABECA_DO_DESTAQUE = /^\[!([^\]\s]+)\](?:[ \t]+(.*))?$/;
+
+/** A primeira linha do corpo não pode virar sublinhado de título (`---`, `===`) da linha do tipo. */
+const PARECE_SUBLINHADO = /^ {0,3}(?:=+|-+)[ \t]*(?:\n|$)/;
+
+export const Destaque = Node.create({
+  name: "destaque",
+  group: "block",
+  content: "block+",
+  defining: true,
+
+  addAttributes() {
+    return {
+      tipo: {
+        default: "nota",
+        parseHTML: (el) => el.getAttribute("data-tipo") ?? "nota",
+        renderHTML: (a) => ({ "data-tipo": a.tipo }),
+      },
+      titulo: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-titulo"),
+        renderHTML: (a) => (a.titulo == null ? {} : { "data-titulo": a.titulo }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "div[data-destaque]" }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ["div", mergeAttributes({ "data-destaque": "" }, HTMLAttributes), 0];
+  },
+
+  // A leitura fica na citação (é o mesmo token do marked); aqui só a escrita.
+  renderMarkdown: (node, h) => {
+    const { tipo, titulo } = node.attrs ?? {};
+    const cabeca = `> [!${tipo ?? "nota"}]${titulo ? ` ${titulo}` : ""}`;
+    const blocos = blocosEmMarkdown(node, h);
+    if (!blocos.length) return cabeca;
+    const separador = PARECE_SUBLINHADO.test(blocos[0]) ? "\n>\n" : "\n";
+    return `${cabeca}${separador}${citar(blocos)}`;
+  },
+});
+
+function lerDestaque(token: MarkdownToken, h: MarkdownParseHelpers): JSONContent | null {
+  const [primeiro, ...resto] = token.tokens ?? [];
+  if (primeiro?.type !== "paragraph") return null;
+  const texto: string = primeiro.text ?? "";
+  const fim = texto.indexOf("\n");
+  const cabeca = CABECA_DO_DESTAQUE.exec(fim === -1 ? texto : texto.slice(0, fim));
+  if (!cabeca) return null;
+
+  // O resto do primeiro parágrafo (as linhas depois do tipo) é um parágrafo do corpo, lido pelo leitor
+  // de parágrafo (que já transforma a imagem sozinha na linha num bloco de imagem).
+  const continuacao = fim === -1 ? "" : texto.slice(fim + 1);
+  const blocos: JSONContent[] = [];
+  if (continuacao.trim() !== "") {
+    if (!h.tokenizeInline) return null; // sem como ler o resto, fica citação (sem perder o texto)
+    const tokens = h.tokenizeInline(continuacao);
+    blocos.push(...h.parseChildren([{ type: "paragraph", raw: continuacao, text: continuacao, tokens }]));
+  }
+  blocos.push(...h.parseChildren(resto));
+
+  return h.createNode("destaque", { tipo: cabeca[1], titulo: cabeca[2]?.trim() || null }, [
+    ...(blocos.length ? blocos : [h.createNode("paragraph", undefined, [])]),
+  ]);
+}
+
+/** Citação (`> `). O token do marked é o mesmo do destaque; o que começa com `[!tipo]` vira destaque. */
+const Citacao = Blockquote.extend({
+  parseMarkdown(token, h) {
+    return lerDestaque(token, h) ?? this.parent?.(token, h) ?? [];
+  },
+
+  renderMarkdown: (node, h) => citar(blocosEmMarkdown(node, h)),
+});
+
+// --- Bloco de Markdown cru: o que o editor não conhece fica como estava ---
+export const MarkdownCru = Node.create({
+  name: "markdownCru",
+  group: "block",
+  atom: true,
+
+  addAttributes() {
+    return {
+      md: { default: "", rendered: false, parseHTML: (el) => el.textContent ?? "" },
+    };
+  },
+
+  parseHTML() {
+    // Antes da regra `pre` do bloco de código, que também casaria.
+    return [{ tag: "pre[data-markdown-cru]", preserveWhitespace: "full", priority: 60 }];
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    return ["pre", mergeAttributes({ "data-markdown-cru": "" }, HTMLAttributes), node.attrs.md];
+  },
+
+  renderMarkdown: (node) => node.attrs?.md ?? "",
+});
+
+/** Os blocos do marked que o esquema não tem viram Markdown cru com o texto do bloco. */
+function lerComoCru(tokenName: string) {
+  return Extension.create({
+    name: `markdownCru_${tokenName}`,
+    markdownTokenName: tokenName,
+    parseMarkdown: (token) => blocoCru(token.raw),
+  });
+}
+
+/** Definição de nota de rodapé (`[^1]: texto`, e as linhas recuadas seguintes), lida antes da `def`. */
+const NOTA_DE_RODAPE = /^ {0,3}\[\^[^\]\s]+\]:[^\n]*(?:\n(?: {2,}|\t)[^\n]*)*(?:\n|$)/;
+
+const NotaDeRodape = Extension.create({
+  name: "notaDeRodape",
+  markdownTokenName: "notaDeRodape",
+  markdownTokenizer: {
+    name: "notaDeRodape",
+    level: "block",
+    start: (src) => (NOTA_DE_RODAPE.test(src) ? 0 : -1),
+    tokenize(src) {
+      const m = NOTA_DE_RODAPE.exec(src);
+      return m ? { type: "notaDeRodape", raw: m[0] } : undefined;
+    },
+  },
+  parseMarkdown: (token) => blocoCru(token.raw),
+});
+
+// --- O documento e a quebra de linha na forma do contrato ---
+/** Blocos separados por uma linha em branco, sem parágrafos vazios e sem quebra de linha no fim. */
+const Documento = Document.extend({
+  renderMarkdown: (node, h) => blocosEmMarkdown(node, h).join("\n\n").replace(/\n+$/, ""),
+});
+
+/** A quebra de linha simples (Shift+Enter) é só `\n`, sem os dois espaços no fim da linha. */
+const QuebraDeLinha = HardBreak.extend({
+  renderMarkdown: () => "\n",
+});
+
+/**
+ * Item de tópico ou numerado: as linhas seguintes do texto do item (Shift+Enter) ganham 2 espaços, como
+ * o item de tarefa já faz (`- a\n  b`, `1. a\n  b`). Na numerada são 2 e não 3 porque o leitor de
+ * numeradas do TipTap só tira 2 (o resto ficaria no texto); continua sendo a mesma linha do parágrafo.
+ */
+const ItemDeLista = ListItem.extend({
+  renderMarkdown(node, h, ctx) {
+    const saida = this.parent?.(node, h, ctx) ?? "";
+    const [texto] = node.content ?? [];
+    const linhas = texto?.type === "paragraph" ? h.renderChildren([texto]).split("\n").length : 1;
+    if (linhas < 2) return saida;
+    return saida
+      .split("\n")
+      .map((linha, i) => (i > 0 && i < linhas && linha !== "" ? h.indent(linha) : linha))
+      .join("\n");
+  },
+});
+
+export function extensoesDoTexto(): Extensions {
+  return [
+    StarterKit.configure({
+      document: false,
+      hardBreak: false,
+      blockquote: false,
+      listItem: false,
+      underline: false, // fora do contrato do Markdown
+    }),
+    Documento,
+    QuebraDeLinha,
+    Citacao,
+    ItemDeLista,
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    Highlight.configure({ multicolor: false }),
+    Image.configure({ inline: false, allowBase64: false }),
+    WikiLink,
+    Destaque,
+    MarkdownCru,
+    NotaDeRodape,
+    lerComoCru("table"),
+    lerComoCru("html"),
+    lerComoCru("def"),
+    Markdown.configure(OPCOES_DO_MARKDOWN),
+  ];
+}
