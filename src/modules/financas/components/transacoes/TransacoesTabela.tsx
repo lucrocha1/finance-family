@@ -19,8 +19,10 @@ type TransacoesTabelaProps = {
   page: number;
   pageCount: number;
   onPage: (page: number) => void;
-  /** Clique na linha (o aporte vai para Investimentos; o resto abre a edição). */
+  /** Clique na linha (o aporte vai para Investimentos, o pagamento de dívida para a dívida; o resto abre a edição). */
   onOpen: (tx: TransactionRow) => void;
+  /** Transação de pagamento de dívida → id da dívida (essas linhas só mudam pela tela da dívida). */
+  dividaDaTransacao?: Map<string, string>;
   onEdit: (tx: TransactionRow) => void;
   onPay: (tx: TransactionRow) => void;
   onDelete: (tx: TransactionRow) => void;
@@ -51,7 +53,24 @@ const Cabecalho = ({ className, children }: { className: string; children: React
 );
 
 // A lista do mês, como a de hoje: Data, Descrição, Categoria, Valor, Conta e as ações ao passar o mouse.
-export const TransacoesTabela = ({ rows, todayIso, total, startIndex, endIndex, page, pageCount, onPage, onOpen, onEdit, onPay, onDelete }: TransacoesTabelaProps) => (
+const linkDeOrigem =
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground";
+
+export const TransacoesTabela = ({
+  rows,
+  todayIso,
+  total,
+  startIndex,
+  endIndex,
+  page,
+  pageCount,
+  onPage,
+  onOpen,
+  onEdit,
+  onPay,
+  onDelete,
+  dividaDaTransacao,
+}: TransacoesTabelaProps) => (
   <>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[760px] border-separate border-spacing-0 text-sm">
@@ -142,12 +161,15 @@ export const TransacoesTabela = ({ rows, todayIso, total, startIndex, endIndex, 
                 <td className={cn(cell, "pr-1")}>
                   {tx.investment_id ? (
                     <div className="flex justify-end">
-                      <Link
-                        to={`/investments/${tx.investment_id}`}
-                        onClick={(event) => event.stopPropagation()}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-                      >
+                      <Link to={`/investments/${tx.investment_id}`} onClick={(event) => event.stopPropagation()} className={linkDeOrigem}>
                         Investimento
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : dividaDaTransacao?.has(tx.id) ? (
+                    <div className="flex justify-end">
+                      <Link to={`/debts/${dividaDaTransacao.get(tx.id)}`} onClick={(event) => event.stopPropagation()} className={linkDeOrigem}>
+                        Dívida
                         <ArrowRight className="h-3 w-3" aria-hidden="true" />
                       </Link>
                     </div>

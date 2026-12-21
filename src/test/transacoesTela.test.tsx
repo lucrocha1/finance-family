@@ -249,6 +249,46 @@ describe("TransacoesTabela com repasse", () => {
   });
 });
 
+describe("TransacoesTabela com pagamento de dívida", () => {
+  const rows: TransactionRow[] = [
+    tx({ id: "pd", description: "Pagamento de dívida — Empréstimo pessoal", amount: 512.3, account_id: "a1", accounts: { id: "a1", name: "Itaú" } }),
+    tx({ id: "comum", description: "Padaria", amount: 20, account_id: "a1", accounts: { id: "a1", name: "Itaú" } }),
+  ];
+
+  it("a linha do pagamento leva à dívida e não tem editar nem excluir", () => {
+    const handlers = { onOpen: vi.fn(), onEdit: vi.fn(), onPay: vi.fn(), onDelete: vi.fn(), onPage: vi.fn() };
+    render(
+      <MemoryRouter>
+        <TransacoesTabela
+          rows={rows}
+          todayIso="2026-12-21"
+          total={2}
+          startIndex={0}
+          endIndex={2}
+          page={1}
+          pageCount={1}
+          dividaDaTransacao={new Map([["pd", "d1"]])}
+          {...handlers}
+        />
+      </MemoryRouter>,
+    );
+    const pagamento = row(/Pagamento de dívida/);
+    expect(within(pagamento).getByRole("link", { name: /Dívida/ })).toHaveAttribute("href", "/debts/d1");
+    expect(within(pagamento).queryByRole("button", { name: /Editar/ })).not.toBeInTheDocument();
+    expect(within(pagamento).queryByRole("button", { name: /Excluir/ })).not.toBeInTheDocument();
+    fireEvent.click(pagamento);
+    expect(handlers.onOpen).toHaveBeenCalledWith(rows[0]);
+    expect(within(row(/Padaria/)).getByRole("button", { name: "Editar Padaria" })).toBeInTheDocument();
+  });
+
+  it("a tela lê a dívida de cada pagamento e abre a dívida no clique", () => {
+    const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
+    expect(fonte).toMatch(/from\("debt_payments"\)\.select\("transaction_id, debt_id"\)/);
+    expect(fonte).toMatch(/navigate\(`\/debts\/\$\{/);
+    expect(fonte).toMatch(/dividaDaTransacao=\{dividaDaTransacao\}/);
+  });
+});
+
 describe("repasse na edição e na exclusão", () => {
   const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
 

@@ -131,6 +131,8 @@ const TransactionsPage = () => {
   const [cumulativeDebts, setCumulativeDebts] = useState<DebtForProjection[]>([]);
   // Pagamentos e recebimentos de dívida ficam fora do Resultado do mês (a mesma regra da Visão geral).
   const [debtPaymentTxIds, setDebtPaymentTxIds] = useState<Set<string>>(() => new Set());
+  // Transação de pagamento de dívida → a dívida (a linha abre a dívida, não a edição).
+  const [dividaDaTransacao, setDividaDaTransacao] = useState<Map<string, string>>(() => new Map());
 
   const [typeFilter, setTypeFilter] = useState<"all" | "income" | "expense" | "transfer">("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -258,7 +260,7 @@ const TransactionsPage = () => {
         .not("due_date", "is", null)
         .gte("due_date", cumulativeStartIso)
         .lte("due_date", cumulativeEndIso),
-      supabase.from("debt_payments").select("transaction_id").not("transaction_id", "is", null),
+      supabase.from("debt_payments").select("transaction_id, debt_id").not("transaction_id", "is", null),
       // Todos os meses: lê em páginas (o PostgREST corta em 1000 linhas sem avisar).
       fetchAllRows<RepasseTx>((from, to) =>
         supabase
@@ -303,7 +305,9 @@ const TransactionsPage = () => {
     setCardTxsForCycle((cardTxsRes.data as Array<{ card_id: string | null; amount: number; date: string; status: string | null }> | null) ?? []);
     setCumulativePendingTxs((cumulativePendingRes.data as Array<{ type: string; amount: number; date: string; status: string | null; investment_id?: string | null; transfer_direction?: string | null }> | null) ?? []);
     setCumulativeDebts((cumulativeDebtsRes.data as DebtForProjection[] | null) ?? []);
-    setDebtPaymentTxIds(new Set(((debtPaymentsRes.data as { transaction_id: string }[] | null) ?? []).map((row) => row.transaction_id)));
+    const pagamentosDeDivida = (debtPaymentsRes.data as { transaction_id: string; debt_id: string }[] | null) ?? [];
+    setDebtPaymentTxIds(new Set(pagamentosDeDivida.map((row) => row.transaction_id)));
+    setDividaDaTransacao(new Map(pagamentosDeDivida.map((row) => [row.transaction_id, row.debt_id])));
     if (repassesRes.error) console.warn("[Transactions] repasses query failed:", repassesRes.error);
     setRepassesErro(Boolean(repassesRes.error));
     setRepasseRows((repassesRes.data as RepasseTx[] | null) ?? []);
@@ -1051,7 +1055,13 @@ const TransactionsPage = () => {
                 page={currentPage}
                 pageCount={pageCount}
                 onPage={setPage}
-                onOpen={(tx) => (tx.investment_id ? navigate(`/investments/${tx.investment_id}`) : openEdit(tx))}
+                onOpen={(tx) => {
+                  const divida = dividaDaTransacao.get(tx.id);
+                  if (tx.investment_id) navigate(`/investments/${tx.investment_id}`);
+                  else if (divida) navigate(`/debts/${divida}`);
+                  else openEdit(tx);
+                }}
+                dividaDaTransacao={dividaDaTransacao}
                 onEdit={openEdit}
                 onPay={(tx) => void markPaid(tx)}
                 onDelete={openDelete}
