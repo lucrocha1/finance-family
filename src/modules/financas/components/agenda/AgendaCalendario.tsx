@@ -56,7 +56,8 @@ const Legenda = () => (
   </div>
 );
 
-// O mês em semanas de domingo a sábado; cada dia mostra suas contas e, clicado, vira o dia do painel.
+// O mês em semanas de domingo a sábado; cada dia mostra suas contas e, clicado, vira o dia do painel (o de outro
+// mês leva a tela para o mês dele).
 export const AgendaCalendario = ({ mes, itens, hojeIso, diaEscolhido, onEscolher }: AgendaCalendarioProps) => (
   <div className="space-y-3">
     <div className="glass overflow-hidden rounded-xl">
@@ -71,7 +72,8 @@ export const AgendaCalendario = ({ mes, itens, hojeIso, diaEscolhido, onEscolher
         {semanasDoMes(mes)
           .flat()
           .map(({ dia, doMes }) => {
-            const doDia = itensDoDia(itens, dia);
+            // Dia de fora do mês fica sem contas: a lista só tem o mês visto (e o que está em aberto até hoje + 7).
+            const doDia = doMes ? itensDoDia(itens, dia) : [];
             const resto = doDia.length - CABEM;
             const escolhido = dia === diaEscolhido;
             const numero = Number(dia.slice(8, 10));

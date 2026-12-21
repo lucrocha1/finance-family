@@ -115,6 +115,14 @@ describe("Agenda de pagamentos", () => {
     expect(regiao("Hoje · segunda, 21/12")).toBeInTheDocument();
   });
 
+  it("escolher um dia de fora do mês vai para o mês dele", () => {
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "2 de janeiro" }));
+    expect(screen.getByText("Janeiro de 2027")).toBeInTheDocument();
+    expect(regiao("Sábado, 02/01")).toBeInTheDocument();
+    expect(m.meses.at(-1)).toEqual({ inicio: "2027-01-01", fim: "2027-01-31" });
+  });
+
   it("?dia= abre no mês e no dia", () => {
     montar(dados(), "/schedule?dia=2027-01-05");
     expect(screen.getByText("Janeiro de 2027")).toBeInTheDocument();

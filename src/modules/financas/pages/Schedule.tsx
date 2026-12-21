@@ -92,6 +92,10 @@ const SchedulePage = () => {
     setMesBase(inicio);
     setDiaEscolhido(mesDe(inicio).inicio === mesDe(hojeIso).inicio ? hojeIso : inicio);
   };
+  const escolherDia = (dia: string) => {
+    setDiaEscolhido(dia);
+    if (dia < mes.inicio || dia > mes.fim) setMesBase(dia);
+  };
   const irParaHoje = () => {
     setMesBase(hojeIso);
     setDiaEscolhido(hojeIso);
@@ -278,7 +282,7 @@ const SchedulePage = () => {
           {vista === "calendario" ? (
             <div className="flex flex-wrap items-start gap-4">
               <div className="min-w-0 flex-[3_1_560px]">
-                <AgendaCalendario mes={mes} itens={itens} hojeIso={hojeIso} diaEscolhido={diaEscolhido} onEscolher={setDiaEscolhido} />
+                <AgendaCalendario mes={mes} itens={itens} hojeIso={hojeIso} diaEscolhido={diaEscolhido} onEscolher={escolherDia} />
               </div>
               <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
                 <AgendaPainel

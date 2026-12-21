@@ -146,6 +146,13 @@ describe("AgendaCalendario", () => {
     expect(onEscolher).toHaveBeenCalledWith("2026-12-22");
   });
 
+  it("dia de fora do mês não mostra contas (a lista só tem o mês visto)", () => {
+    const iptu = compromisso({ id: "iptu", description: "IPTU", amount: 300, due_date: "2026-11-30" });
+    const lista = montarItens(dados({ compromissos: [iptu], transacoes: [], dividas: [], cartoes: [] }), HOJE, dez);
+    const { container } = render(<AgendaCalendario mes={dez} itens={lista} hojeIso={HOJE} diaEscolhido={HOJE} onEscolher={vi.fn()} />);
+    expect(within(celula(container, "2026-11-30")).queryByText("IPTU")).toBeNull();
+  });
+
   it("mais de 3 itens no dia: +N", () => {
     const muitos = ["a", "b", "c", "d", "e"].map((id) => compromisso({ id, description: `Conta ${id}`, amount: 10, due_date: "2026-12-29" }));
     const lista = montarItens(dados({ compromissos: muitos, transacoes: [], dividas: [], cartoes: [] }), HOJE, dez);
