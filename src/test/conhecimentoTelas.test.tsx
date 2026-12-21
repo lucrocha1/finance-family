@@ -4,11 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePaginas } from "@/modules/conhecimento/hooks/usePaginas";
 import type { Link, Pagina } from "@/modules/conhecimento/lib/tipos";
+import { useAssuntos } from "@/modules/conhecimento/hooks/useAssuntos";
 import GrafoPage from "@/modules/conhecimento/pages/Grafo";
+import NotasPage from "@/modules/conhecimento/pages/Notas";
 
 // As telas do módulo Conhecimento, com os hooks do módulo no lugar do banco.
 
 vi.mock("@/modules/conhecimento/hooks/usePaginas", () => ({ usePaginas: vi.fn() }));
+vi.mock("@/modules/conhecimento/hooks/useAssuntos", () => ({ useAssuntos: vi.fn() }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 // Movimento reduzido: o grafo assenta de uma vez, sem quadros de animação.
@@ -59,6 +62,9 @@ const no = (titulo: string) => screen.queryByRole("button", { name: new RegExp(`
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.scrollIntoView ??= () => {};
+  vi.mocked(useAssuntos).mockReturnValue({ assuntos: [], loading: false } as unknown as ReturnType<typeof useAssuntos>);
 });
 
 describe("Grafo", () => {
@@ -231,5 +237,82 @@ describe("Grafo", () => {
     });
     expect(api.criar).toHaveBeenCalledWith({ kind: "nota" });
     expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/grafo");
+  });
+});
+
+describe("Notas", () => {
+  const COM_TAGS = [
+    pagina({ id: "n1", title: "Alfa", tags: ["vendas"], subject_id: "s1", updated_at: "2026-12-10T10:00:00" }),
+    pagina({ id: "n2", title: "Beta", tags: ["escrita"], updated_at: "2026-12-05T10:00:00" }),
+    pagina({ id: "c1", kind: "conteudo", title: "Curso X", source: "curso", updated_at: "2026-12-08T10:00:00" }),
+  ];
+
+  function renderizar() {
+    return render(
+      <MemoryRouter initialEntries={["/conhecimento/notas"]}>
+        <Routes>
+          <Route path="/conhecimento/notas" element={<NotasPage />} />
+          <Route path="*" element={<Endereco />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("lista só notas e, em Tudo, os conteúdos com o tipo", () => {
+    mockPaginas({ paginas: COM_TAGS });
+    renderizar();
+    expect(screen.getByText("Alfa")).toBeInTheDocument();
+    expect(screen.getByText("Beta")).toBeInTheDocument();
+    expect(screen.queryByText("Curso X")).not.toBeInTheDocument();
+    expect(screen.getByText("2 ligações")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
+    expect(screen.getByText("Curso X")).toBeInTheDocument();
+    expect(screen.getByText("Conteúdo")).toBeInTheDocument();
+    expect(localStorage.getItem("flow.conhecimento.notas.vista")).toBe("tudo");
+  });
+
+  it("buscar chama buscar e mostra o trecho", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = mockPaginas({
+        paginas: COM_TAGS,
+        buscar: vi.fn(async () => [
+          { id: "n2", trecho: "um trecho da Beta" },
+          { id: "c1", trecho: "trecho do curso" },
+        ]),
+      });
+      renderizar();
+      fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nas notas" }), { target: { value: "be" } });
+      expect(api.buscar).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      expect(api.buscar).toHaveBeenCalledWith("be");
+      expect(screen.getByText("um trecho da Beta")).toBeInTheDocument();
+      expect(screen.queryByText("trecho do curso")).not.toBeInTheDocument();
+      expect(screen.queryByText("Alfa")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("filtro por tag", async () => {
+    mockPaginas({ paginas: COM_TAGS });
+    renderizar();
+    fireEvent.click(screen.getByRole("combobox", { name: "Tag" }));
+    fireEvent.click(await screen.findByRole("option", { name: "vendas" }));
+    expect(screen.getByText("Alfa")).toBeInTheDocument();
+    expect(screen.queryByText("Beta")).not.toBeInTheDocument();
+  });
+
+  it("Nova nota cria e abre com foco no título", async () => {
+    const api = mockPaginas({ paginas: [], links: [] });
+    renderizar();
+    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: "Nova nota" })[0]);
+    });
+    expect(api.criar).toHaveBeenCalledWith({ kind: "nota" });
+    await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/notas/novo"));
   });
 });
