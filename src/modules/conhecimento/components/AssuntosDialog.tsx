@@ -51,6 +51,7 @@ export const AssuntosDialog = ({ aberto, onFechar, assuntos, paginasPorAssunto, 
       campo.value = a.name;
       return;
     }
+    campo.value = nome;
     void onRenomear(a.id, nome).then((ok) => {
       if (!ok) campo.value = a.name;
     });
@@ -69,7 +70,7 @@ export const AssuntosDialog = ({ aberto, onFechar, assuntos, paginasPorAssunto, 
           ) : (
             <ul className="space-y-2">
               {assuntos.map((a, i) => (
-                <li key={`${a.id}:${a.name}`} className="flex items-center gap-1.5">
+                <li key={a.id} className="flex items-center gap-1.5">
                   <input
                     aria-label={`Nome do assunto ${a.name}`}
                     defaultValue={a.name}

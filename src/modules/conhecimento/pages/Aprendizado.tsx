@@ -183,6 +183,17 @@ const AprendizadoPage = () => {
             />
           </label>
           <span className="ml-1 text-xs text-muted-foreground">Fonte</span>
+          <button
+            type="button"
+            aria-pressed={fonte === null}
+            onClick={() => setFonte(null)}
+            className={cn(
+              "h-8 rounded-full border border-white/9 px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data",
+              fonte === null ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Todas
+          </button>
           {FONTES.map((f) => (
             <button
               key={f}
@@ -220,7 +231,7 @@ const AprendizadoPage = () => {
                 {aberto && (
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
                     {g.itens.map((p) => (
-                      <CartaoDeConteudo key={p.id} pagina={p} urlDe={urlDaCapa} />
+                      <CartaoDeConteudo key={p.id} pagina={p} urlDe={urlDaCapa} ligacoes={ligacoes.get(p.id) ?? 0} />
                     ))}
                   </div>
                 )}

@@ -539,4 +539,54 @@ describe("Aprendizado", () => {
     expect(screen.getByText("Nenhum conteúdo ainda")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Novo conteúdo" })).toBeInTheDocument();
   });
+
+  it("renomear e clicar em Subir logo depois faz as duas coisas", async () => {
+    const api = mockAssuntos();
+    const { rerender } = renderizar();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Mais opções" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Assuntos" }));
+    const dialogo = await screen.findByRole("dialog");
+    const campo = within(dialogo).getByLabelText("Nome do assunto Economia");
+    const subir = within(dialogo).getByRole("button", { name: "Subir Economia" });
+    fireEvent.change(campo, { target: { value: "Economia 2" } });
+    fireEvent.blur(campo);
+    expect(api.renomear).toHaveBeenCalledWith("a2", "Economia 2");
+    // O nome novo chega do hook: a linha não pode ser refeita, senão o clique se perde.
+    vi.mocked(useAssuntos).mockReturnValue({ ...api, assuntos: [ASSUNTOS[0], { ...ASSUNTOS[1], name: "Economia 2" }] } as unknown as ReturnType<typeof useAssuntos>);
+    rerender(
+      <MemoryRouter initialEntries={["/conhecimento/aprendizado"]}>
+        <Routes>
+          <Route path="/conhecimento/aprendizado" element={<AprendizadoPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(subir.isConnected).toBe(true);
+    fireEvent.click(subir);
+    expect(api.reordenar).toHaveBeenCalledWith(["a2", "a1"]);
+  });
+
+  it("o cartão mostra as ligações e o status e a fonte entram no nome do link", () => {
+    mockPaginas({
+      paginas: [K1, K2, K3],
+      links: [{ from_note_id: "k1", to_title: "Vídeo de Python" }, { from_note_id: "k3", to_title: "Curso de SQL" }],
+    });
+    renderizar();
+    const link = screen.getByRole("link", { name: /Curso de SQL/ });
+    expect(link).toHaveTextContent("2 ligações");
+    expect(link).toHaveAccessibleName(/Curso/);
+    expect(link).toHaveAccessibleName(/Quero estudar/);
+    expect(screen.getByRole("link", { name: /Vídeo de Python/ })).toHaveTextContent("1 ligação");
+  });
+
+  it("Todas fica ativa sem filtro e limpa o filtro de fonte", () => {
+    renderizar();
+    const todas = screen.getByRole("button", { name: "Todas" });
+    expect(todas).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Vídeo" }));
+    expect(todas).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText("Curso de SQL")).not.toBeInTheDocument();
+    fireEvent.click(todas);
+    expect(todas).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Curso de SQL")).toBeInTheDocument();
+  });
 });
