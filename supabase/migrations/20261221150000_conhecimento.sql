@@ -12,7 +12,21 @@ begin;
 
 create extension if not exists unaccent with schema extensions;
 
--- A unaccent com o dicionário fixo é imutável e pode entrar na coluna de busca.
+-- Português sem acento, para a busca e o trecho dela: as palavras com letra fora do ASCII passam pelo
+-- unaccent antes do radical, então "comunicacao" acha "Comunicação" e o trecho sai em volta dela.
+do $$
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_ts_config
+     where cfgname = 'portuguese_unaccent' and cfgnamespace = 'public'::regnamespace
+  ) then
+    create text search configuration public.portuguese_unaccent (copy = pg_catalog.portuguese);
+  end if;
+end $$;
+alter text search configuration public.portuguese_unaccent
+  alter mapping for hword, hword_part, word with extensions.unaccent, pg_catalog.portuguese_stem;
+
+-- A unaccent com o dicionário fixo, imutável: as menções sem link e as palavras buscadas.
 create function public.f_unaccent(text) returns text
 language sql immutable parallel safe strict set search_path = public, extensions as $$
   select extensions.unaccent('extensions.unaccent'::regdictionary, $1)
@@ -55,8 +69,8 @@ create table public.notes (
   url text check (url is null or (url ~ '^https?://' and char_length(url) <= 2000)),
   completed_at timestamptz,
   search tsvector generated always as (
-    setweight(to_tsvector('portuguese'::regconfig, public.f_unaccent(title)), 'A')
-    || setweight(to_tsvector('portuguese'::regconfig, public.f_unaccent(left(content, 200000))), 'B')
+    setweight(to_tsvector('public.portuguese_unaccent'::regconfig, title), 'A')
+    || setweight(to_tsvector('public.portuguese_unaccent'::regconfig, left(content, 200000)), 'B')
   ) stored,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -241,18 +255,19 @@ $$;
 grant execute on function public.note_unlinked_mentions(uuid) to authenticated;
 
 -- Busca em português sem acento: cada palavra buscada vale como prefixo (discur acha discurso) e todas
--- precisam aparecer; o título pesa mais. O trecho é o pedaço do texto em volta do que foi achado. Até 50,
--- as mais relevantes primeiro. Texto vazio (ou só com sinais) não acha nada.
+-- precisam aparecer; o título pesa mais. O trecho é o pedaço do texto original em volta do que foi achado
+-- (com acento ou sem). Até 50, as mais relevantes primeiro. Texto vazio (ou só com sinais) não acha nada.
 create function public.search_notes(p_q text)
 returns table (id uuid, trecho text)
 language sql stable set search_path = public, extensions as $$
   with busca as (
-    select to_tsquery('portuguese', string_agg(palavra || ':*', ' & ')) as q
+    select to_tsquery('public.portuguese_unaccent'::regconfig, string_agg(palavra || ':*', ' & ')) as q
       from regexp_split_to_table(lower(public.f_unaccent(p_q)), '[^[:alnum:]]+') as palavra
      where palavra <> ''
   )
   select n.id,
-         ts_headline('portuguese', n.content, busca.q, 'MaxWords=24, MinWords=8, StartSel="", StopSel=""')
+         ts_headline('public.portuguese_unaccent'::regconfig, n.content, busca.q,
+                     'MaxWords=24, MinWords=8, StartSel="", StopSel=""')
     from busca
     join public.notes n on n.search @@ busca.q
    order by ts_rank(n.search, busca.q) desc, n.updated_at desc

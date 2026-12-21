@@ -178,6 +178,17 @@ it("busca em português sem acento", async () => {
   expect(await busca(" & ! ")).toEqual([]);
 });
 
+it("o trecho da busca fica em volta da palavra achada, mesmo com acento", async () => {
+  const id = await nova({
+    title: "Longa",
+    content: `${"Um texto qualquer sobre outro assunto. ".repeat(40)}… a Comunicação eficaz começa aqui.`,
+  });
+
+  const [achado] = await linhas<{ id: string; trecho: string }>(U1, "select * from public.search_notes('comunicacao')");
+  expect(achado.id).toBe(id);
+  expect(achado.trecho).toContain("Comunicação eficaz");
+});
+
 it("texto grande grava", async () => {
   const content = "Uma frase qualquer sobre o estudo de hoje. ".repeat(7_000).slice(0, 300_000);
   expect(content).toHaveLength(300_000);
