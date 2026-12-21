@@ -126,7 +126,16 @@ function criarMotor(tela: Tela) {
 
   // Título ou campos gravados: se o banco ainda tem o texto em que nos baseamos, o `updated_at` novo é a
   // base. Se não tem (o texto mudou em outro lugar), a base fica a antiga e a próxima gravação do texto avisa.
-  const adotar = (s: Sessao, linha: Gravada) => {
+  const adotar = (s: Sessao, linha: Gravada, campos: Partial<PaginaCompleta>) => {
+    if (s.nova) {
+      // Conflito aberto: a base do texto daqui não anda, senão o rascunho passaria a valer por cima da
+      // versão de fora sem aviso. Quem anda é a versão do banco no aviso, com o que acabou de ser gravado
+      // (se o banco ainda tem o texto dela), para a escolha partir do banco como ele está.
+      if (linha.content === s.nova.content) {
+        s.nova = { ...s.nova, ...campos, updated_at: linha.updated_at, completed_at: linha.completed_at ?? null };
+      }
+      return;
+    }
     if (linha.content !== s.salvo) return;
     s.base = linha.updated_at;
     if (s.pagina) s.pagina = { ...s.pagina, updated_at: linha.updated_at };
@@ -418,7 +427,7 @@ function criarMotor(tela: Tela) {
         }
         // O completed_at é do gatilho do banco (status concluído).
         if (s.pagina) s.pagina = { ...s.pagina, completed_at: linha.completed_at ?? null };
-        adotar(s, linha);
+        adotar(s, linha, envio);
         mostrar(s);
         return true;
       } finally {
@@ -459,7 +468,7 @@ function criarMotor(tela: Tela) {
       const linha = data as (Gravada & { title: string }) | null;
       if (!linha) return ERRO;
       if (s.pagina) s.pagina = { ...s.pagina, title: linha.title };
-      adotar(s, linha);
+      adotar(s, linha, { title: linha.title });
       mostrar(s);
       return null;
     });

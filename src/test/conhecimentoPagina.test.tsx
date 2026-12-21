@@ -414,6 +414,75 @@ describe("usePagina: conflito e rascunho", () => {
     expect(lerRascunho("p1")).toBeNull();
   });
 
+  describe("conflito aberto: título e campos não deixam a base andar", () => {
+    const textos = () => updates().filter((c) => "content" in (c.payload as object));
+    const abrirComRascunhoEmConflito = async () => {
+      guardarRascunho("p1", { content: "Minha", base: "t0" });
+      const r = await abrir();
+      expect(r.result.current.conflito?.minha).toBe("Minha");
+      return r;
+    };
+    const reabrirAindaAvisa = async (unmount: () => void) => {
+      await esconder();
+      expect(lerRascunho("p1")).toEqual({ content: "Minha", base: "t0" });
+      unmount();
+      await passar(3000);
+      const { result } = await abrir();
+      expect(result.current.conflito).toEqual({ nova: expect.objectContaining({ content: "Texto do banco" }), minha: "Minha" });
+      await passar(3000);
+      expect(textos()).toHaveLength(0);
+      expect(db.notas.p1.content).toBe("Texto do banco");
+    };
+
+    it("gravar um campo e reabrir continua avisando", async () => {
+      const { result, unmount } = await abrirComRascunhoEmConflito();
+      await act(async () => {
+        expect(await result.current.atualizar({ tags: ["x"] })).toBe(true);
+      });
+      expect(db.notas.p1.updated_at).toBe("t2");
+      await reabrirAindaAvisa(unmount);
+    });
+
+    it("renomear e reabrir continua avisando", async () => {
+      const { result, unmount } = await abrirComRascunhoEmConflito();
+      await act(async () => {
+        expect(await result.current.renomear("Discurso persuasivo")).toBeNull();
+      });
+      expect(db.notas.p1.updated_at).toBe("t2");
+      await reabrirAindaAvisa(unmount);
+    });
+
+    it("gravar um campo e recarregar continua avisando", async () => {
+      const { result } = await abrirComRascunhoEmConflito();
+      await act(async () => {
+        await result.current.atualizar({ tags: ["x"] });
+      });
+      await act(async () => {
+        await result.current.recarregar();
+      });
+      await passar(3000);
+      expect(result.current.conflito).toEqual({ nova: expect.objectContaining({ content: "Texto do banco", tags: ["x"] }), minha: "Minha" });
+      expect(textos()).toHaveLength(0);
+      expect(db.notas.p1.content).toBe("Texto do banco");
+    });
+
+    it("o campo gravado com o aviso aberto continua depois da escolha", async () => {
+      const { result } = await abrirComRascunhoEmConflito();
+      await act(async () => {
+        await result.current.atualizar({ tags: ["x"] });
+      });
+      await act(async () => {
+        await result.current.resolverConflito("nova");
+      });
+      expect(result.current.pagina).toMatchObject({ content: "Texto do banco", tags: ["x"], updated_at: "t2" });
+      act(() => result.current.mudarTexto("Depois"));
+      await passar(1000);
+      expect(textos()).toHaveLength(1);
+      expect(textos()[0].filters["eq:updated_at"]).toBe("t2");
+      expect(db.notas.p1).toMatchObject({ content: "Depois", tags: ["x"] });
+    });
+  });
+
   it("rascunho igual ao banco some sem gravar", async () => {
     guardarRascunho("p1", { content: "Texto do banco", base: "t0" });
     const { result } = await abrir();
