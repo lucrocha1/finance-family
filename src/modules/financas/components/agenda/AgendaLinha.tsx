@@ -2,7 +2,7 @@ import { Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { atrasado, diaEmSaoPaulo, diasEntre, type Compromisso, type ItemAgenda } from "@/modules/financas/lib/agenda";
+import { atrasado, diaEmSaoPaulo, diasEntre, type Acao, type Compromisso, type ItemAgenda } from "@/modules/financas/lib/agenda";
 
 import { brl, diaMes, iconeDaOrigem, quandoEm, rotuloDaAcao } from "./formato";
 
@@ -16,6 +16,9 @@ type AgendaLinhaProps = {
   onAcao: (item: ItemAgenda) => void;
   onEditar?: (c: Compromisso) => void;
 };
+
+// Ações que mexem no dinheiro na hora, sem janela: só pelo botão à vista, nunca por tocar na linha.
+const IMEDIATAS: Acao[] = ["pagar_transacao", "confirmar_aporte"];
 
 const textoDoPago = (item: ItemAgenda) => {
   const verbo = item.sentido === "receber" ? "recebido" : "pago";
@@ -39,7 +42,8 @@ const detalheDaLinha = (item: ItemAgenda, hojeIso: string, jeito: AgendaLinhaPro
 export const AgendaLinha = ({ item, hojeIso, jeito, comBotao, onAcao, onEditar }: AgendaLinhaProps) => {
   const Icone = iconeDaOrigem(item.origem);
   const rotulo = rotuloDaAcao(item);
-  const linhaClicavel = !comBotao && rotulo !== null;
+  const mostraBotao = rotulo !== null && (comBotao || IMEDIATAS.includes(item.acao));
+  const linhaClicavel = rotulo !== null && !mostraBotao;
   const entra = item.sentido === "receber";
 
   return (
@@ -72,7 +76,7 @@ export const AgendaLinha = ({ item, hojeIso, jeito, comBotao, onAcao, onEditar }
         <span className={cn("text-[14px] tabular-nums", item.pago ? "text-muted-foreground" : entra && "text-success")}>
           {entra ? `+${brl(item.valor)}` : brl(item.valor)}
         </span>
-        {comBotao && rotulo && (
+        {mostraBotao && (
           <Button type="button" variant="outline" size="sm" className="h-[30px] rounded-full px-3 text-[12.5px]" onClick={() => onAcao(item)}>
             {rotulo}
           </Button>

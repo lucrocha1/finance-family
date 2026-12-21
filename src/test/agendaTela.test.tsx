@@ -97,6 +97,14 @@ describe("AgendaLinha", () => {
     expect(onAcao).toHaveBeenCalledWith(item("Academia"));
   });
 
+  it("na lista, pagar transação e confirmar aporte sempre pedem o botão (a linha não paga sozinha)", () => {
+    const onAcao = vi.fn();
+    render(<AgendaLinha {...props} item={item("Aporte · Tesouro Selic")} jeito="lista" comBotao={false} onAcao={onAcao} />);
+    expect(screen.queryByRole("button", { name: "Confirmar aporte Aporte · Tesouro Selic" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar aporte" }));
+    expect(onAcao).toHaveBeenCalledTimes(1);
+  });
+
   it("item sem ação não é clicável", () => {
     const pago: ItemAgenda = { ...item("Fatura do Nubank"), acao: null, pago: true };
     render(<AgendaLinha {...props} item={pago} jeito="lista" comBotao={false} />);

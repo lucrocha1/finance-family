@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -97,6 +97,9 @@ const SchedulePage = () => {
     setDiaEscolhido(hojeIso);
   };
 
+  // Item com uma ação imediata em andamento: um segundo clique não manda de novo.
+  const emAndamento = useRef(new Set<string>());
+
   const onAcao = async (item: ItemAgenda) => {
     switch (item.acao) {
       case "pagar_compromisso":
@@ -107,8 +110,9 @@ const SchedulePage = () => {
         return;
       case "pagar_transacao":
       case "confirmar_aporte": {
-        if (!item.transacao) return;
-        const r = await marcarTransacaoPaga(item.transacao, hojeIso);
+        if (!item.transacao || emAndamento.current.has(item.chave)) return;
+        emAndamento.current.add(item.chave);
+        const r = await marcarTransacaoPaga(item.transacao, hojeIso).finally(() => emAndamento.current.delete(item.chave));
         if (r.error) {
           toast.error(`Não foi possível registrar: ${r.error}`);
           return;

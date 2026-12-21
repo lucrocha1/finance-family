@@ -157,6 +157,18 @@ describe("Agenda de pagamentos", () => {
     await waitFor(() => expect(m.recarregar).toHaveBeenCalled());
   });
 
+  it("clique duplo em Receber não manda duas vezes", async () => {
+    let soltar: (v: object) => void = () => {};
+    m.marcarTransacaoPaga.mockImplementationOnce(() => new Promise((r) => (soltar = r)));
+    montar();
+    const botao = within(regiao("Hoje · segunda, 21/12")).getByRole("button", { name: "Receber" });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    soltar({});
+    await waitFor(() => expect(m.recarregar).toHaveBeenCalled());
+    expect(m.marcarTransacaoPaga).toHaveBeenCalledTimes(1);
+  });
+
   it("pagar a parcela abre a janela de Dívidas", async () => {
     montar();
     fireEvent.click(within(regiao("Atrasados · 2")).getAllByRole("button", { name: "Pagar" })[0]);
