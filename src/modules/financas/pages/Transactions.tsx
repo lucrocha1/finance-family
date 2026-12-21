@@ -1051,7 +1051,7 @@ const TransactionsPage = () => {
                 page={currentPage}
                 pageCount={pageCount}
                 onPage={setPage}
-                onOpen={(tx) => (tx.investment_id ? navigate("/investments") : openEdit(tx))}
+                onOpen={(tx) => (tx.investment_id ? navigate(`/investments/${tx.investment_id}`) : openEdit(tx))}
                 onEdit={openEdit}
                 onPay={(tx) => void markPaid(tx)}
                 onDelete={openDelete}

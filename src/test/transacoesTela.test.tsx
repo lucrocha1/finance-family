@@ -184,14 +184,14 @@ describe("TransacoesTabela", () => {
     expect(within(notebook).getAllByText("(3/10)")).toHaveLength(1);
   });
 
-  it("pagamento de fatura e aporte saem sem sinal; o aporte leva a Investimentos", () => {
+  it("pagamento de fatura e aporte saem sem sinal; o aporte leva à tela do investimento", LENTO, () => {
     renderTabela();
     const fatura = row(/Fatura do Nubank/);
     expect(within(fatura).getByText("Pagamento de fatura")).toBeInTheDocument();
     expect(within(fatura).getByText("R$ 2.105,30")).toBeInTheDocument();
     const aporte = row(/Aporte/);
     expect(within(aporte).getByText("R$ 1.000,00")).toBeInTheDocument();
-    expect(within(aporte).getByRole("link", { name: /Investimento/ })).toHaveAttribute("href", "/investments");
+    expect(within(aporte).getByRole("link", { name: /Investimento/ })).toHaveAttribute("href", "/investments/i1");
   });
 
   it("receita em verde com +, recorrente com selo, clique na linha abre", LENTO, () => {

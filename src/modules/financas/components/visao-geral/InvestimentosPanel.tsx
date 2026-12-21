@@ -7,7 +7,8 @@ import { brl, plural, signedBrl } from "./format";
 import { Panel } from "./Panel";
 
 type InvestimentosPanelProps = {
-  totals: { invested: number; current: number; gain: number; gainPct: number; count: number };
+  /** gainPct null: sem o total aportado (não mostra o %). */
+  totals: { invested: number; current: number; gain: number; gainPct: number | null; count: number };
   /** Contas + valor atual dos investimentos. */
   patrimonio: number;
 };
@@ -39,11 +40,13 @@ export const InvestimentosPanel = ({ totals, patrimonio }: InvestimentosPanelPro
           <p className="text-xs text-muted-foreground">Valor atual</p>
           <div className="mt-1 flex flex-wrap items-baseline gap-2">
             <p className="text-2xl font-light tabular-nums text-foreground">{brl(totals.current)}</p>
-            <span className={cn("flex items-center gap-0.5 text-xs font-semibold", totals.gain >= 0 ? "text-success" : "text-destructive")}>
-              {totals.gain >= 0 ? <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" /> : <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />}
-              {totals.gainPct >= 0 ? "+" : ""}
-              {totals.gainPct.toFixed(1).replace(".", ",")}%
-            </span>
+            {totals.gainPct !== null && (
+              <span className={cn("flex items-center gap-0.5 text-xs font-semibold", totals.gain >= 0 ? "text-success" : "text-destructive")}>
+                {totals.gain >= 0 ? <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" /> : <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />}
+                {totals.gainPct >= 0 ? "+" : ""}
+                {totals.gainPct.toFixed(1).replace(".", ",")}%
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">{plural(totals.count, "ativo", "ativos")}</p>
         </div>

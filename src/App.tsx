@@ -11,6 +11,7 @@ import TransactionsPage from "@/modules/financas/pages/Transactions.tsx";
 import CardsPage from "@/modules/financas/pages/Cards.tsx";
 import CardInvoiceDetailPage from "@/modules/financas/pages/CardInvoiceDetail.tsx";
 import InvestmentsPage from "@/modules/financas/pages/Investments.tsx";
+import InvestmentDetailPage from "@/modules/financas/pages/InvestmentDetail.tsx";
 import DebtsPage from "@/modules/financas/pages/Debts.tsx";
 import DebtDetailPage from "@/modules/financas/pages/DebtDetail.tsx";
 import SchedulePage from "@/modules/financas/pages/Schedule.tsx";
@@ -61,6 +62,7 @@ const App = () => (
               <Route path="/cards" element={<CardsPage />} />
               <Route path="/cards/:id" element={<CardInvoiceDetailPage />} />
               <Route path="/investments" element={<InvestmentsPage />} />
+              <Route path="/investments/:id" element={<InvestmentDetailPage />} />
               <Route path="/debts" element={<DebtsPage />} />
               <Route path="/debts/:id" element={<DebtDetailPage />} />
               <Route path="/schedule" element={<SchedulePage />} />

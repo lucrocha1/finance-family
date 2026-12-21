@@ -5,6 +5,8 @@ import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useEnsureRecurrencesUpTo } from "@/modules/financas/hooks/useEnsureRecurrencesUpTo";
 import type { PaidMovement } from "@/modules/financas/lib/cashSeries";
 import type { CardCommitment } from "@/modules/financas/lib/cardSpent";
+import type { Investimento, Movimento } from "@/modules/financas/lib/carteira";
+import { paraInvestimento, paraMovimento } from "@/modules/financas/hooks/useInvestimentos";
 import type { ResultTx } from "@/modules/financas/lib/monthResult";
 import type { DebtForProjection, PendingTx } from "@/modules/financas/lib/projectedCash";
 
@@ -22,7 +24,6 @@ export type VisaoGeralCard = {
 export type CardTx = { card_id: string | null; amount: number; date: string; status: string | null };
 export type ActiveDebt = DebtForProjection & { due_date: string };
 export type ScheduledRow = { id: string; due_date: string; amount: number | null; type: string | null; is_paid: boolean | null };
-export type InvestmentRow = { type: string; amount_invested: number; current_value: number };
 
 export type VisaoGeralData = {
   loading: boolean;
@@ -37,7 +38,11 @@ export type VisaoGeralData = {
   cumulativePendingTxs: (PendingTx & { date: string })[];
   activeDebts: ActiveDebt[];
   scheduledMonth: ScheduledRow[];
-  investments: InvestmentRow[];
+  /** Investimentos e movimentos consolidados: o rendimento sai de resumoCarteira, como na tela Investimentos. */
+  investments: Investimento[];
+  investmentMovements: Movimento[];
+  /** false quando a leitura dos movimentos falhou (o painel usa a conta sem eles). */
+  investmentMovementsOk: boolean;
   paidMovements: PaidMovement[];
   debtPaymentTxIds: Set<string>;
 };
@@ -53,6 +58,8 @@ const EMPTY: Omit<VisaoGeralData, "loading" | "loaded"> = {
   activeDebts: [],
   scheduledMonth: [],
   investments: [],
+  investmentMovements: [],
+  investmentMovementsOk: true,
   paidMovements: [],
   debtPaymentTxIds: new Set(),
 };
@@ -106,7 +113,7 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
       const TX_COLUMNS =
         "id, card_id, category_id, amount, type, status, date, description, is_invoice_payment, investment_id, transfer_direction, is_installment, is_recurring, repasse_id, categories ( id, name )";
 
-      const [txCurrent, txPrev, accountsRes, cardsRes, schedMonthRes, cardCommitRes, cardTxRes, pendingRes, debtsRes, investmentsRes, paidRes, debtPaymentsRes] =
+      const [txCurrent, txPrev, accountsRes, cardsRes, schedMonthRes, cardCommitRes, cardTxRes, pendingRes, debtsRes, investmentsRes, paidRes, debtPaymentsRes, invMovRes] =
         await Promise.all([
           supabase.from("transactions").select(TX_COLUMNS).gte("date", toISODate(monthStart)).lte("date", toISODate(monthEnd)),
           supabase.from("transactions").select(TX_COLUMNS).gte("date", toISODate(prevMonthStart)).lte("date", toISODate(prevMonthEnd)),
@@ -150,7 +157,7 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
             .not("due_date", "is", null)
             .gte("due_date", cumulativeStartIso)
             .lte("due_date", cumulativeEndIso),
-          supabase.from("investments").select("type, amount_invested, current_value"),
+          supabase.from("investments").select("*"),
           // Movimento pago fora do cartão do início do mês em diante (sem teto): a linha cheia do caixa.
           // Num mês antigo passa fácil de 1000 linhas (o limite do Supabase por consulta): lido em páginas.
           fetchAllRows((from, to) =>
@@ -167,6 +174,16 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
           ),
           // Transações criadas ao pagar uma dívida: ficam fora da DRE (dívida é só caixa).
           supabase.from("debt_payments").select("transaction_id").not("transaction_id", "is", null),
+          // Movimentos consolidados dos investimentos (o investido líquido e o total aportado), em páginas.
+          fetchAllRows<Record<string, unknown>>((from, to) =>
+            supabase
+              .from("investment_movements")
+              .select("*")
+              .eq("consolidated", true)
+              .order("date", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: unknown }>,
+          ),
         ]);
 
       if (cancelled) return;
@@ -182,7 +199,9 @@ export const useVisaoGeralData = (userId: string | undefined, monthStart: Date, 
         cumulativePendingTxs: (pendingRes.data as (PendingTx & { date: string })[] | null) ?? [],
         activeDebts: (debtsRes.data as ActiveDebt[] | null) ?? [],
         scheduledMonth: (schedMonthRes.data as ScheduledRow[] | null) ?? [],
-        investments: (investmentsRes.data as InvestmentRow[] | null) ?? [],
+        investments: ((investmentsRes.data as Record<string, unknown>[] | null) ?? []).map(paraInvestimento),
+        investmentMovements: invMovRes.error ? [] : invMovRes.data.map(paraMovimento),
+        investmentMovementsOk: !invMovRes.error,
         paidMovements: ((paidRes.data as PaidRow[] | null) ?? []).map(toPaidMovement).filter((m): m is PaidMovement => m !== null),
         debtPaymentTxIds: new Set(((debtPaymentsRes.data as { transaction_id: string }[] | null) ?? []).map((row) => row.transaction_id)),
       });
