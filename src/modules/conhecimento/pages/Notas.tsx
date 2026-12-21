@@ -113,8 +113,7 @@ const NotasPage = () => {
     </Button>
   );
 
-  const ha = daVista.length > 0;
-  if (!ha && paginas.length === 0) {
+  if (daVista.length === 0) {
     return <EmptyState icon={NotebookText} title="Nenhuma nota ainda" description="Escreva a primeira e ligue-a às outras com [[títulos]]." action={botaoNova} />;
   }
 

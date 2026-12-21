@@ -54,7 +54,12 @@ function mockPaginas(over: Record<string, unknown> = {}) {
 
 const Endereco = () => {
   const l = useLocation();
-  return <output data-testid="endereco">{l.pathname + l.search}</output>;
+  return (
+    <>
+      <output data-testid="endereco">{l.pathname + l.search}</output>
+      <output data-testid="estado">{JSON.stringify(l.state)}</output>
+    </>
+  );
 };
 
 const no = (titulo: string) => screen.queryByRole("button", { name: new RegExp(`^${titulo},`) });
@@ -314,5 +319,53 @@ describe("Notas", () => {
     });
     expect(api.criar).toHaveBeenCalledWith({ kind: "nota" });
     await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/notas/novo"));
+    expect(screen.getByTestId("estado")).toHaveTextContent('{"focoNoTitulo":true}');
+  });
+
+  it("só conteúdos na vista Notas mostra o vazio das notas", () => {
+    mockPaginas({ paginas: [COM_TAGS[2]] });
+    renderizar();
+    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma página com esses filtros.")).not.toBeInTheDocument();
+  });
+
+  it("busca sem resultado diz que nada foi encontrado", async () => {
+    vi.useFakeTimers();
+    try {
+      mockPaginas({ paginas: COM_TAGS });
+      renderizar();
+      fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nas notas" }), { target: { value: "zzz" } });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      expect(screen.getByText("Nada encontrado para «zzz».")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("filtro por assunto mantém só as páginas dele", async () => {
+    vi.mocked(useAssuntos).mockReturnValue({
+      assuntos: [{ id: "s1", name: "Comunicação", position: 0 }], loading: false,
+    } as unknown as ReturnType<typeof useAssuntos>);
+    mockPaginas({ paginas: COM_TAGS });
+    renderizar();
+    fireEvent.click(screen.getByRole("combobox", { name: "Assunto" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Comunicação" }));
+    expect(screen.getByText("Alfa")).toBeInTheDocument();
+    expect(screen.queryByText("Beta")).not.toBeInTheDocument();
+  });
+
+  it("filtro que exclui tudo mostra o aviso dos filtros", async () => {
+    vi.mocked(useAssuntos).mockReturnValue({
+      assuntos: [{ id: "s1", name: "Comunicação", position: 0 }], loading: false,
+    } as unknown as ReturnType<typeof useAssuntos>);
+    mockPaginas({ paginas: COM_TAGS });
+    renderizar();
+    fireEvent.click(screen.getByRole("combobox", { name: "Tag" }));
+    fireEvent.click(await screen.findByRole("option", { name: "escrita" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Assunto" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Comunicação" }));
+    expect(screen.getByText("Nenhuma página com esses filtros.")).toBeInTheDocument();
   });
 });
