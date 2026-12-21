@@ -104,7 +104,8 @@ export const summarizeMonthExtras = (txs: ResultTx[], scheduled: ScheduledRow[])
       .filter((tx) => tx.type === "expense" && tx.status !== "paid")
       .reduce((sum, tx) => sum + Number(tx.amount || 0), 0),
     recurringCount: txs.filter((tx) => Boolean(tx.is_recurring)).length,
-    agendaIncome: agendaTotal("income"),
-    agendaExpense: agendaTotal("expense"),
+    // A tabela só aceita payable/receivable (CHECK do banco): a receber soma em receita, a pagar em despesa.
+    agendaIncome: agendaTotal("receivable"),
+    agendaExpense: agendaTotal("payable"),
   };
 };

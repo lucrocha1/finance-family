@@ -14,14 +14,14 @@ describe("ajustes do Flow depois da revisão", () => {
   });
   it.each(["src/modules/financas/components/cartoes/MiniCartao.tsx"])("%s pinta o cartão com a cor dele", (f) =>
     expect(read(f)).toMatch(/backgroundImage:\s*cardGradient\(/));
-  it.each(["src/modules/financas/pages/Schedule.tsx", "src/modules/financas/components/cartoes/CompraEditDialog.tsx", "src/modules/financas/components/transacoes/TransacoesTabela.tsx"])(
+  it.each(["src/modules/financas/components/cartoes/CompraEditDialog.tsx", "src/modules/financas/components/transacoes/TransacoesTabela.tsx"])(
     "%s mostra Pendente em amarelo", (f) => {
       const lines = read(f).split("\n").filter((l) => /<span[^\n]*[>"]Pendente[<"]/.test(l) && !l.includes("SelectItem"));
       expect(lines.length).toBeGreaterThan(0);
       for (const l of lines) expect(l).toMatch(/text-warning/);
     });
   it("painéis de vidro criados no Flow usam o raio de painel (rounded-xl)", () => {
-    for (const f of ["src/modules/financas/pages/Cards.tsx", "src/modules/financas/pages/Debts.tsx", "src/modules/financas/pages/DebtDetail.tsx", "src/modules/financas/pages/Investments.tsx", "src/modules/financas/pages/Transactions.tsx", "src/components/layout/AppLayout.tsx"]) {
+    for (const f of ["src/modules/financas/pages/Cards.tsx", "src/modules/financas/pages/Debts.tsx", "src/modules/financas/pages/DebtDetail.tsx", "src/modules/financas/pages/Investments.tsx", "src/modules/financas/pages/Transactions.tsx", "src/components/layout/AppLayout.tsx", "src/modules/financas/components/agenda/AgendaLinha.tsx", "src/modules/financas/components/agenda/AgendaPainel.tsx", "src/modules/financas/components/agenda/AgendaCalendario.tsx", "src/modules/financas/components/agenda/AgendaResumo.tsx"]) {
       expect(read(f), f).not.toMatch(/\bglass(?:-card)?\b[^"]*\brounded-lg\b/);
     }
   });

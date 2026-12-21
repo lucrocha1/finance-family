@@ -133,6 +133,8 @@ const TransactionsPage = () => {
   const [debtPaymentTxIds, setDebtPaymentTxIds] = useState<Set<string>>(() => new Set());
   // Transação de pagamento de dívida → a dívida (a linha abre a dívida, não a edição).
   const [dividaDaTransacao, setDividaDaTransacao] = useState<Map<string, string>>(() => new Map());
+  // Transação de pagamento de compromisso da Agenda → vencimento dele (a linha abre a Agenda naquele dia).
+  const [compromissoDaTransacao, setCompromissoDaTransacao] = useState<Map<string, string>>(() => new Map());
 
   const [typeFilter, setTypeFilter] = useState<"all" | "income" | "expense" | "transfer">("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -225,7 +227,7 @@ const TransactionsPage = () => {
 
     const [
       txRes, categoriesRes, accountsRes, cardsRes, plannedRes,
-      balancesRes, cardsCycleRes, cardTxsRes, cumulativePendingRes, cumulativeDebtsRes, debtPaymentsRes, repassesRes,
+      balancesRes, cardsCycleRes, cardTxsRes, cumulativePendingRes, cumulativeDebtsRes, debtPaymentsRes, repassesRes, schedulePaymentsRes,
     ] = await Promise.all([
       supabase
         .from("transactions")
@@ -271,6 +273,7 @@ const TransactionsPage = () => {
           .order("id", { ascending: true })
           .range(from, to),
       ),
+      supabase.from("scheduled_payments").select("transaction_id, due_date").not("transaction_id", "is", null),
     ]);
     setPlannedItems((plannedRes.data as PlannedItemRow[] | null) ?? []);
 
@@ -308,6 +311,9 @@ const TransactionsPage = () => {
     const pagamentosDeDivida = (debtPaymentsRes.data as { transaction_id: string; debt_id: string }[] | null) ?? [];
     setDebtPaymentTxIds(new Set(pagamentosDeDivida.map((row) => row.transaction_id)));
     setDividaDaTransacao(new Map(pagamentosDeDivida.map((row) => [row.transaction_id, row.debt_id])));
+    // Antes da migration da Agenda a coluna transaction_id não existe: o erro só deixa o mapa vazio.
+    const pagamentosDeCompromisso = schedulePaymentsRes.error ? [] : ((schedulePaymentsRes.data as { transaction_id: string; due_date: string }[] | null) ?? []);
+    setCompromissoDaTransacao(new Map(pagamentosDeCompromisso.map((row) => [row.transaction_id, row.due_date])));
     if (repassesRes.error) console.warn("[Transactions] repasses query failed:", repassesRes.error);
     setRepassesErro(Boolean(repassesRes.error));
     setRepasseRows((repassesRes.data as RepasseTx[] | null) ?? []);
@@ -1057,11 +1063,14 @@ const TransactionsPage = () => {
                 onPage={setPage}
                 onOpen={(tx) => {
                   const divida = dividaDaTransacao.get(tx.id);
+                  const vencimento = compromissoDaTransacao.get(tx.id);
                   if (tx.investment_id) navigate(`/investments/${tx.investment_id}`);
                   else if (divida) navigate(`/debts/${divida}`);
+                  else if (vencimento) navigate(`/schedule?dia=${vencimento}`);
                   else openEdit(tx);
                 }}
                 dividaDaTransacao={dividaDaTransacao}
+                compromissoDaTransacao={compromissoDaTransacao}
                 onEdit={openEdit}
                 onPay={(tx) => void markPaid(tx)}
                 onDelete={openDelete}

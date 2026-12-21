@@ -23,6 +23,8 @@ type TransacoesTabelaProps = {
   onOpen: (tx: TransactionRow) => void;
   /** Transação de pagamento de dívida → id da dívida (essas linhas só mudam pela tela da dívida). */
   dividaDaTransacao?: Map<string, string>;
+  /** Transação de pagamento de compromisso da Agenda → vencimento dele (só muda pela Agenda). */
+  compromissoDaTransacao?: Map<string, string>;
   onEdit: (tx: TransactionRow) => void;
   onPay: (tx: TransactionRow) => void;
   onDelete: (tx: TransactionRow) => void;
@@ -70,6 +72,7 @@ export const TransacoesTabela = ({
   onPay,
   onDelete,
   dividaDaTransacao,
+  compromissoDaTransacao,
 }: TransacoesTabelaProps) => (
   <>
     <div className="overflow-x-auto">
@@ -170,6 +173,13 @@ export const TransacoesTabela = ({
                     <div className="flex justify-end">
                       <Link to={`/debts/${dividaDaTransacao.get(tx.id)}`} onClick={(event) => event.stopPropagation()} className={linkDeOrigem}>
                         Dívida
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : compromissoDaTransacao?.has(tx.id) ? (
+                    <div className="flex justify-end">
+                      <Link to={`/schedule?dia=${compromissoDaTransacao.get(tx.id)}`} onClick={(event) => event.stopPropagation()} className={linkDeOrigem}>
+                        Agenda
                         <ArrowRight className="h-3 w-3" aria-hidden="true" />
                       </Link>
                     </div>

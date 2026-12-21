@@ -289,6 +289,45 @@ describe("TransacoesTabela com pagamento de dívida", () => {
   });
 });
 
+describe("pagamento de compromisso da Agenda", () => {
+  const rows = [
+    tx({ id: "pc", description: "Spotify", amount: 21.9, status: "paid", account_id: "a1", accounts: { id: "a1", name: "Nubank" } }),
+    tx({ id: "comum", description: "Padaria", amount: 20, account_id: "a1", accounts: { id: "a1", name: "Itaú" } }),
+  ];
+
+  it("a linha do pagamento leva à Agenda no dia do compromisso e não tem editar nem excluir", () => {
+    const handlers = { onOpen: vi.fn(), onEdit: vi.fn(), onPay: vi.fn(), onDelete: vi.fn(), onPage: vi.fn() };
+    render(
+      <MemoryRouter>
+        <TransacoesTabela
+          rows={rows}
+          todayIso="2026-12-21"
+          total={2}
+          startIndex={0}
+          endIndex={2}
+          page={1}
+          pageCount={1}
+          compromissoDaTransacao={new Map([["pc", "2026-12-21"]])}
+          {...handlers}
+        />
+      </MemoryRouter>,
+    );
+    const pagamento = row(/Spotify/);
+    expect(within(pagamento).getByRole("link", { name: /Agenda/ })).toHaveAttribute("href", "/schedule?dia=2026-12-21");
+    expect(within(pagamento).queryByRole("button", { name: /Editar/ })).not.toBeInTheDocument();
+    expect(within(pagamento).queryByRole("button", { name: /Excluir/ })).not.toBeInTheDocument();
+    fireEvent.click(pagamento);
+    expect(handlers.onOpen).toHaveBeenCalledWith(rows[0]);
+  });
+
+  it("a tela lê o compromisso de cada pagamento e abre a Agenda no clique", () => {
+    const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
+    expect(fonte).toMatch(/from\("scheduled_payments"\)\.select\("transaction_id, due_date"\)/);
+    expect(fonte).toMatch(/navigate\(`\/schedule\?dia=\$\{/);
+    expect(fonte).toMatch(/compromissoDaTransacao=\{compromissoDaTransacao\}/);
+  });
+});
+
 describe("repasse na edição e na exclusão", () => {
   const fonte = readFileSync("src/modules/financas/pages/Transactions.tsx", "utf8");
 

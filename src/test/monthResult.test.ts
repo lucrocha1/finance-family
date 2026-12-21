@@ -103,10 +103,10 @@ describe("summarizeMonthExtras", () => {
       tx({ type: "income", amount: 3000, is_recurring: true }),
     ];
     const agenda = [
-      { type: "income", amount: 400, is_paid: false },
-      { type: "expense", amount: 90, is_paid: false },
-      { type: "expense", amount: 60, is_paid: true },
-      { type: "expense", amount: 10, is_paid: null },
+      { type: "receivable", amount: 400, is_paid: false },
+      { type: "payable", amount: 90, is_paid: false },
+      { type: "payable", amount: 60, is_paid: true },
+      { type: "payable", amount: 10, is_paid: null },
     ];
     expect(summarizeMonthExtras(txs, agenda)).toEqual({
       installmentCount: 3,
