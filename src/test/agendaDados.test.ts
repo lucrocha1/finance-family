@@ -221,6 +221,13 @@ describe("leitura", () => {
     expect(db.calls.find((c) => c.table === "debts")!.filtros).toContainEqual(["eq", ["status", "active"]]);
   });
 
+  it.each(["debts", "cards", "accounts", "categories"])("erro ao ler %s também é erro (a tela não diz 'nada atrasado' faltando conta)", async (tabela) => {
+    db.erro[tabela] = { message: "falhou" };
+    const { result } = renderHook(() => useAgenda("u1", mes, "2026-12-21"));
+    await waitFor(() => expect(result.current.carregando).toBe(false));
+    expect(result.current.erro).toBe(true);
+  });
+
   it("erro na leitura dos compromissos", async () => {
     db.erro.scheduled_payments = { message: "falhou" };
     const { result } = renderHook(() => useAgenda("u1", mes, "2026-12-21"));

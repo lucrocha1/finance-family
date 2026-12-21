@@ -76,7 +76,9 @@ export const useAgenda = (userId: string | undefined, mes: Mes, hojeIso: string)
       supabase.from("categories").select("id, name, type").order("name", { ascending: true }),
     ]);
     if (este !== pedido.current) return;
-    if (mesRes.error || abertosRes.error || txMesRes.error || txAteRes.error) {
+    // Qualquer leitura que falhe é erro: sem as dívidas ou as faturas a tela diria "Nada atrasado" faltando conta.
+    const falhou = [mesRes, abertosRes, txMesRes, txAteRes, dividasRes, cartoesRes, contasRes, categoriasRes].some((r) => r.error);
+    if (falhou) {
       setErro(true);
       setCarregando(false);
       return;
@@ -91,6 +93,11 @@ export const useAgenda = (userId: string | undefined, mes: Mes, hojeIso: string)
       lerComprasDosCartoes<CompraFatura & { card_id: string }>(cartoesLinhas.map((c) => String(c.id)), COLUNAS_COMPRA, hojeIso),
     ]);
     if (este !== pedido.current) return;
+    if (("error" in contasDosPagos && contasDosPagos.error) || compras.error) {
+      setErro(true);
+      setCarregando(false);
+      return;
+    }
 
     const contaDaTx = new Map(((contasDosPagos.data as Linha[] | null) ?? []).map((t) => [String(t.id), texto(t.account_id)]));
     const cartoes: CartaoAgenda[] = cartoesLinhas.map((c) => ({
