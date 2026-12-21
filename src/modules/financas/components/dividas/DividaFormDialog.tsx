@@ -44,6 +44,8 @@ type DividaFormDialogProps = {
   travarValores: boolean;
   /** Sem pagamentos (o banco recusa excluir com pagamentos). */
   podeExcluir: boolean;
+  /** Por que não dá para excluir (padrão: tem pagamentos). */
+  motivoNaoExcluir?: string;
   /** O que excluir faz além de apagar (a dívida nascida de renegociação desfaz a renegociação). */
   avisoExcluir: string | null;
   onSalvo: () => void;
@@ -109,6 +111,7 @@ export const DividaFormDialog = ({
   userId,
   travarValores,
   podeExcluir,
+  motivoNaoExcluir = "Tem pagamentos: desfaça-os antes de excluir",
   avisoExcluir,
   onSalvo,
   onExcluir,
@@ -597,7 +600,7 @@ export const DividaFormDialog = ({
                   >
                     Excluir
                   </Button>
-                  {!podeExcluir && <p className={dica}>Tem pagamentos: desfaça-os antes de excluir</p>}
+                  {!podeExcluir && <p className={dica}>{motivoNaoExcluir}</p>}
                 </>
               )}
             </div>

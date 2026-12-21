@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { diasEntre, pctPago, proximaParcela, restante, totalDivida, type Divida } from "@/modules/financas/lib/dividas";
 
@@ -20,11 +21,7 @@ export const SeloPrioridade = ({ divida }: { divida: Divida }) =>
   ) : null;
 
 /** Barra de quanto já foi pago (ou recebido). */
-export const BarraPago = ({ pct }: { pct: number }) => (
-  <span className="block h-1.5 overflow-hidden rounded-full bg-white/7">
-    <span className="block h-full rounded-full bg-data" style={{ width: `${Math.round(pct)}%` }} />
-  </span>
-);
+export const BarraPago = ({ pct }: { pct: number }) => <Progress value={Math.round(pct)} aria-label="Quanto já foi pago" className="h-1.5 bg-white/7" />;
 
 // Uma linha da lista: a dívida, quanto já foi pago, o restante, a próxima parcela e o Pagar (ou Receber).
 export const DividaLinha = ({ divida, hojeIso, onPagar }: DividaLinhaProps) => {
