@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePaginas } from "@/modules/conhecimento/hooks/usePaginas";
 import type { Link, Pagina } from "@/modules/conhecimento/lib/tipos";
 import { useAssuntos } from "@/modules/conhecimento/hooks/useAssuntos";
+import { useArquivos } from "@/modules/conhecimento/hooks/useArquivos";
+import { useIsMobile } from "@/hooks/use-mobile";
+import AprendizadoPage from "@/modules/conhecimento/pages/Aprendizado";
 import GrafoPage from "@/modules/conhecimento/pages/Grafo";
 import NotasPage from "@/modules/conhecimento/pages/Notas";
 
@@ -12,6 +15,8 @@ import NotasPage from "@/modules/conhecimento/pages/Notas";
 
 vi.mock("@/modules/conhecimento/hooks/usePaginas", () => ({ usePaginas: vi.fn() }));
 vi.mock("@/modules/conhecimento/hooks/useAssuntos", () => ({ useAssuntos: vi.fn() }));
+vi.mock("@/modules/conhecimento/hooks/useArquivos", () => ({ useArquivos: vi.fn() }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: vi.fn() }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 // Movimento reduzido: o grafo assenta de uma vez, sem quadros de animação.
@@ -70,6 +75,11 @@ beforeEach(() => {
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.scrollIntoView ??= () => {};
   vi.mocked(useAssuntos).mockReturnValue({ assuntos: [], loading: false } as unknown as ReturnType<typeof useAssuntos>);
+  vi.mocked(useIsMobile).mockReturnValue(false);
+  // Endereço de internet vira ele mesmo; arquivo do banco ainda sem endereço assinado.
+  vi.mocked(useArquivos).mockReturnValue({
+    urlDe: (src: string | null | undefined) => (src && src.startsWith("https://") ? src : undefined),
+  } as unknown as ReturnType<typeof useArquivos>);
 });
 
 describe("Grafo", () => {
@@ -367,5 +377,166 @@ describe("Notas", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Assunto" }));
     fireEvent.click(await screen.findByRole("option", { name: "Comunicação" }));
     expect(screen.getByText("Nenhuma página com esses filtros.")).toBeInTheDocument();
+  });
+});
+
+describe("Aprendizado", () => {
+  const K1 = pagina({ id: "k1", kind: "conteudo", title: "Curso de SQL", source: "curso", status: "quero", subject_id: "a1", created_at: "2026-11-05T10:00:00" });
+  const K2 = pagina({ id: "k2", kind: "conteudo", title: "Vídeo de Python", source: "video", status: "em_andamento", subject_id: "a1" });
+  const K3 = pagina({ id: "k3", kind: "conteudo", title: "Artigo de Economia", source: "artigo", status: "concluido", subject_id: "a2" });
+  const K4 = pagina({ id: "k4", kind: "conteudo", title: "Podcast solto", source: "podcast", status: "quero" });
+  const NOTA = pagina({ id: "n9", kind: "nota", title: "Nota de SQL", subject_id: "a1" });
+  const ASSUNTOS = [
+    { id: "a1", name: "Dados", position: 0 },
+    { id: "a2", name: "Economia", position: 1 },
+  ];
+
+  function mockAssuntos() {
+    const api = {
+      assuntos: ASSUNTOS, loading: false,
+      criar: vi.fn(), renomear: vi.fn(async () => true), apagar: vi.fn(async () => true), reordenar: vi.fn(async () => {}), recarregar: vi.fn(),
+    };
+    vi.mocked(useAssuntos).mockReturnValue(api as unknown as ReturnType<typeof useAssuntos>);
+    return api;
+  }
+
+  function renderizar() {
+    return render(
+      <MemoryRouter initialEntries={["/conhecimento/aprendizado"]}>
+        <Routes>
+          <Route path="/conhecimento/aprendizado" element={<AprendizadoPage />} />
+          <Route path="*" element={null} />
+        </Routes>
+        <Endereco />
+      </MemoryRouter>,
+    );
+  }
+
+  beforeEach(() => {
+    mockAssuntos();
+    mockPaginas({ paginas: [K1, K2, K3, K4, NOTA], links: [] });
+  });
+
+  it("Por assunto agrupa com a contagem e Sem assunto no fim", () => {
+    renderizar();
+    const cabecas = screen.getAllByRole("button", { expanded: true }).map((b) => b.textContent);
+    expect(cabecas).toEqual(["Dados · 2", "Economia · 1", "Sem assunto · 1"]);
+    expect(screen.getByText("Curso de SQL")).toBeInTheDocument();
+    expect(screen.queryByText("Nota de SQL")).not.toBeInTheDocument();
+  });
+
+  it("fechar um grupo é lembrado", () => {
+    const { unmount } = renderizar();
+    fireEvent.click(screen.getByRole("button", { name: "Dados · 2" }));
+    expect(screen.queryByText("Curso de SQL")).not.toBeInTheDocument();
+    expect(screen.getByText("Artigo de Economia")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("flow.conhecimento.aprendizado.fechados")!)).toEqual(["a1"]);
+    unmount();
+    renderizar();
+    expect(screen.queryByText("Curso de SQL")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dados · 2" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("valores salvos inválidos voltam ao padrão", () => {
+    localStorage.setItem("flow.conhecimento.aprendizado.vista", "lixo");
+    localStorage.setItem("flow.conhecimento.aprendizado.fechados", "{não é json");
+    renderizar();
+    expect(screen.getByRole("button", { name: "Dados · 2" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("chip de fonte filtra as três vistas", () => {
+    renderizar();
+    fireEvent.click(screen.getByRole("button", { name: "Vídeo" }));
+    expect(screen.getByText("Vídeo de Python")).toBeInTheDocument();
+    expect(screen.queryByText("Curso de SQL")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Quadro" }));
+    expect(screen.getByText("Vídeo de Python")).toBeInTheDocument();
+    expect(screen.queryByText("Curso de SQL")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Todos" }));
+    expect(screen.getByRole("link", { name: "Vídeo de Python" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Curso de SQL" })).not.toBeInTheDocument();
+    expect(localStorage.getItem("flow.conhecimento.aprendizado.vista")).toBe("todos");
+  });
+
+  it("a busca filtra por título e a tabela mostra a data", () => {
+    localStorage.setItem("flow.conhecimento.aprendizado.vista", "todos");
+    renderizar();
+    expect(screen.getByText("05/11/2026")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "economia" } });
+    expect(screen.getByRole("link", { name: "Artigo de Economia" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Curso de SQL" })).not.toBeInTheDocument();
+  });
+
+  it("Quadro move o status", () => {
+    const api = mockPaginas({ paginas: [K1, K2, K3, K4, NOTA], links: [] });
+    localStorage.setItem("flow.conhecimento.aprendizado.vista", "quadro");
+    renderizar();
+    const carta = screen.getByText("Curso de SQL").closest("[draggable]")!;
+    const coluna = screen.getByRole("region", { name: "Concluído" });
+    const dataTransfer = { setData: vi.fn(), getData: vi.fn(() => ""), effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(carta, { dataTransfer });
+    fireEvent.dragOver(coluna, { dataTransfer });
+    fireEvent.drop(coluna, { dataTransfer });
+    expect(api.atualizar).toHaveBeenCalledWith("k1", { status: "concluido" });
+  });
+
+  it("no celular não há Quadro", () => {
+    vi.mocked(useIsMobile).mockReturnValue(true);
+    localStorage.setItem("flow.conhecimento.aprendizado.vista", "quadro");
+    renderizar();
+    expect(screen.queryByRole("button", { name: "Quadro" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dados · 2" })).toBeInTheDocument();
+  });
+
+  it("capa tipográfica sem imagem e imagem com capa", () => {
+    const comCapa = pagina({ id: "k5", kind: "conteudo", title: "Com capa", source: "video", status: "quero", cover: "https://exemplo.com/c.png" });
+    const noBanco = pagina({ id: "k6", kind: "conteudo", title: "Capa no banco", source: "curso", status: "quero", cover: "flow-arquivo:u/c.png" });
+    mockPaginas({ paginas: [K1, comCapa, noBanco], links: [] });
+    const { container } = renderizar();
+    const imagens = container.querySelectorAll("img");
+    expect(imagens).toHaveLength(1);
+    expect(imagens[0]).toHaveAttribute("src", "https://exemplo.com/c.png");
+    // Sem imagem (ou com ela ainda sem endereço) o título aparece escrito na capa.
+    expect(screen.getAllByText("Curso de SQL").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Capa no banco").length).toBeGreaterThan(0);
+    // Imagem que não carrega volta à capa tipográfica.
+    fireEvent.error(imagens[0]);
+    expect(container.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("apagar assunto avisa quantas páginas", async () => {
+    const api = mockAssuntos();
+    renderizar();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Mais opções" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Assuntos" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Apagar Dados" }));
+    expect(await screen.findByText("As 3 páginas deste assunto ficam sem assunto.")).toBeInTheDocument();
+    expect(api.apagar).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Apagar" }));
+    expect(api.apagar).toHaveBeenCalledWith("a1");
+  });
+
+  it("Novo conteúdo abre a página com foco no título e não navega se falhar", async () => {
+    const api = mockPaginas({ paginas: [K1], links: [], criar: vi.fn(async () => null) });
+    renderizar();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Novo conteúdo" }));
+    });
+    expect(api.criar).toHaveBeenCalledWith({ kind: "conteudo" });
+    expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/aprendizado");
+    api.criar.mockResolvedValueOnce(pagina({ id: "novo", kind: "conteudo", title: "Sem título" }) as never);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Novo conteúdo" }));
+    });
+    await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/aprendizado/novo"));
+    expect(screen.getByTestId("estado")).toHaveTextContent('{"focoNoTitulo":true}');
+  });
+
+  it("sem conteúdos mostra o vazio", () => {
+    mockPaginas({ paginas: [NOTA], links: [] });
+    renderizar();
+    expect(screen.getByText("Nenhum conteúdo ainda")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Novo conteúdo" })).toBeInTheDocument();
   });
 });
