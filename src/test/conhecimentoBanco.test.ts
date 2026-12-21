@@ -144,6 +144,9 @@ it("menções sem link", async () => {
   const c = await nova({ title: "C", content: "comunicacao eficaz começa aqui" });
   await nova({ title: "D", content: "[[Comunicação]] e comunicação" });
   await nova({ title: "E", content: "comunicações" });
+  // Contêm o título, mas não como palavra inteira.
+  await nova({ title: "F", content: "a telecomunicação mudou" });
+  await nova({ title: "G", content: "uma comunicaçãozinha" });
 
   const rows = await linhas<{ id: string; title: string; kind: string; trecho: string }>(
     U1,
