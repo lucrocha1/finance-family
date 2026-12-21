@@ -102,12 +102,20 @@ describe("Grafo", () => {
     expect(no("Delta")).not.toBeInTheDocument();
   });
 
-  it("ao redor sem selecionada pede para escolher uma página", () => {
+  it("ao redor sem selecionada mostra a rede e escolher leva à vizinhança", async () => {
     mockPaginas();
     localStorage.setItem("flow.conhecimento.grafo.modo", "ao-redor");
     renderizar();
     expect(screen.getByText("Escolha uma página no grafo.")).toBeInTheDocument();
-    expect(no("Alfa")).not.toBeInTheDocument();
+    for (const t of ["Alfa", "Beta", "Gama", "Delta", "Curso X"]) expect(no(t)).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(no("Alfa")!);
+    });
+    expect(screen.queryByText("Escolha uma página no grafo.")).not.toBeInTheDocument();
+    for (const t of ["Alfa", "Beta", "Curso X"]) expect(no(t)).toBeInTheDocument();
+    expect(no("Gama")).not.toBeInTheDocument();
+    expect(no("Delta")).not.toBeInTheDocument();
+    expect(localStorage.getItem("flow.conhecimento.grafo.modo")).toBe("ao-redor");
   });
 
   it("a lateral mostra a selecionada e abre", async () => {

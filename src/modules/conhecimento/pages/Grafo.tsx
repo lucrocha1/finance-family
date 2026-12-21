@@ -192,24 +192,23 @@ const GrafoPage = () => {
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
         <section aria-label="Grafo das páginas" className="glass-card relative min-h-[420px] min-w-0 flex-1 overflow-hidden">
-          {aoRedor && ativa === null ? (
-            <p className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">Escolha uma página no grafo.</p>
-          ) : (
-            <Grafo
-              ref={controles}
-              rede={rede}
-              selecionada={ativa}
-              centro={aoRedor ? ativa : null}
-              destaque={destaque}
-              onSelecionar={escolher}
-              onPairar={setPairada}
-              onAbrir={(id) => {
-                const n = nosPorId.get(id);
-                if (n) navigate(caminhoDaPagina(n));
-              }}
-              aria-label="Grafo das páginas"
-            />
+          {aoRedor && ativa === null && (
+            <p className="absolute left-4 top-3 z-10 text-xs text-muted-foreground">Escolha uma página no grafo.</p>
           )}
+          <Grafo
+            ref={controles}
+            rede={rede}
+            selecionada={ativa}
+            centro={aoRedor ? ativa : null}
+            destaque={destaque}
+            onSelecionar={escolher}
+            onPairar={setPairada}
+            onAbrir={(id) => {
+              const n = nosPorId.get(id);
+              if (n) navigate(caminhoDaPagina(n));
+            }}
+            aria-label="Grafo das páginas"
+          />
         </section>
         <div className="flex min-h-0 flex-col lg:w-80 lg:shrink-0">
           <LateralDoGrafo
