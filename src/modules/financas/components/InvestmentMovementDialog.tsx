@@ -1,21 +1,18 @@
 import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/sonner";
+import { CampoDinheiro } from "@/modules/financas/components/investimentos/campos";
+import { digitosDoValor, valorDe } from "@/modules/financas/components/investimentos/dinheiro";
+import { hojeLocalIso } from "@/modules/financas/components/investimentos/formato";
+import { campo, campoBloco, caixaEdicao, dica, rotulo } from "@/modules/financas/components/transacoes/formulario";
 import { contribute, createRecurrence, redeem } from "@/modules/financas/lib/invest";
-
-const ptCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const digitsToValue = (d: string) => Number(d || "0") / 100;
-const valueToDigits = (v: number) => String(Math.round(v * 100));
-const todayIso = () => {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
 
 type Props = {
   open: boolean;
@@ -26,11 +23,13 @@ type Props = {
   onDone: () => void;
 };
 
+// Aportar (tira da conta e põe no investimento; data futura fica agendada; pode repetir todo mês) e Resgatar
+// (volta para a conta; o valor de hoje que ele confirma vira um ponto do gráfico).
 export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onClose, onDone }: Props) => {
   const [accountId, setAccountId] = useState("");
   const [amountDigits, setAmountDigits] = useState("");
   const [marketDigits, setMarketDigits] = useState("");
-  const [date, setDate] = useState(todayIso());
+  const [date, setDate] = useState(hojeLocalIso());
   const [repeat, setRepeat] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -38,14 +37,15 @@ export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onC
     if (open) {
       setAccountId(accounts[0]?.id ?? "");
       setAmountDigits("");
-      setMarketDigits(investment ? valueToDigits(investment.current_value) : "");
-      setDate(todayIso());
+      setMarketDigits(investment ? digitosDoValor(investment.current_value) : "");
+      setDate(hojeLocalIso());
       setRepeat(false);
     }
   }, [open, investment, accounts]);
 
-  const amount = digitsToValue(amountDigits);
-  const market = digitsToValue(marketDigits);
+  const amount = valorDe(amountDigits);
+  const market = valorDe(marketDigits);
+  const dia = Number(date.slice(8, 10));
 
   const submit = async () => {
     if (!investment) return;
@@ -58,14 +58,14 @@ export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onC
       return;
     }
     if (mode === "resgate" && amount > market + 0.005) {
-      toast.error("Resgate maior que o valor atual da posição");
+      toast.error("Resgate maior que o valor de hoje");
       return;
     }
     setSaving(true);
     const res =
       mode === "aporte"
         ? repeat
-          ? await createRecurrence({ investmentId: investment.id, accountId, amount, day: Number(date.slice(8, 10)) })
+          ? await createRecurrence({ investmentId: investment.id, accountId, amount, day: dia })
           : await contribute({ investmentId: investment.id, accountId, amount, date })
         : await redeem({ investmentId: investment.id, accountId, amount, marketValue: market });
     setSaving(false);
@@ -79,71 +79,83 @@ export const InvestmentMovementDialog = ({ open, mode, investment, accounts, onC
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-md rounded-xl border bg-card text-card-foreground">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent className="max-w-[460px] rounded-2xl p-6">
         <DialogHeader>
-          <DialogTitle>
-            {mode === "aporte" ? "Aportar" : "Resgatar"}
-            {investment ? ` — ${investment.name}` : ""}
-          </DialogTitle>
+          <DialogTitle>{`${mode === "aporte" ? "Aportar" : "Resgatar"}${investment ? ` — ${investment.name}` : ""}`}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label>{mode === "aporte" ? "De qual conta sai o dinheiro" : "Para qual conta volta o dinheiro"}</Label>
+          <div className={campoBloco}>
+            <Label htmlFor="mov-conta" className={rotulo}>
+              {mode === "aporte" ? "De qual conta sai o dinheiro" : "Para qual conta volta o dinheiro"}
+            </Label>
             <Select value={accountId} onValueChange={setAccountId}>
-              <SelectTrigger className="h-10 rounded-lg border-border bg-input">
-                <SelectValue placeholder="Selecione a conta" />
+              <SelectTrigger id="mov-conta" className={campo}>
+                <SelectValue placeholder="Escolha a conta" />
               </SelectTrigger>
-              <SelectContent className="border-border bg-card text-card-foreground">
+              <SelectContent>
                 {accounts.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
 
           {mode === "resgate" && (
-            <div className="space-y-2">
-              <Label>Valor atual da posição hoje</Label>
-              <Input inputMode="numeric" value={ptCurrency.format(market)} onChange={(e) => setMarketDigits(e.target.value.replace(/\D/g, ""))} />
-              <p className="text-xs text-muted-foreground">
-                Confirme quanto o investimento vale agora — o resgate e o ganho realizado são calculados sobre isto.
-              </p>
+            <div className="space-y-1.5">
+              <CampoDinheiro id="mov-mercado" rotulo="Quanto vale hoje" digitos={marketDigits} onChange={setMarketDigits} />
+              <p className={dica}>Confira no app do banco ou da corretora: o ganho do resgate é calculado sobre este valor, e ele vira um ponto do gráfico.</p>
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label>{mode === "aporte" ? "Valor a aportar" : "Valor a resgatar"}</Label>
-            <Input inputMode="numeric" value={ptCurrency.format(amount)} onChange={(e) => setAmountDigits(e.target.value.replace(/\D/g, ""))} />
+          <div className="space-y-1.5">
+            <CampoDinheiro id="mov-valor" rotulo={mode === "aporte" ? "Valor a aportar" : "Valor a resgatar"} digitos={amountDigits} onChange={setAmountDigits} />
+            {mode === "resgate" && (
+              <Button type="button" variant="ghost" className="h-8 rounded-full px-3 text-xs text-muted-foreground" onClick={() => setAmountDigits(marketDigits)}>
+                Resgatar tudo
+              </Button>
+            )}
           </div>
 
           {mode === "aporte" && (
             <>
-              <div className="space-y-2">
-                <Label>Data</Label>
-                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={repeat} />
-                <p className="text-xs text-muted-foreground">
-                  {repeat
-                    ? "Recorrente usa o dia do mês selecionado acima."
-                    : "Data futura entra como agendado — o investido só sobe quando o aporte for marcado como pago."}
+              <div className={campoBloco}>
+                <Label htmlFor="mov-data" className={rotulo}>
+                  Data
+                </Label>
+                <Input id="mov-data" type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={repeat} className={campo} />
+                <p className={dica}>
+                  {repeat ? "O recorrente usa o dia do mês desta data." : "Data futura fica agendada: o investido só sobe quando você confirmar o aporte."}
                 </p>
               </div>
-              <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 p-3">
+              <div className={`${caixaEdicao} flex items-center justify-between gap-3`}>
                 <div>
-                  <Label className="text-sm">Repetir todo mês</Label>
-                  <p className="text-xs text-muted-foreground">Aporta automaticamente no dia {Number(date.slice(8, 10))} de cada mês.</p>
+                  <Label htmlFor="mov-repetir" className="text-sm text-foreground">
+                    Repetir todo mês
+                  </Label>
+                  <p className={dica}>{`Aporta sozinho no dia ${dia} de cada mês, ao abrir o app.`}</p>
                 </div>
-                <Switch checked={repeat} onCheckedChange={setRepeat} />
+                <Switch id="mov-repetir" checked={repeat} onCheckedChange={setRepeat} />
               </div>
             </>
           )}
         </div>
 
-        <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+        <DialogFooter className="mt-2 gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
           <Button type="button" disabled={saving} onClick={() => void submit()}>
-            {saving ? "Salvando..." : mode === "aporte" ? "Aportar" : "Resgatar"}
+            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {mode === "aporte" ? "Aportar" : "Resgatar"}
           </Button>
         </DialogFooter>
       </DialogContent>

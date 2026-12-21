@@ -1,5 +1,13 @@
 import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
+import type { TipoInvestimento } from "@/modules/financas/lib/carteira";
+import { contribute, createInvestment, deleteInvestment } from "@/modules/financas/lib/invest";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const hojeIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 export type PlannedKind = "investment" | "expense" | "income";
 export type PlannedPriority = "low" | "medium" | "high";
@@ -74,35 +82,42 @@ export const schedulePlannedTransaction = async (
   return { ok: true, transactionId: String(data.id) };
 };
 
-// Convert a planned investment into a real investment row.
+// Agendar um investimento planejado: cria o investimento vazio (invest_create, sem abertura) e um aporte da conta
+// na data (invest_contribute: data futura fica agendada até ser confirmada; hoje ou antes já sai da conta). Só
+// depois tira o planejado. Antes gravava direto em `investments` com `current_value`, que é coluna gerada.
 export const schedulePlannedInvestment = async (
   item: PlannedItemRow,
   date: string,
-  options: { userId: string | null | undefined; investmentType?: string },
+  options: { userId: string | null | undefined; investmentType?: string; accountId: string },
 ): Promise<{ ok: true; investmentId: string } | { ok: false; message: string }> => {
   if (item.kind !== "investment") {
     return { ok: false, message: "Use schedulePlannedTransaction para itens de transação" };
   }
   const ctx = requireUser(options.userId);
   if (!ctx) return { ok: false, message: "Sessão não carregada" };
+  if (!options.accountId) return { ok: false, message: "Escolha a conta" };
 
-  const { data, error } = await supabase
-    .from("investments")
-    .insert({
-      user_id: ctx.userId,
-      name: item.description,
-      // Tipo escolhido pelo usuário (antes fixava "fund"). target_date NÃO é
-      // gravado com a data do aporte — target_date é a META de prazo do
-      // investimento, e sem target_value gerava progresso/exibição enganosos.
-      type: options.investmentType ?? "other",
-      amount_invested: item.amount,
-      current_value: item.amount,
-      notes: item.notes,
-    })
-    .select("id")
-    .maybeSingle();
-
-  if (error || !data) return { ok: false, message: error?.message ?? "Falha ao criar investimento" };
+  const tipos: TipoInvestimento[] = ["stocks", "crypto", "fixed_income", "fund", "savings", "real_estate", "other"];
+  const tipo = tipos.includes(options.investmentType as TipoInvestimento) ? (options.investmentType as TipoInvestimento) : "other";
+  const criado = await createInvestment({
+    name: item.description,
+    type: tipo,
+    institution: null,
+    targetValue: null,
+    targetDate: null,
+    notes: item.notes,
+    aplicado: 0,
+    valeHoje: null,
+    data: hojeIso(),
+    hoje: hojeIso(),
+  });
+  if (criado.error || !criado.id) return { ok: false, message: criado.error ?? "Falha ao criar investimento" };
+  const aporte = await contribute({ investmentId: criado.id, accountId: options.accountId, amount: Number(item.amount || 0), date });
+  if (aporte.error) {
+    await deleteInvestment(criado.id);
+    return { ok: false, message: aporte.error };
+  }
+  const data = { id: criado.id };
 
   const del = await supabase.from("planned_items").delete().eq("id", item.id);
   if (del.error) return { ok: false, message: del.error.message };
