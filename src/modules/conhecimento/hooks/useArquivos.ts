@@ -17,6 +17,9 @@ const memoria = new Map<string, { url: string; vence: number }>();
 const fila = new Set<string>();
 const emVoo = new Set<string>();
 const ouvintes = new Set<() => void>();
+// Caminho que não voltou (erro, offline, objeto sumido): espera antes de pedir de novo.
+const ESPERA_APOS_FALHA_MS = 30_000;
+const falhou = new Map<string, number>();
 let agendado = false;
 
 async function pedir(caminhos: string[]) {
@@ -28,10 +31,20 @@ async function pedir(caminhos: string[]) {
       for (const item of data) if (item.path && item.signedUrl) memoria.set(item.path, { url: item.signedUrl, vence });
     }
   } catch {
-    // sem URL: a imagem fica sem aparecer; o próximo desenho pede de novo
+    // sem URL: a imagem fica sem aparecer
   } finally {
-    caminhos.forEach((c) => emVoo.delete(c));
-    ouvintes.forEach((f) => f());
+    let chegou = false;
+    const agora = Date.now();
+    for (const c of caminhos) {
+      emVoo.delete(c);
+      const guardada = memoria.get(c);
+      if (guardada && guardada.vence - agora > RENOVAR_ANTES_MS) {
+        chegou = true;
+        falhou.delete(c);
+      } else if (!guardada) falhou.set(c, agora);
+      else falhou.set(c, agora);
+    }
+    if (chegou) ouvintes.forEach((f) => f());
   }
 }
 
@@ -50,6 +63,8 @@ function agendar() {
 
 function querer(caminho: string) {
   if (fila.has(caminho) || emVoo.has(caminho)) return;
+  const quando = falhou.get(caminho);
+  if (quando !== undefined && Date.now() - quando < ESPERA_APOS_FALHA_MS) return;
   fila.add(caminho);
   agendar();
 }

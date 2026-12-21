@@ -104,6 +104,39 @@ describe("useArquivos", () => {
     expect(db.signed).toHaveBeenCalledTimes(1);
   });
 
+  it("caminho que falha espera: não pede de novo a cada quadro", async () => {
+    db.signed.mockRejectedValue(new Error("offline"));
+    const { result, rerender } = renderHook(() => useArquivos());
+    act(() => {
+      result.current.urlDe("flow-arquivo:u1/falha.png");
+    });
+    await waitFor(() => expect(db.signed).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 30));
+      rerender();
+      act(() => {
+        result.current.urlDe("flow-arquivo:u1/falha.png");
+      });
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    expect(db.signed).toHaveBeenCalledTimes(1);
+  });
+
+  it("objeto sumido (signedUrl nulo) também espera", async () => {
+    db.signed.mockResolvedValue({ data: [{ path: "u1/sumiu.png", signedUrl: null, error: "not found" }], error: null });
+    const { result } = renderHook(() => useArquivos());
+    act(() => {
+      result.current.urlDe("flow-arquivo:u1/sumiu.png");
+    });
+    await waitFor(() => expect(db.signed).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 100));
+    act(() => {
+      expect(result.current.urlDe("flow-arquivo:u1/sumiu.png")).toBeUndefined();
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(db.signed).toHaveBeenCalledTimes(1);
+  });
+
   it("https volta igual e sem pedido", () => {
     const { result } = renderHook(() => useArquivos());
     expect(result.current.urlDe("https://x/y.png")).toBe("https://x/y.png");
@@ -200,11 +233,29 @@ describe("useCitacoes", () => {
     expect(db.calls.filter((c) => c.op === "update")).toHaveLength(2);
 
     db.calls = [];
+    toastError.mockReset();
     db.rows.notes[0].content = "nada aqui";
     await act(async () => {
       ok = await result.current.ligar("p3");
     });
     expect(ok).toBe(false);
     expect(db.calls.some((c) => c.op === "update")).toBe(false);
+    expect(toastError).toHaveBeenCalledWith("A menção não está mais lá.");
+    expect(db.rpc.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("três mudanças rápidas de título geram uma só leitura, sem piscar", async () => {
+    db.rows = { note_links: [], notes: [] };
+    db.rpc.mockResolvedValue({ data: [], error: null });
+    const { result, rerender } = renderHook(({ t }) => useCitacoes({ id: "p1", title: t }), { initialProps: { t: "A" } });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const antes = db.rpc.mock.calls.length;
+    rerender({ t: "Ab" });
+    rerender({ t: "Abc" });
+    rerender({ t: "Abcd" });
+    expect(result.current.loading).toBe(false);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(db.rpc.mock.calls.length).toBe(antes + 1);
+    expect(result.current.loading).toBe(false);
   });
 });

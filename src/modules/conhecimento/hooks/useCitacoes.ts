@@ -18,6 +18,7 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
   const pedido = useRef(0);
   const id = pagina?.id ?? null;
   const title = pagina?.title ?? "";
+  const avisouErro = useRef(false);
   const tituloRef = useRef(title);
   tituloRef.current = title;
 
@@ -56,15 +57,31 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
       setMencoes(b);
     } catch {
       if (meu !== pedido.current) return;
-      toast.error("Não deu para carregar as citações.");
+      if (!avisouErro.current) {
+        avisouErro.current = true;
+        toast.error("Não deu para carregar as citações.");
+      }
     }
     if (meu === pedido.current) setLoading(false);
   }, [id]);
 
+  // Troca de página: lê na hora e mostra "carregando".
   useEffect(() => {
+    avisouErro.current = false;
     setLoading(id !== null);
     void recarregar();
-  }, [id, title, recarregar]);
+  }, [id, recarregar]);
+
+  // Título digitado: espera parar de digitar e mantém as listas na tela enquanto isso.
+  const tituloLido = useRef(title);
+  useEffect(() => {
+    if (tituloLido.current === title) return;
+    const t = setTimeout(() => {
+      tituloLido.current = title;
+      void recarregar();
+    }, 300);
+    return () => clearTimeout(t);
+  }, [title, recarregar]);
 
   const ligar = async (outra: string): Promise<boolean> => {
     if (!requireUser(user?.id)) return false;
@@ -74,7 +91,11 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
       if (error || !lida) break;
       const { content, updated_at } = lida as { content: string | null; updated_at: string };
       const novo = ligarPrimeiraMencao(content ?? "", titulo);
-      if (novo === null) return false;
+      if (novo === null) {
+        toast.error("A menção não está mais lá.");
+        await recarregar();
+        return false;
+      }
       const { data, error: e2 } = await supabase
         .from("notes")
         .update({ content: novo })
