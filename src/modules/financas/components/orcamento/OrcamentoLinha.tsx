@@ -1,5 +1,6 @@
 import { Layers, Pencil, Tag } from "lucide-react";
 
+import { usageBarClass } from "@/lib/usageBar";
 import { cn } from "@/lib/utils";
 import type { ItemOrcamento } from "@/modules/financas/lib/orcamento";
 
@@ -13,7 +14,6 @@ type OrcamentoLinhaProps = {
   onEditar: (item: ItemOrcamento) => void;
 };
 
-const COR_GASTO = { ok: "bg-data", atencao: "bg-warning", estourou: "bg-destructive" } as const;
 const COR_PREVISTO = { ok: "barra-prevista", atencao: "barra-prevista-atencao", estourou: "" } as const;
 
 const pctDe = (valor: number, limite: number) => (limite > 0 ? Math.max(0, Math.min(100, (valor / limite) * 100)) : 0);
@@ -25,7 +25,7 @@ export const BarraOrcamento = ({ item, marcaHoje }: { item: ItemOrcamento; marca
   const previsto = estourou ? 0 : Math.min(pctDe(item.previsto, item.limite), 100 - gasto);
   return (
     <div className="relative flex h-2 rounded-full bg-white/7" aria-hidden="true">
-      {gasto > 0 && <span data-parte="gasto" className={cn("h-2 rounded-l-full", previsto === 0 && "rounded-r-full", COR_GASTO[item.situacao])} style={{ width: `${gasto}%` }} />}
+      {gasto > 0 && <span data-parte="gasto" className={cn("h-2 rounded-l-full", previsto === 0 && "rounded-r-full", usageBarClass(item.pct * 100, { warnAt: 80, overAt: 100, soAcima: true }))} style={{ width: `${gasto}%` }} />}
       {previsto > 0 && (
         <span data-parte="previsto" className={cn("h-2 rounded-r-full", gasto === 0 && "rounded-l-full", COR_PREVISTO[item.situacao])} style={{ width: `${previsto}%` }} />
       )}
