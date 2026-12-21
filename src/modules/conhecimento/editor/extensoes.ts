@@ -14,8 +14,11 @@ import { HardBreak } from "@tiptap/extension-hard-break";
 import { Highlight } from "@tiptap/extension-highlight";
 import { Image } from "@tiptap/extension-image";
 import { ListItem, TaskItem, TaskList } from "@tiptap/extension-list";
+import { Paragraph } from "@tiptap/extension-paragraph";
 import { Markdown, type MarkdownExtensionOptions } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
+import { Lexer } from "marked";
+import { comEscapesDoFlow, escaparInicioDeLinha } from "./escapes";
 
 // O esquema do texto do Conhecimento e o seu Markdown (desenho, "O texto em Markdown"). É o mesmo no
 // editor e nos testes; o editor só acrescenta extensões de tela, que não mudam o esquema nem o Markdown.
@@ -250,6 +253,61 @@ const NotaDeRodape = Extension.create({
   parseMarkdown: (token) => blocoCru(token.raw),
 });
 
+// --- HTML e referência de nota de rodapé no meio do texto: o bloco fica cru, igual ---
+// O parágrafo que tem um deles vira Markdown cru inteiro (editado como texto), para não perder nem mudar
+// nada (um <img> sumiria; [^1] ganharia barras). Fora de parágrafo (título, item de lista), o trecho
+// vira o marcador SO_CRU, e o deMarkdown guarda cru o bloco de cima inteiro.
+
+/** Nó fora do esquema: avisa o deMarkdown que o bloco em volta só cabe cru. */
+export const SO_CRU = "soCabeCru";
+
+const TRECHOS_CRUS = new Set(["htmlNoTexto", "refDeRodape"]);
+
+function temTrechoCru(tokens: MarkdownToken[] | undefined): boolean {
+  return (tokens ?? []).some((t) => TRECHOS_CRUS.has(t.type ?? "") || temTrechoCru(t.tokens));
+}
+
+/** A regra de HTML no texto do próprio marked (a mesma em todos os modos), lida antes dele. */
+const HTML_NO_TEXTO = Lexer.rules.inline.gfm.tag;
+const REF_DE_RODAPE = /^\[\^[^\]\s]+\]/;
+
+function trechoCru(name: string, start: string, regra: RegExp) {
+  return Extension.create({
+    name,
+    markdownTokenName: name,
+    markdownTokenizer: {
+      name,
+      level: "inline",
+      start: (src) => src.indexOf(start),
+      tokenize(src) {
+        const m = regra.exec(src);
+        return m ? { type: name, raw: m[0], text: m[0] } : undefined;
+      },
+    },
+    parseMarkdown: () => ({ type: SO_CRU }),
+  });
+}
+
+/** Parágrafo: lê cru o que tem HTML ou [^nota]; ao escrever, escapa o começo de linha que viraria bloco. */
+const Paragrafo = Paragraph.extend({
+  parseMarkdown(token, h) {
+    if (temTrechoCru(token.tokens)) return blocoCru(token.raw);
+    return this.parent?.(token, h) ?? [];
+  },
+
+  renderMarkdown(node, h, ctx) {
+    return escaparInicioDeLinha(this.parent?.(node, h, ctx) ?? "");
+  },
+});
+
+/** O Markdown do editor com o escape de texto do Flow (ver escapes.ts). */
+const MarkdownDoFlow = Markdown.extend({
+  onBeforeCreate(event) {
+    this.parent?.(event);
+    if (this.editor.markdown) comEscapesDoFlow(this.editor.markdown);
+  },
+});
+
 // --- O documento e a quebra de linha na forma do contrato ---
 /** Blocos separados por uma linha em branco, sem parágrafos vazios e sem quebra de linha no fim. */
 const Documento = Document.extend({
@@ -283,12 +341,14 @@ export function extensoesDoTexto(): Extensions {
   return [
     StarterKit.configure({
       document: false,
+      paragraph: false,
       hardBreak: false,
       blockquote: false,
       listItem: false,
       underline: false, // fora do contrato do Markdown
     }),
     Documento,
+    Paragrafo,
     QuebraDeLinha,
     Citacao,
     ItemDeLista,
@@ -303,6 +363,8 @@ export function extensoesDoTexto(): Extensions {
     lerComoCru("table"),
     lerComoCru("html"),
     lerComoCru("def"),
-    Markdown.configure(OPCOES_DO_MARKDOWN),
+    trechoCru("htmlNoTexto", "<", HTML_NO_TEXTO),
+    trechoCru("refDeRodape", "[^", REF_DE_RODAPE),
+    MarkdownDoFlow.configure(OPCOES_DO_MARKDOWN),
   ];
 }

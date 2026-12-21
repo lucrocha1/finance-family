@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Editor, getSchema, type JSONContent } from "@tiptap/core";
+import { MarkdownManager } from "@tiptap/markdown";
 import { extensoesDoTexto } from "@/modules/conhecimento/editor/extensoes";
 import { deMarkdown, paraMarkdown } from "@/modules/conhecimento/editor/markdown";
 import { MODELO } from "@/modules/conhecimento/editor/modelos";
@@ -121,10 +122,25 @@ describe("o contrato do Markdown", () => {
     expect(paraMarkdown(deMarkdown(md))).toBe(md);
   });
 
-  it("não perde o texto da nota de rodapé", () => {
-    const md = paraMarkdown(deMarkdown("Texto[^1]\n\n[^1]: nota"));
-    expect(md).toContain("nota");
-    expect(md).toContain("[^1]: nota"); // a definição fica crua, igual
+  it("a nota de rodapé volta igual (a referência e a definição ficam cruas)", () => {
+    const md = "Texto[^1]\n\n[^1]: nota";
+    expect(paraMarkdown(deMarkdown(md))).toBe(md);
+    expect(deMarkdown(md).content?.map((b) => b.type)).toEqual(["markdownCru", "markdownCru"]);
+  });
+
+  it("HTML no meio do parágrafo deixa o parágrafo cru, igual", () => {
+    const md = 'Texto <img src="x.png"> fim';
+    expect(deMarkdown(md).content).toEqual([{ type: "markdownCru", attrs: { md } }]);
+    expect(paraMarkdown(deMarkdown(md))).toBe(md);
+  });
+
+  it.each([
+    "# Título com <span>HTML</span>",
+    "- item com <b>HTML</b>\n- outro",
+    "- [ ] tarefa[^2]",
+    "> [!nota] Destaque\n> com <br> no meio\n>\n> - e lista",
+  ])("HTML ou nota de rodapé fora de parágrafo também não muda: %j", (md) => {
+    expect(paraMarkdown(deMarkdown(md))).toBe(md);
   });
 
   it("um bloco que o editor não consegue montar vira Markdown cru, igual", () => {
@@ -142,6 +158,82 @@ describe("o contrato do Markdown", () => {
     expect(paraMarkdown(deMarkdown(""))).toBe("");
   });
 });
+
+// O texto que a pessoa digita: o Markdown fica legível e só escapa o que mudaria de sentido ao ler de
+// novo. A busca, as menções e o Claude leem o Markdown guardado.
+const TEXTOS_DIGITADOS = [
+  "P&L",
+  "a < b e c > d",
+  "<3",
+  "snake_case",
+  "R$ 1.000,00",
+  "2*3 = 6",
+  "AT&T e &amp; literal",
+  "1. não é lista",
+  "- não é lista",
+  "#hashtag",
+  "[[não é link]]",
+  "**não é negrito**",
+  "C:\\pasta\\arquivo",
+  // além do pedido
+  "ação_feita e _não itálico_",
+  "x==y==z e a == b",
+  "~10 min e `crase`",
+  "<div>não é html</div> &lt; literal",
+  "termina com barra \\",
+  "# não é título",
+  "> não é citação",
+  "+ não é tópico",
+  "3) não é numerada",
+  "#",
+];
+
+const umDoc = (...blocos: JSONContent[]): JSONContent => ({ type: "doc", content: blocos });
+const umTexto = (t: string): JSONContent => ({ type: "text", text: t });
+const umParagrafo = (...inline: JSONContent[]): JSONContent => ({ type: "paragraph", content: inline });
+
+describe("texto digitado", () => {
+  it.each(TEXTOS_DIGITADOS)("volta igual: %j", (t) => {
+    const original = umDoc(umParagrafo(umTexto(t)));
+    expect(deMarkdown(paraMarkdown(original))).toEqual(original);
+  });
+
+  it.each(["P&L", "a < b e c > d", "snake_case", "R$ 1.000,00", "#hashtag"])("fica legível: %j", (t) => {
+    expect(paraMarkdown(umDoc(umParagrafo(umTexto(t))))).toBe(t);
+  });
+
+  it.each([
+    ["depois de uma quebra de linha", umDoc(umParagrafo(umTexto("a"), { type: "hardBreak" }, umTexto("- b")))],
+    ["sublinhado depois da quebra", umDoc(umParagrafo(umTexto("a"), { type: "hardBreak" }, umTexto("--")))],
+    ["linha de tabela depois da quebra", umDoc(umParagrafo(umTexto("a | b"), { type: "hardBreak" }, umTexto("--- | ---")))],
+    ["no item de tópico", umDoc({ type: "bulletList", content: [{ type: "listItem", content: [umParagrafo(umTexto("1. x"))] }] })],
+    ["título que termina com #", umDoc({ type: "heading", attrs: { level: 2 }, content: [umTexto("Item #")] })],
+  ])("o começo de linha que viraria bloco é escapado: %s", (_, original) => {
+    expect(deMarkdown(paraMarkdown(original))).toEqual(conferir(original));
+  });
+
+  it("o editor também escreve legível (o mesmo escape do paraMarkdown)", () => {
+    const editor = new Editor({ extensions: extensoesDoTexto(), content: umDoc(umParagrafo(umTexto("P&L snake_case 2*3"))) });
+    expect(editor.getMarkdown()).toBe("P&L snake_case 2\\*3");
+    editor.destroy();
+  });
+
+  it("o escape do Flow troca um método privado do @tiptap/markdown, que ainda existe", () => {
+    // Se esta falhar, o TipTap mudou: rever editor/escapes.ts (comEscapesDoFlow).
+    const prototipo = MarkdownManager.prototype as unknown as Record<string, unknown>;
+    expect(typeof prototipo.encodeTextForMarkdown).toBe("function");
+  });
+
+  it("dentro de código nada é escapado", () => {
+    const md = "Use `P&L <b> *x* [[y]]`.\n\n```\na & b < c *d* \\e\n```";
+    expect(paraMarkdown(deMarkdown(md))).toBe(md);
+  });
+});
+
+/** O JSON como o editor guarda (com os atributos padrão), para comparar com o que volta. */
+function conferir(d: JSONContent): JSONContent {
+  return getSchema(extensoesDoTexto()).nodeFromJSON(d).toJSON() as JSONContent;
+}
 
 describe("modelos de página nova", () => {
   it("a nota nasce vazia", () => {

@@ -52,9 +52,9 @@ it("todo componente de ui é usado fora de ui", () => {
 });
 
 it("toda dependência é importada", () => {
-  // date-fns: o calendário (react-day-picker) depende dele. marked: o leitor por trás do @tiptap/markdown.
+  // date-fns: o calendário (react-day-picker) depende dele.
   // @tiptap/extension-text-style: exigido pelo @tiptap/extension-file-handler.
-  const EXCECOES = new Set(["date-fns", "marked", "@tiptap/extension-text-style"]);
+  const EXCECOES = new Set(["date-fns", "@tiptap/extension-text-style"]);
   // Instaladas junto com o contrato do Markdown para o editor do Conhecimento, que as importa depois.
   // Quando o editor importar, o teste avisa para tirar daqui.
   const PARA_O_EDITOR = new Set([

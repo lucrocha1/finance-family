@@ -1,0 +1,119 @@
+import type { JSONContent } from "@tiptap/core";
+import type { MarkdownManager } from "@tiptap/markdown";
+
+// O TipTap escapa demais o texto ao escrever Markdown: & < > viram entidades (P&amp;L) e \ ` * _ [ ] ~
+// ganham barra sempre (snake\_case). O Markdown guardado é o que a busca, as menções e o Claude leem,
+// então aqui só se escapa o que mudaria de sentido ao ler de novo. A barra (\x) é o escape do Markdown
+// para qualquer pontuação ASCII; o texto que a pessoa digitou volta igual.
+
+const PONTUACAO_ASCII = /[!-/:-@[-`{-~]/;
+const LETRA_OU_NUMERO = /[\p{L}\p{N}]/u;
+const ESPACO = /\s/;
+/** O que o leitor transformaria em caractere: &amp; &lt; &#38; &#x26; &copy;... */
+const ENTIDADE = /^&(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|[A-Za-z][A-Za-z\d]{0,31});/;
+
+/**
+ * Escapa o texto de um nó (fora de código), só onde o Markdown leria outra coisa.
+ * Na borda do nó o vizinho é desconhecido (pode ser outra marcação), então lá o escape é o seguro.
+ */
+export function escaparTexto(texto: string, pai?: string): string {
+  let saida = "";
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    const antes = texto[i - 1];
+    const depois = texto[i + 1];
+
+    if (c === "=") {
+      // Realce é ==texto==: uma sequência de 2 ou mais = colada em algo pode abrir um realce.
+      let fim = i;
+      while (texto[fim] === "=") fim++;
+      const seguinte = texto[fim];
+      const abre = fim - i >= 2 && (seguinte === undefined || !ESPACO.test(seguinte));
+      saida += (abre ? "\\=" : "=").repeat(fim - i);
+      i = fim - 1;
+      continue;
+    }
+
+    let escapar = false;
+    switch (c) {
+      case "*": // ênfase
+      case "`": // código
+      case "~": // riscado
+      case "[": // links ([texto](url), [[página]], [^nota])
+      case "]":
+        escapar = true;
+        break;
+      case "_": // ênfase, mas no meio da palavra (snake_case) não abre nem fecha
+        escapar = !(antes && depois && LETRA_OU_NUMERO.test(antes) && LETRA_OU_NUMERO.test(depois));
+        break;
+      case "\\": // só é escape antes de pontuação (C:\pasta fica como está)
+        escapar = depois === undefined || PONTUACAO_ASCII.test(depois);
+        break;
+      case "<": // HTML ou <link>; "a < b" não
+        escapar = depois === undefined || !ESPACO.test(depois);
+        break;
+      case "&": // só o que formaria entidade (AT&T não; &amp; sim)
+        escapar = ENTIDADE.test(texto.slice(i));
+        break;
+    }
+    saida += escapar ? `\\${c}` : c;
+  }
+
+  // No título, " #" no fim seria a sequência de fechamento (e sumiria).
+  if (pai === "heading") saida = saida.replace(/(^|[ \t])(#+[ \t]*)$/, "$1\\$2");
+  return saida;
+}
+
+// O começo de uma linha do parágrafo (a primeira ou depois de Shift+Enter) que o leitor tomaria por
+// outro bloco. Marcação nunca começa assim (** ` ~~ == [ e as barras do escape), então a regra vale
+// para a linha já escrita.
+const INICIO_DE_BLOCO = [
+  /^( {0,3})(#)(?=#{0,5}(?:[ \t]|$))/, // título
+  /^( {0,3})(>)/, // citação
+  /^( {0,3})([-+])(?=[ \t]|$)/, // tópico (o * já sai escapado)
+  /^( {0,3}\d{1,9})([.)])(?=[ \t]|$)/, // numerada: escapa o ponto
+  /^( {0,3})(-)(?=[ \t]*-[ \t]*-[ \t-]*$)/, // divisória
+];
+const INICIO_DE_BLOCO_DEPOIS_DA_PRIMEIRA = [
+  /^( {0,3})([=-])(?=[=-]*[ \t]*$)/, // sublinhado de título (=== ou ---) da linha anterior
+];
+/** Linha de alinhamento de tabela (|---|:--:|), que faria da linha anterior o cabeçalho. */
+const ALINHAMENTO_DE_TABELA = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
+export function escaparInicioDeLinha(md: string): string {
+  return md
+    .split("\n")
+    .map((linha, i) => {
+      const regras = i === 0 ? INICIO_DE_BLOCO : [...INICIO_DE_BLOCO, ...INICIO_DE_BLOCO_DEPOIS_DA_PRIMEIRA];
+      for (const regra of regras) {
+        if (regra.test(linha)) return linha.replace(regra, "$1\\$2");
+      }
+      if (i > 0 && linha.includes("|") && ALINHAMENTO_DE_TABELA.test(linha)) return linha.replace("-", "\\-");
+      return linha;
+    })
+    .join("\n");
+}
+
+type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => string;
+
+/**
+ * Troca o escape de texto do gerenciador de Markdown do TipTap pelo `escaparTexto`.
+ *
+ * O @tiptap/markdown não tem opção para isso: o escape fica no método privado
+ * `encodeTextForMarkdown(texto, nó, pai)`. Este é o único lugar que mexe nele. Se o TipTap mudar o
+ * método, isto falha alto (e os testes de conhecimentoMarkdown.test.ts também).
+ */
+export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
+  const privado = gerente as unknown as { encodeTextForMarkdown?: EscritaDeTexto };
+  const doTipTap = privado.encodeTextForMarkdown;
+  if (typeof doTipTap !== "function") {
+    throw new Error("@tiptap/markdown mudou: sem encodeTextForMarkdown para trocar (ver editor/escapes.ts).");
+  }
+  privado.encodeTextForMarkdown = function (texto, no, pai) {
+    // Em código o TipTap devolve o texto como está. A sonda pergunta a ele se é código, sem copiar a
+    // regra dele (marca `code` ou pai `codeBlock`).
+    if (doTipTap.call(this, "*", no, pai) === "*") return texto;
+    return escaparTexto(texto, pai?.type);
+  };
+  return gerente;
+}

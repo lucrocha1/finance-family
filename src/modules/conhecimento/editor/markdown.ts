@@ -1,7 +1,8 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import type { Schema } from "@tiptap/pm/model";
-import { OPCOES_DO_MARKDOWN, blocoCru, extensoesDoTexto } from "./extensoes";
+import { comEscapesDoFlow } from "./escapes";
+import { OPCOES_DO_MARKDOWN, SO_CRU, blocoCru, extensoesDoTexto } from "./extensoes";
 
 // Ler e escrever o Markdown de uma página sem editor e sem DOM, com o mesmo esquema e as mesmas regras
 // do editor. O editor deve abrir a página com `deMarkdown` (e não com `contentType: "markdown"`), para
@@ -15,7 +16,7 @@ function oMotor(): Motor {
     const extensions = extensoesDoTexto();
     motor = {
       esquema: getSchema(extensions),
-      md: new MarkdownManager({ ...OPCOES_DO_MARKDOWN, extensions }),
+      md: comEscapesDoFlow(new MarkdownManager({ ...OPCOES_DO_MARKDOWN, extensions })),
     };
   }
   return motor;
@@ -34,15 +35,23 @@ function conferido(esquema: Schema, doc: JSONContent): JSONContent | null {
   }
 }
 
+function temSoCru(no: JSONContent): boolean {
+  return no.type === SO_CRU || (no.content ?? []).some(temSoCru);
+}
+
 function lido({ esquema, md }: Motor, texto: string): JSONContent | null {
   try {
-    return conferido(esquema, md.parse(texto));
+    const doc = md.parse(texto);
+    return temSoCru(doc) ? null : conferido(esquema, doc);
   } catch {
     return null;
   }
 }
 
-/** Bloco a bloco: o bloco que não dá para montar no esquema fica como Markdown cru, igual. */
+/**
+ * Bloco a bloco: o bloco que não dá para montar no esquema, ou que tem HTML ou [^nota] fora de um
+ * parágrafo (o marcador SO_CRU), fica como Markdown cru, igual.
+ */
 function porBlocos(m: Motor, texto: string): JSONContent {
   const blocos: JSONContent[] = [];
   for (const token of m.md.instance.lexer(texto)) {
