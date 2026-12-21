@@ -4,13 +4,19 @@ import type { Relatorio } from "@/modules/financas/lib/relatorios";
 import { brl } from "./formato";
 
 const Linha = ({ nome, valor, parte, largura, outras }: { nome: string; valor: number; parte: number; largura: number; outras?: boolean }) => (
-  <div data-categoria className="grid grid-cols-[minmax(0,130px)_minmax(0,1fr)_auto_44px] items-center gap-3 px-4 py-2 sm:px-5">
-    <span className={cn("truncate text-[13.5px]", outras ? "text-muted-foreground" : "text-foreground")}>{nome}</span>
-    <span className="h-2 rounded-full bg-white/6" aria-hidden="true">
+  // No celular, nome e valor numa linha e a barra embaixo; do tablet para cima, tudo numa linha (a barra no meio).
+  <div
+    data-categoria
+    className="flex flex-col gap-1.5 px-4 py-2 sm:grid sm:grid-cols-[minmax(0,130px)_minmax(0,1fr)_auto_44px] sm:items-center sm:gap-3 sm:px-5"
+  >
+    <div className="flex items-baseline gap-3 sm:contents">
+      <span className={cn("min-w-0 flex-1 truncate text-[13.5px] sm:order-1", outras ? "text-muted-foreground" : "text-foreground")}>{nome}</span>
+      <span className="text-right text-[12.5px] tabular-nums text-foreground sm:order-3">{brl(valor)}</span>
+      <span className="w-9 text-right text-xs tabular-nums text-muted-foreground sm:order-4 sm:w-auto">{`${Math.round(parte * 100)}%`}</span>
+    </div>
+    <span className="h-2 rounded-full bg-white/6 sm:order-2" aria-hidden="true">
       <span className={cn("block h-2 rounded-full", outras ? "bg-white/25" : "bg-data")} style={{ width: `${Math.max(2, largura * 100)}%` }} />
     </span>
-    <span className="text-right text-[12.5px] tabular-nums text-foreground">{brl(valor)}</span>
-    <span className="text-right text-xs tabular-nums text-muted-foreground">{`${Math.round(parte * 100)}%`}</span>
   </div>
 );
 

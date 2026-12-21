@@ -45,13 +45,40 @@ describe("SobrouPorMes", () => {
     expect(within(ago).getByText("−380")).toBeInTheDocument();
     expect(ago.querySelector("[data-barra]")).toHaveClass("bg-destructive");
     const dez = container.querySelector('[data-mes="2026-12"]') as HTMLElement;
-    expect(within(dez).getByText("3.476,65")).toBeInTheDocument();
+    expect(within(dez).getByText("3.477")).toBeInTheDocument();
     expect(dez.querySelector("[data-barra]")).toHaveClass("barra-incompleta");
     expect(screen.getByRole("img", { name: /Sobrou por mês: jan 1\.020/ })).toBeInTheDocument();
     const tabela = screen.getByRole("table", { name: "Mês a mês" });
     for (const t of ["Entrou", "Saiu", "Guardou", "dez*"]) expect(within(tabela).getByText(t)).toBeInTheDocument();
     expect(within(tabela).getByText("−6%")).toHaveClass("text-destructive");
+    expect(within(tabela).getByText("4.223")).toBeInTheDocument();
     expect(screen.getByText("* dezembro até hoje: o que ainda vai sair no mês não entrou na conta.")).toBeInTheDocument();
+  });
+});
+
+describe("no celular", () => {
+  it("as barras têm o mês embaixo e os valores só aparecem do tablet para cima", () => {
+    const { container } = render(<SobrouPorMes meses={r.meses} />);
+    const jan = container.querySelector('[data-mes="2026-01"]') as HTMLElement;
+    expect(within(jan).getByText("jan", { selector: "[data-rotulo]" })).toBeInTheDocument();
+    expect(within(jan).getByText("1.020").className).toMatch(/\bhidden\b.*\bsm:block\b|\bsm:block\b.*\bhidden\b/);
+  });
+
+  it("o mês atual no vermelho continua riscado", () => {
+    const meses = r.meses.map((m) => (m.atual ? { ...m, sobrou: -250 } : m));
+    const { container } = render(<SobrouPorMes meses={meses} />);
+    expect((container.querySelector('[data-mes="2026-12"]') as HTMLElement).querySelector("[data-barra]")).toHaveClass("barra-incompleta-negativa");
+  });
+
+  it("'para onde foi' empilha nome e barra; 'o que mudou' esconde o antes e depois", () => {
+    const { container, unmount } = render(<ParaOndeFoi paraOnde={r.paraOnde} />);
+    const linha = container.querySelector("[data-categoria]") as HTMLElement;
+    expect(linha.className).toMatch(/\bflex-col\b/);
+    expect(linha.className).toMatch(/\bsm:grid\b/);
+    unmount();
+    render(<OQueMudou mudou={r.mudou} />);
+    expect(screen.getByText("R$ 455,00 → R$ 628,00").className).toMatch(/\bhidden\b/);
+    expect(screen.getByText("R$ 455,00 → R$ 628,00").className).toMatch(/\bsm:inline\b/);
   });
 });
 

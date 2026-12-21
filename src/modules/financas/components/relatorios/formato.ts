@@ -9,6 +9,9 @@ const MENOS = "\u2212";
 /** 1.020, −380, 3.476,65 (sem "R$"). */
 export const curto = (v: number) => (v < 0 ? `${MENOS}${valorCurto(-v)}` : valorCurto(v));
 
+/** Em reais inteiros, para as barras e a tabela: 3.476,65 → 3.477, −380. */
+export const inteiro = (v: number) => curto(Math.round(v));
+
 /** +38%, −45% (fração → porcentagem inteira, com sinal). */
 export const variacaoTexto = (fracao: number) => {
   const p = Math.round(fracao * 100);

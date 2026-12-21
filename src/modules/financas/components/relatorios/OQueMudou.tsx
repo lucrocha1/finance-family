@@ -6,7 +6,8 @@ import { brl, variacaoTexto } from "./formato";
 const Linha = ({ m, sobe }: { m: Mudanca; sobe: boolean }) => (
   <div className="flex items-center gap-3 border-t border-white/6 px-4 py-2.5 sm:px-5">
     <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">{m.nome}</span>
-    <span className="text-[12.5px] tabular-nums text-muted-foreground">{`${brl(m.antes)} → ${brl(m.agora)}`}</span>
+    {/* No celular não cabe o antes e depois: fica o nome e a variação. */}
+    <span className="hidden text-[12.5px] tabular-nums text-muted-foreground sm:inline">{`${brl(m.antes)} → ${brl(m.agora)}`}</span>
     <span className={cn("w-[60px] text-right text-[13px] tabular-nums", sobe ? "text-warning" : "text-success")}>
       {Number.isFinite(m.variacao) ? variacaoTexto(m.variacao) : "nova"}
     </span>

@@ -107,8 +107,12 @@ export const montarRelatorio = (d: DadosRelatorios, periodo: Periodo, hojeIso: s
   const lista = d.lancamentos.filter((l) => l.date >= inicio && l.date <= fim && conta(l, hojeIso, dividas));
   if (lista.length === 0) return VAZIO;
 
-  // O período começa no primeiro mês com lançamento: antes dele, os meses não entram em nada.
-  const primeiro = lista.reduce((min, l) => (chaveDoMes(l.date) < min ? chaveDoMes(l.date) : min), chaveDoMes(fim));
+  // O período começa no primeiro mês com entrada ou gasto fora do cartão: antes dele, os meses não entram em nada. A
+  // parcela de cartão não marca o começo, porque uma compra antiga lançada depois cria parcelas com datas de antes do
+  // histórico (e esses meses viriam só com gasto). Só com parcelas de cartão, valem elas.
+  const ancoras = lista.filter((l) => l.type === "income" || !l.card_id);
+  const primeiro = (ancoras.length > 0 ? ancoras : lista).reduce((min, l) => (chaveDoMes(l.date) < min ? chaveDoMes(l.date) : min), chaveDoMes(fim));
+  const listaNoPeriodo = lista.filter((l) => chaveDoMes(l.date) >= primeiro);
   const chaves = mesesEntre(primeiro, chaveDoMes(fim));
   const doisAnos = chaves[0].slice(0, 4) !== chaves.at(-1)!.slice(0, 4);
   const mesDeHoje = chaveDoMes(hojeIso);
@@ -116,7 +120,7 @@ export const montarRelatorio = (d: DadosRelatorios, periodo: Periodo, hojeIso: s
   const somas = new Map(chaves.map((k) => [k, { entrou: 0, saiu: 0 }]));
   const porCategoriaMes = new Map<string, Map<string, number>>();
   const nomeDe = new Map<string, string>();
-  for (const l of lista) {
+  for (const l of listaNoPeriodo) {
     const s = somas.get(chaveDoMes(l.date))!;
     const c = cent(Number(l.amount || 0));
     if (l.type === "income") {
@@ -205,7 +209,7 @@ export const montarRelatorio = (d: DadosRelatorios, periodo: Periodo, hojeIso: s
 
   // Maiores gastos: fora o que se repete; as parcelas de uma compra viram uma linha só.
   const grupos = new Map<string, { data: string; descricao: string; categoria: string | null; centavos: number; parcelas: number | null }>();
-  for (const l of lista) {
+  for (const l of listaNoPeriodo) {
     if (l.type !== "expense" || l.is_recurring || l.recurrence_parent_id) continue;
     const chave = l.installment_group_id ? `parcelas:${l.installment_group_id}` : l.id;
     const g = grupos.get(chave);

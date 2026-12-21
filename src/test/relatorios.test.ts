@@ -80,6 +80,18 @@ describe("histórico e períodos", () => {
     expect(r.mudou.anteriores).toBe(5);
   });
 
+  it("parcela de cartão com data antiga não puxa o começo do período", () => {
+    const d = dados();
+    d.lancamentos = d.lancamentos.filter((l) => l.date >= "2026-04-01");
+    d.lancamentos.push(
+      lancamento({ amount: 300, date: "2026-02-10", status: "pending", card_id: "nubank", description: "Celular (1/10)", installment_group_id: "cel", installment_total: 10 }),
+      lancamento({ amount: 300, date: "2026-03-10", status: "pending", card_id: "nubank", description: "Celular (2/10)", installment_group_id: "cel", installment_total: 10 }),
+    );
+    const r = montarRelatorio(d, "12meses", HOJE);
+    expect(r.meses[0].rotulo).toBe("abr");
+    expect(r.resumo.pior!.rotulo).not.toBe("fev");
+  });
+
   it("ano anterior sem nada: vazio", () => {
     const r = montarRelatorio(dados(), "anoAnterior", HOJE);
     expect(r.vazio).toBe(true);
@@ -131,6 +143,8 @@ describe("maiores gastos", () => {
       lancamento({ amount: 1800, date: "2026-08-10", description: "Aluguel", is_recurring: true }),
       lancamento({ amount: 1800, date: "2026-09-10", description: "Aluguel", recurrence_parent_id: "x" }),
       lancamento({ type: "income", amount: 6500, date: "2026-08-05", description: "Salário" }),
+      // O histórico começa em março (a primeira entrada): as parcelas de março em diante contam.
+      lancamento({ type: "income", amount: 6500, date: "2026-03-05", description: "Salário" }),
     ];
     const r = montarRelatorio({ lancamentos: lista, pagamentosDeDivida: [] }, "12meses", HOJE);
     expect(r.maiores.map((g) => g.descricao)).toEqual(["Notebook", "Passagens para Salvador", "Conserto do carro"]);

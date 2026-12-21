@@ -1,15 +1,19 @@
 import { cn } from "@/lib/utils";
 import type { MesRel } from "@/modules/financas/lib/relatorios";
 
-import { curto, mesLongo, porcentoTexto } from "./formato";
+import { inteiro, mesLongo, porcentoTexto } from "./formato";
 
 const ALTURA = 100;
 
-const corDaBarra = (m: MesRel) => (m.sobrou < 0 ? "bg-destructive" : m.atual ? "barra-incompleta" : "bg-success");
+// O mês atual vai sempre riscado (no verde ou no vermelho): ainda não acabou.
+const corDaBarra = (m: MesRel) => {
+  if (m.atual) return m.sobrou < 0 ? "barra-incompleta-negativa" : "barra-incompleta";
+  return m.sobrou < 0 ? "bg-destructive" : "bg-success";
+};
 
 const rotuloDoGrafico = (meses: MesRel[]) =>
   `Sobrou por mês: ${meses
-    .map((m) => `${m.rotulo}${m.atual ? " até hoje" : ""} ${m.sobrou < 0 ? `faltou ${curto(-m.sobrou)}` : curto(m.sobrou)}`)
+    .map((m) => `${m.rotulo}${m.atual ? " até hoje" : ""} ${m.sobrou < 0 ? `faltou ${inteiro(-m.sobrou)}` : inteiro(m.sobrou)}`)
     .join(", ")}`;
 
 // Quanto sobrou em cada mês: uma barra por mês (para cima verde, para baixo vermelha, a do mês atual riscada) e a
@@ -31,7 +35,8 @@ export const SobrouPorMes = ({ meses }: { meses: MesRel[] }) => {
             <div className="flex w-full flex-col items-center justify-end" style={{ height: `${ALTURA + 18}px` }}>
               {m.sobrou >= 0 && (
                 <>
-                  <span className="mb-0.5 text-[10.5px] tabular-nums text-muted-foreground">{curto(m.sobrou)}</span>
+                  {/* No celular as colunas são estreitas demais para o valor: ele fica na tabela. */}
+                  <span className="mb-0.5 hidden text-[10.5px] tabular-nums text-muted-foreground sm:block">{inteiro(m.sobrou)}</span>
                   <span data-barra className={cn("w-[62%] rounded-t-md", corDaBarra(m))} style={{ height: altura(m.sobrou) }} />
                 </>
               )}
@@ -40,10 +45,13 @@ export const SobrouPorMes = ({ meses }: { meses: MesRel[] }) => {
               {m.sobrou < 0 && (
                 <>
                   <span data-barra className={cn("w-[62%] rounded-b-md", corDaBarra(m))} style={{ height: altura(m.sobrou) }} />
-                  <span className="mt-0.5 text-[10.5px] tabular-nums text-destructive">{curto(m.sobrou)}</span>
+                  <span className="mt-0.5 hidden text-[10.5px] tabular-nums text-destructive sm:block">{inteiro(m.sobrou)}</span>
                 </>
               )}
             </div>
+            <span data-rotulo className="mt-1 text-[10px] text-muted-foreground sm:hidden">
+              {m.rotulo.split("/")[0]}
+            </span>
           </div>
         ))}
       </div>
@@ -65,8 +73,8 @@ export const SobrouPorMes = ({ meses }: { meses: MesRel[] }) => {
           <tbody>
             {(
               [
-                ["Entrou", (m: MesRel) => curto(m.entrou), () => ""],
-                ["Saiu", (m: MesRel) => curto(m.saiu), () => ""],
+                ["Entrou", (m: MesRel) => inteiro(m.entrou), () => ""],
+                ["Saiu", (m: MesRel) => inteiro(m.saiu), () => ""],
                 ["Guardou", (m: MesRel) => (m.guardou === null ? "—" : porcentoTexto(m.guardou)), (m: MesRel) => (m.guardou !== null && m.guardou < 0 ? "text-destructive" : "")],
               ] as const
             ).map(([rotulo, valor, cor]) => (
