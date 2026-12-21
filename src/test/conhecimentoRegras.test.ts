@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import {
+  erroNoTitulo,
+  extrairLinks,
+  filtrarPorTitulo,
+  normalizarTitulo,
+  semAcento,
+} from "@/modules/conhecimento/lib/links";
+import {
+  filtrarRede,
+  ligacoesDe,
+  linksSemDestino,
+  montarRede,
+  vizinhanca,
+} from "@/modules/conhecimento/lib/rede";
+import {
+  ligarPrimeiraMencao,
+  proximoSemTitulo,
+  textoSimples,
+  titulosDoTexto,
+  trechoEmVolta,
+} from "@/modules/conhecimento/lib/textos";
+import { capaDoYoutube, idDoYoutube } from "@/modules/conhecimento/lib/youtube";
+import {
+  caminhoDoArquivo,
+  ehArquivo,
+  erroNaImagem,
+  srcDoArquivo,
+} from "@/modules/conhecimento/lib/arquivos";
+import { FONTES, caminhoDaPagina, statusLabel } from "@/modules/conhecimento/lib/nomes";
+import type { Link, PaginaResumo } from "@/modules/conhecimento/lib/tipos";
+
+describe("links", () => {
+  it("extrairLinks segue a regra do gatilho", () => {
+    expect(extrairLinks("[[Discurso]] [[discurso|x]] [[Rapport#a]] [[ ]]")).toEqual(["discurso", "rapport"]);
+    expect(extrairLinks("[[A^b]] [[ B  ]]")).toEqual(["a", "b"]);
+  });
+  it("normalizarTitulo e semAcento", () => {
+    expect(normalizarTitulo("  Olá  ")).toBe("olá");
+    expect(semAcento("Comunicação")).toBe("comunicacao");
+  });
+  it("erroNoTitulo", () => {
+    expect(erroNoTitulo("a#b")).toBe("O título não pode ter [ ] | # ^.");
+    expect(erroNoTitulo("  ")).toBe("Dê um título.");
+    expect(erroNoTitulo("a".repeat(201))).toBe("O título pode ter até 200 caracteres.");
+    expect(erroNoTitulo("Bom título")).toBeNull();
+  });
+  it("filtrarPorTitulo", () => {
+    expect(filtrarPorTitulo([{ title: "Comunicação" }, { title: "Rapport" }], "comunicacao")).toEqual([
+      { title: "Comunicação" },
+    ]);
+    const r = filtrarPorTitulo([{ title: "Sem rap" }, { title: "Rapport" }], "rap");
+    expect(r.map((x) => x.title)).toEqual(["Rapport", "Sem rap"]);
+  });
+});
+
+const pg = (id: string, title: string, kind: "nota" | "conteudo" = "nota"): PaginaResumo => ({ id, title, kind });
+
+describe("rede", () => {
+  const paginas = [pg("n1", "Discurso"), pg("c1", "Curso", "conteudo")];
+  const links: Link[] = [
+    { from_note_id: "c1", to_title: "discurso" },
+    { from_note_id: "c1", to_title: "nao existe" },
+    { from_note_id: "n1", to_title: "discurso" },
+    { from_note_id: "c1", to_title: "discurso" },
+  ];
+  it("montarRede", () => {
+    const r = montarRede(paginas, links);
+    expect(r.arestas).toEqual([{ de: "c1", para: "n1" }]);
+    expect(r.nos.map((n) => [n.id, n.ligacoes])).toEqual([["n1", 1], ["c1", 1]]);
+  });
+  it("filtrarRede", () => {
+    const r = filtrarRede(montarRede(paginas, links), new Set(["nota"] as const));
+    expect(r.nos.map((n) => n.id)).toEqual(["n1"]);
+    expect(r.arestas).toEqual([]);
+    expect(r.nos[0].ligacoes).toBe(0);
+  });
+  it("vizinhanca e ligacoesDe", () => {
+    const ps = ["a", "b", "c", "d"].map((x) => pg(x, x.toUpperCase()));
+    const ls: Link[] = [
+      { from_note_id: "a", to_title: "b" },
+      { from_note_id: "b", to_title: "c" },
+      { from_note_id: "c", to_title: "d" },
+    ];
+    const rede = montarRede(ps, ls);
+    const ids = (n: 1 | 2) => vizinhanca(rede, "b", n).nos.map((x) => x.id).sort();
+    expect(ids(1)).toEqual(["a", "b", "c"]);
+    expect(ids(2)).toEqual(["a", "b", "c", "d"]);
+    expect(ligacoesDe(rede, "b")).toEqual({ ligaPara: ["c"], citadoEm: ["a"] });
+  });
+  it("linksSemDestino", () => {
+    expect(linksSemDestino("[[Discurso]] [[Nova Ideia]] [[nova ideia|x]]", paginas)).toEqual(["Nova Ideia"]);
+  });
+});
+
+describe("textos", () => {
+  it("proximoSemTitulo", () => {
+    expect(proximoSemTitulo([])).toBe("Sem título");
+    expect(proximoSemTitulo(["Sem título", "Sem título 2"])).toBe("Sem título 3");
+  });
+  it("ligarPrimeiraMencao", () => {
+    expect(ligarPrimeiraMencao("O discurso e [[Discurso]]", "Discurso")).toBe("O [[Discurso|discurso]] e [[Discurso]]");
+    expect(ligarPrimeiraMencao("Séries A, B, C (2025) são", "Séries A, B, C (2025)")).toBe("[[Séries A, B, C (2025)]] são");
+    expect(ligarPrimeiraMencao("discursos", "Discurso")).toBeNull();
+    expect(ligarPrimeiraMencao("veja `discurso`", "Discurso")).toBeNull();
+    expect(ligarPrimeiraMencao("só [[Discurso]]", "Discurso")).toBeNull();
+    expect(ligarPrimeiraMencao("comunicacao boa", "Comunicação")).toBe("[[Comunicação|comunicacao]] boa");
+  });
+  it("trechoEmVolta", () => {
+    expect(trechoEmVolta("…muito texto… ver [[Discurso]] agora", "discurso")).toContain("ver Discurso agora");
+    expect(trechoEmVolta("nada", "discurso")).toBeNull();
+  });
+  it("textoSimples", () => {
+    expect(textoSimples("## Título\n- **um** [[A|b]]")).toBe("Título um b");
+    expect(textoSimples("[[A]] x")).toBe("A x");
+    expect(textoSimples("abcdef", 3)).toBe("abc");
+  });
+  it("titulosDoTexto", () => {
+    expect(titulosDoTexto("# A\n```\n# não\n```\n## B")).toEqual([
+      { nivel: 1, texto: "A", indice: 0 },
+      { nivel: 2, texto: "B", indice: 1 },
+    ]);
+  });
+});
+
+describe("youtube e arquivos", () => {
+  it("idDoYoutube", () => {
+    for (const u of [
+      "https://www.youtube.com/watch?v=abc123XYZ_-&t=1",
+      "https://youtu.be/abc123XYZ_-",
+      "https://youtube.com/shorts/abc123XYZ_-",
+      "https://www.youtube.com/embed/abc123XYZ_-",
+    ])
+      expect(idDoYoutube(u)).toBe("abc123XYZ_-");
+    expect(idDoYoutube("https://vimeo.com/1")).toBeNull();
+    expect(idDoYoutube("lixo")).toBeNull();
+    expect(capaDoYoutube("https://youtu.be/abc123XYZ_-")).toBe("https://i.ytimg.com/vi/abc123XYZ_-/hqdefault.jpg");
+    expect(capaDoYoutube("https://vimeo.com/1")).toBeNull();
+  });
+  it("arquivos", () => {
+    expect(srcDoArquivo("a/b.png")).toBe("flow-arquivo:a/b.png");
+    expect(ehArquivo("flow-arquivo:a/b.png")).toBe(true);
+    expect(ehArquivo("https://x")).toBe(false);
+    expect(caminhoDoArquivo("flow-arquivo:a/b.png")).toBe("a/b.png");
+    expect(erroNaImagem({ type: "application/pdf", size: 1 })).toBe("Só imagens PNG, JPG, WebP ou GIF.");
+    expect(erroNaImagem({ type: "image/png", size: 6_000_000 })).toBe("A imagem passa de 5 MB.");
+    expect(erroNaImagem({ type: "image/png", size: 1000 })).toBeNull();
+  });
+});
+
+describe("nomes", () => {
+  it("rótulos e caminhos", () => {
+    expect(FONTES[0]).toBe("curso");
+    expect(statusLabel("conteudo", "quero")).toBe("Quero estudar");
+    expect(caminhoDaPagina({ id: "x", kind: "nota" })).toBe("/conhecimento/notas/x");
+    expect(caminhoDaPagina({ id: "x", kind: "conteudo" })).toBe("/conhecimento/aprendizado/x");
+  });
+});
