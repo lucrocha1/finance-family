@@ -224,3 +224,19 @@ describe("useAssuntos", () => {
     expect(toastError).toHaveBeenCalledWith("Já existe um assunto com esse nome.");
   });
 });
+
+describe("funções estáveis", () => {
+  it("usePaginas e useAssuntos devolvem as mesmas funções a cada render", async () => {
+    db.rows = { notes: [pagina()], knowledge_subjects: [] };
+    const p = renderHook(() => usePaginas());
+    const a = renderHook(() => useAssuntos());
+    await waitFor(() => expect(p.result.current.loading).toBe(false));
+    await waitFor(() => expect(a.result.current.loading).toBe(false));
+    const antesP = { ...p.result.current };
+    const antesA = { ...a.result.current };
+    p.rerender();
+    a.rerender();
+    for (const k of ["criar", "atualizar", "buscar", "previa", "recarregar"] as const) expect(p.result.current[k]).toBe(antesP[k]);
+    for (const k of ["criar", "renomear", "apagar", "reordenar", "recarregar"] as const) expect(a.result.current[k]).toBe(antesA[k]);
+  });
+});

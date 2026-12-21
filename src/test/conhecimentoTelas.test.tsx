@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -147,5 +147,89 @@ describe("Grafo", () => {
     });
     expect(api.criar).toHaveBeenCalledWith({ kind: "conteudo" });
     await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/aprendizado/novo"));
+  });
+
+  it("a prévia não entra em laço quando a função muda a cada render", async () => {
+    const chamadas = vi.fn(async (_id: string) => ({ title: "Alfa", kind: "nota" as const, trecho: "Trecho", citadoEm: 0 }));
+    const api = mockPaginas();
+    vi.mocked(usePaginas).mockImplementation(
+      () => ({ ...api, previa: (id: string) => chamadas(id) }) as unknown as ReturnType<typeof usePaginas>,
+    );
+    renderizar();
+    await act(async () => {
+      fireEvent.click(no("Alfa")!);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(chamadas.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it("passar o mouse mostra a prévia e só a última do varrido é buscada", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = mockPaginas();
+      renderizar();
+      for (const t of ["Alfa", "Beta", "Gama"]) fireEvent.pointerEnter(no(t)!);
+      expect(api.previa).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(130);
+      });
+      expect(api.previa).toHaveBeenCalledTimes(1);
+      expect(api.previa).toHaveBeenCalledWith("n3");
+      const lateral = screen.getByRole("complementary");
+      expect(lateral).toHaveTextContent("Gama");
+      expect(lateral).toHaveTextContent("prévia");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clicar em Liga para e Citado em seleciona", async () => {
+    mockPaginas();
+    renderizar();
+    await act(async () => {
+      fireEvent.click(no("Beta")!);
+    });
+    const lateral = await screen.findByRole("complementary");
+    expect(lateral).toHaveTextContent("Citado em · 1");
+    expect(lateral).toHaveTextContent("Liga para · 1");
+    await act(async () => {
+      fireEvent.click(within(lateral).getByRole("button", { name: /Gama/ }));
+    });
+    expect(screen.getByRole("complementary")).toHaveTextContent("selecionada");
+    expect(no("Gama")).toHaveAttribute("aria-current", "true");
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: /Beta/ }));
+    });
+    expect(no("Beta")).toHaveAttribute("aria-current", "true");
+  });
+
+  it("filtrar o tipo da selecionada tira a seleção", async () => {
+    mockPaginas();
+    renderizar();
+    await act(async () => {
+      fireEvent.click(no("Curso X")!);
+    });
+    expect(screen.getByRole("complementary")).toHaveTextContent("Curso X");
+    fireEvent.click(screen.getByRole("button", { name: "Aprendizado" }));
+    expect(screen.getByRole("complementary")).not.toHaveTextContent("Curso X");
+  });
+
+  it("carregando mostra o esqueleto", () => {
+    mockPaginas({ loading: true });
+    const { container } = renderizar();
+    expect(screen.queryByRole("group", { name: "Grafo das páginas" })).not.toBeInTheDocument();
+    expect(container.querySelector(".animate-pulse")).not.toBeNull();
+  });
+
+  it("criar que falha não leva a lugar nenhum", async () => {
+    const api = mockPaginas({ paginas: [], links: [], criar: vi.fn(async () => null) });
+    renderizar();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Nova nota" }));
+    });
+    expect(api.criar).toHaveBeenCalledWith({ kind: "nota" });
+    expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/grafo");
   });
 });

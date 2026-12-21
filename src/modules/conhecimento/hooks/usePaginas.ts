@@ -61,7 +61,7 @@ export function usePaginas() {
     void recarregar();
   }, [recarregar]);
 
-  const criar = async (n: NovaPagina): Promise<Pagina | null> => {
+  const criar = useCallback(async (n: NovaPagina): Promise<Pagina | null> => {
     if (!requireUser(user?.id)) return null;
     const linha = {
       kind: n.kind,
@@ -77,9 +77,9 @@ export function usePaginas() {
     }
     mudar((l) => [data as Pagina, ...l]);
     return data as Pagina;
-  };
+  }, [user?.id, ref, mudar]);
 
-  const atualizar = async (id: string, campos: Partial<CamposDaPagina>): Promise<boolean> => {
+  const atualizar = useCallback(async (id: string, campos: Partial<CamposDaPagina>): Promise<boolean> => {
     if (!requireUser(user?.id)) return false;
     const antes = ref.current.find((p) => p.id === id);
     if (!antes) return false;
@@ -101,18 +101,18 @@ export function usePaginas() {
     previas.current.clear();
     geracao.current++;
     return true;
-  };
+  }, [user?.id, ref, mudar]);
 
-  const buscar = async (q: string): Promise<{ id: string; trecho: string }[]> => {
+  const buscar = useCallback(async (q: string): Promise<{ id: string; trecho: string }[]> => {
     const { data, error } = await supabase.rpc("search_notes", { p_q: q });
     if (error) {
       toast.error("Não deu para buscar.");
       return [];
     }
     return (data ?? []) as { id: string; trecho: string }[];
-  };
+  }, []);
 
-  const previa = async (id: string): Promise<Previa | null> => {
+  const previa = useCallback(async (id: string): Promise<Previa | null> => {
     const guardada = previas.current.get(id);
     if (guardada) return guardada;
     const pagina = ref.current.find((p) => p.id === id);
@@ -129,7 +129,7 @@ export function usePaginas() {
     };
     if (minha === geracao.current) previas.current.set(id, resultado);
     return resultado;
-  };
+  }, [ref]);
 
   const loading = useMemo(() => !(lePaginas && leLinks), [lePaginas, leLinks]);
 

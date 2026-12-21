@@ -32,7 +32,7 @@ export function useAssuntos() {
     void recarregar();
   }, [recarregar]);
 
-  const criar = async (name: string): Promise<Assunto | null> => {
+  const criar = useCallback(async (name: string): Promise<Assunto | null> => {
     if (!requireUser(user?.id)) return null;
     const position = ref.current.reduce((m, a) => Math.max(m, a.position), -1) + 1;
     const { data, error } = await supabase.from("knowledge_subjects").insert({ name, position }).select(COLUNAS).single();
@@ -42,9 +42,9 @@ export function useAssuntos() {
     }
     mudar((l) => [...l, data as Assunto]);
     return data as Assunto;
-  };
+  }, [user?.id, ref, mudar]);
 
-  const renomear = async (id: string, name: string): Promise<boolean> => {
+  const renomear = useCallback(async (id: string, name: string): Promise<boolean> => {
     if (!requireUser(user?.id)) return false;
     const antes = ref.current.find((a) => a.id === id);
     if (!antes) return false;
@@ -56,9 +56,9 @@ export function useAssuntos() {
       return false;
     }
     return true;
-  };
+  }, [user?.id, ref, mudar]);
 
-  const apagar = async (id: string): Promise<boolean> => {
+  const apagar = useCallback(async (id: string): Promise<boolean> => {
     if (!requireUser(user?.id)) return false;
     const antes = ref.current.find((a) => a.id === id);
     if (!antes) return false;
@@ -70,9 +70,9 @@ export function useAssuntos() {
       return false;
     }
     return true;
-  };
+  }, [user?.id, ref, mudar]);
 
-  const reordenar = async (ids: string[]): Promise<void> => {
+  const reordenar = useCallback(async (ids: string[]): Promise<void> => {
     if (!requireUser(user?.id)) return;
     const antes = ref.current;
     const novos = ids.map((id, i) => ({ id, position: i }));
@@ -82,7 +82,7 @@ export function useAssuntos() {
       mudar(() => antes);
       toast.error(ERRO);
     }
-  };
+  }, [user?.id, ref, mudar]);
 
   return { assuntos, loading: !lido, criar, renomear, apagar, reordenar, recarregar };
 }

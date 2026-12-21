@@ -25,6 +25,7 @@ const TIPOS: { value: TipoDePagina; label: string }[] = [
   { value: "nota", label: "Notas" },
   { value: "conteudo", label: "Aprendizado" },
 ];
+const ESPERA_DA_PREVIA = 120;
 const TODOS_OS_TIPOS = "nota,conteudo";
 
 const tiposDe = (s: string): Set<TipoDePagina> =>
@@ -62,16 +63,26 @@ const GrafoPage = () => {
   const emFoco = pairada ?? ativa;
   const noEmFoco = emFoco === null ? null : (completa.nos.find((n) => n.id === emFoco) ?? null);
   const idDoFoco = noEmFoco?.id ?? null;
+  // Só de passagem (prévia) espera um pouco; a selecionada carrega já. A função vem por ref: a
+  // identidade dela não pode recomeçar a busca.
+  const soDePassagem = pairada !== null && pairada !== ativa;
+  const previaRef = useRef(previa);
+  previaRef.current = previa;
   useEffect(() => {
     if (idDoFoco === null) return;
     let vivo = true;
-    void previa(idDoFoco).then((p) => {
-      if (vivo && p) setTrecho({ id: idDoFoco, texto: p.trecho });
-    });
+    const buscar = () =>
+      void previaRef.current(idDoFoco).then((p) => {
+        if (!vivo || !p) return;
+        setTrecho((atual) => (atual && atual.id === idDoFoco && atual.texto === p.trecho ? atual : { id: idDoFoco, texto: p.trecho }));
+      });
+    const espera = soDePassagem ? setTimeout(buscar, ESPERA_DA_PREVIA) : null;
+    if (espera === null) buscar();
     return () => {
       vivo = false;
+      if (espera !== null) clearTimeout(espera);
     };
-  }, [idDoFoco, previa]);
+  }, [idDoFoco, soDePassagem]);
 
   const ligacoes = useMemo(() => (idDoFoco ? ligacoesDe(completa, idDoFoco) : { ligaPara: [], citadoEm: [] }), [completa, idDoFoco]);
   const nosPorId = useMemo(() => new Map(completa.nos.map((n) => [n.id, n])), [completa]);
