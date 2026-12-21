@@ -181,6 +181,19 @@ describe("RenegociarDialog", () => {
     expect(onRenegociar).not.toHaveBeenCalled();
   }, 15000);
 
+  it("parcelado com a primeira num dia 29 a 31 que o mês anterior não tem dá erro; em 1 vez passa", async () => {
+    const onRenegociar = vi.fn(async () => true);
+    render(<RenegociarDialog open onOpenChange={vi.fn()} divida={emprestimo} hojeIso={HOJE} onRenegociar={onRenegociar} />);
+    fireEvent.change(screen.getByLabelText("Parcelas"), { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText("Primeira parcela"), { target: { value: "2027-03-31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Renegociar" }));
+    expect(screen.getByText("Com a primeira em 31/03/2027, as parcelas venceriam no dia 28. Escolha um dia até 28.")).toBeInTheDocument();
+    expect(onRenegociar).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Parcelas"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Renegociar" }));
+    await waitFor(() => expect(onRenegociar).toHaveBeenCalledWith(expect.objectContaining({ installments: 1, firstDue: "2027-03-31" })));
+  }, 15000);
+
   it("primeira parcela antes de hoje dá erro", () => {
     const onRenegociar = vi.fn(async () => true);
     render(<RenegociarDialog open onOpenChange={vi.fn()} divida={emprestimo} hojeIso={HOJE} onRenegociar={onRenegociar} />);

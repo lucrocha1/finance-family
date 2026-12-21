@@ -212,6 +212,10 @@ export const simular = (saldo: number, porMes: number, hojeIso: string) => {
   return { meses, ate: mesAnoCurto(somarMeses(hojeIso, meses)) };
 };
 
+/** Parcelado: a parcela k vence em início + k meses, com início = primeira − 1 mês. Um dia 29 a 31 que o mês
+ * anterior não tem faria a primeira cair antes (31/03 → início 28/02 → parcelas no dia 28). */
+export const primeiraParcelaFixa = (primeira: string) => somarMeses(somarMeses(primeira, -1), 1) === primeira;
+
 export const previaRenegociacao = (total: number, n: number, primeira: string, restanteHoje: number) => {
   const vezes = Math.max(1, Math.floor(n));
   const parcela = cent(total / vezes);

@@ -6,6 +6,7 @@ import {
   parcelas,
   pctPago,
   previaRenegociacao,
+  primeiraParcelaFixa,
   proximaParcela,
   restante,
   resumoDividas,
@@ -266,6 +267,14 @@ describe("simular e renegociar", () => {
     expect(simular(800, 800, HOJE)).toEqual({ meses: 1, ate: "jan/2027" });
     expect(simular(100, 0, HOJE)).toBeNull();
     expect(simular(0, 100, HOJE)).toBeNull();
+  });
+
+  it("a primeira parcela precisa cair no mesmo dia todo mês (início + 1 mês)", () => {
+    expect(primeiraParcelaFixa("2027-01-05")).toBe(true);
+    expect(primeiraParcelaFixa("2027-03-31")).toBe(false);
+    expect(primeiraParcelaFixa("2027-03-29")).toBe(false);
+    expect(primeiraParcelaFixa("2027-08-31")).toBe(true);
+    expect(primeiraParcelaFixa("2028-03-29")).toBe(true);
   });
 
   it("prévia da renegociação", () => {

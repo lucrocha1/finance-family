@@ -12,6 +12,10 @@
 --     where (t.description like 'Pagamento de dívida — %' or t.description like 'Recebimento de dívida — %')
 --       and not exists (select 1 from public.debt_payments p where p.transaction_id = t.id);
 --     -- transações de pagamento sem ligação (de antes de julho/2026): não são religadas; ficam como comuns.
+--   select tgname from pg_trigger where tgrelid = 'public.transactions'::regclass and not tgisinternal;
+--     -- gatilhos que já existem em transactions (um BEFORE que mude status ou data esbarraria na trava)
+--   select proname, pg_get_function_identity_arguments(oid) from pg_proc where proname like 'debt\_%';
+--     -- funções debt_* que já existam com outros parâmetros (nenhuma linha é o esperado)
 -- Depois: as quatro funções existem (to_regprocedure('public.debt_pay(uuid, numeric, date, uuid, int, text, date)')
 -- e as outras) e a coluna renegotiated_from aparece.
 begin;
@@ -75,7 +79,7 @@ begin
   perform set_config('app.debt_ctx', 'on', true);
   delete from public.debt_payments where id = p_payment_id;
   if v_tx is not null then
-    delete from public.transactions where id = v_tx;
+    delete from public.transactions where id = v_tx and user_id = auth.uid();
   end if;
 end $fn$;
 
@@ -98,6 +102,10 @@ begin
   if p_total is null or p_total < 0.01 then raise exception 'total invalido'; end if;
   if p_installments is null or p_installments < 1 or p_installments > 360 then raise exception 'parcelas invalidas'; end if;
   if p_first_due is null or p_first_due < v_hoje then raise exception 'primeira parcela invalida'; end if;
+  -- Parcela k vence em start_date + k meses: um dia 29 a 31 que o mês anterior não tem faria a parcela 1 cair antes.
+  if v_parcelada and ((p_first_due - interval '1 month')::date + interval '1 month')::date <> p_first_due then
+    raise exception 'primeira parcela: escolha um dia ate 28 (com esse dia as parcelas venceriam em outro)';
+  end if;
   if p_interest_rate is not null and (p_interest_rate < 0 or p_interest_rate > 999) then raise exception 'juros invalidos'; end if;
   v_parcela := round(p_total / p_installments, 2);
   v_total := case when v_parcelada then v_parcela * p_installments else round(p_total, 2) end;

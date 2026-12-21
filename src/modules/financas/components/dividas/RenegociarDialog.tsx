@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { CampoDinheiro } from "@/modules/financas/components/investimentos/campos";
 import { digitosDoValor, valorDe } from "@/modules/financas/components/investimentos/dinheiro";
 import { campo, campoBloco, dica, rotulo } from "@/modules/financas/components/transacoes/formulario";
-import { atrasada, parcelas, previaRenegociacao, restante, somarMeses, type Divida } from "@/modules/financas/lib/dividas";
+import { atrasada, parcelas, previaRenegociacao, primeiraParcelaFixa, restante, somarMeses, type Divida } from "@/modules/financas/lib/dividas";
 
 import { brl, dataCompleta, meDeve, plural } from "./formato";
 
@@ -60,7 +60,12 @@ export const RenegociarDialog = ({ open, onOpenChange, divida, hojeIso, onRenego
   const total = valorDe(digitos);
   const n = Number(vezes);
   const nValido = Number.isInteger(n) && n >= 1 && n <= 360;
-  const previa = total > 0 && nValido && primeira ? previaRenegociacao(total, n, primeira, saldo) : null;
+  // Parcelado com a primeira num dia que o mês anterior não tem: as parcelas venceriam em outro dia.
+  const avisoDia =
+    nValido && n >= 2 && primeira && !primeiraParcelaFixa(primeira)
+      ? `Com a primeira em ${dataCompleta(primeira)}, as parcelas venceriam no dia ${somarMeses(somarMeses(primeira, -1), 1).slice(8, 10)}. Escolha um dia até 28.`
+      : null;
+  const previa = total > 0 && nValido && primeira && !avisoDia ? previaRenegociacao(total, n, primeira, saldo) : null;
 
   const hojeTexto = () => {
     const base = `${divida.name} · hoje: restante ${brl(saldo)}`;
@@ -82,6 +87,7 @@ export const RenegociarDialog = ({ open, onOpenChange, divida, hojeIso, onRenego
     if (!nValido) return setErro("Parcelas: de 1 a 360");
     if (!primeira) return setErro("Informe a primeira parcela");
     if (primeira < hojeIso) return setErro("A primeira parcela não pode ser antes de hoje");
+    if (avisoDia) return setErro(null);
     if (taxa !== null && (!Number.isFinite(taxa) || taxa < 0 || taxa > 999)) return setErro("Juros: de 0 a 999% ao mês");
     setErro(null);
     setSalvando(true);
@@ -136,6 +142,8 @@ export const RenegociarDialog = ({ open, onOpenChange, divida, hojeIso, onRenego
               />
             </div>
           </div>
+
+          {avisoDia && <p className="text-sm text-destructive">{avisoDia}</p>}
 
           {previa && (
             <div className="rounded-lg border border-data/20 bg-data/6 px-4 py-3.5">

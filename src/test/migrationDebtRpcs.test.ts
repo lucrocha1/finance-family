@@ -61,6 +61,16 @@ it("desfazer: a renegociada fica congelada; o pagamento sai antes da transação
   expect(f.search(/delete from public\.debt_payments/i)).toBeLessThan(f.search(/delete from public\.transactions/i));
 });
 
+it("desfazer só apaga transação do próprio usuário (a função passa por cima da RLS)", () => {
+  expect(fn("debt_undo_payment")).toMatch(/delete from public\.transactions where id = v_tx and user_id = auth\.uid\(\)/i);
+});
+
+it("renegociar parcelado recusa a primeira parcela num dia que o mês seguinte não tem (29 a 31)", () => {
+  const f = fn("debt_renegotiate");
+  expect(f).toMatch(/\(\(p_first_due - interval '1 month'\)::date \+ interval '1 month'\)::date <> p_first_due/i);
+  expect(f).toMatch(/escolha um dia ate 28/i);
+});
+
 it("renegociar: só em aberto; nasce um empréstimo ligado; a antiga vira renegociada", () => {
   const f = fn("debt_renegotiate");
   expect(f).toMatch(/status <> 'active'/i);
