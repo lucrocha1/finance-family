@@ -277,6 +277,11 @@
   .barra-prevista-atencao {
     background: repeating-linear-gradient(135deg, hsl(var(--warning) / 0.65) 0 3px, hsl(var(--warning) / 0.2) 3px 6px);
   }
+
+  /* O mês atual nos Relatórios: ainda não acabou, então a barra vai riscada. */
+  .barra-incompleta {
+    background: repeating-linear-gradient(135deg, hsl(var(--success) / 0.65) 0 3px, hsl(var(--success) / 0.2) 3px 6px);
+  }
 }
 
 @layer utilities {
