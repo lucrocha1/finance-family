@@ -64,7 +64,8 @@ export function livroRepetido(livros: Pagina[], novo: { title: string; author: s
     if (nome === titulo) return true;
     if (!nome.startsWith(titulo + doAutor)) return false;
     const resto = nome.slice(titulo.length + doAutor.length);
-    return autor ? /^( \(\d+\))?$/.test(resto) : /^ \(\d+\)$/.test(resto);
+    // Até dois algarismos: "(1951)" é o ano de outra edição, e não o número que o nomeDoLivro põe.
+    return autor ? /^( \([1-9]?\d\))?$/.test(resto) : /^ \([1-9]?\d\)$/.test(resto);
   };
   return livros.find((l) => l.kind === "livro" && chave(l.author) === autor && eOMesmo(chave(l.title))) ?? null;
 }

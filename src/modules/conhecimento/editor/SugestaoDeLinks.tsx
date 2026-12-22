@@ -196,8 +196,9 @@ export function sugestaoDeLinks({ ponte, paginas, paginaId }: OpcoesDaSugestao) 
             const titulo = props.tipo === "pagina" ? props.pagina.title : props.titulo;
             const attrs = { titulo, ancora: null, texto: null };
             const frase = props.tipo === "pagina" && props.pagina.kind === "frase";
-            // "!" e link sozinhos na linha são a citação: com o "!" já ali, qualquer página entra como bloco.
-            const citar = frase || sozinhoNaLinha(editor.state.doc, range, "!");
+            // "!" e link sozinhos na linha são a citação: com o "!" já ali, qualquer página entra como bloco. A
+            // que ainda não existe, não: o bloco dela não teria onde clicar para criar.
+            const citar = frase || (props.tipo === "pagina" && sozinhoNaLinha(editor.state.doc, range, "!"));
             const inteira = citar && cabeFraseInteira(editor.state, range.from);
             editor
               .chain()

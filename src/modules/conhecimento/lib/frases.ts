@@ -120,7 +120,9 @@ export type FiltroDeFrases = "todas" | "livros" | "conteudos" | "soltas";
 
 export function filtrarFrases(paginas: Pagina[], filtro: FiltroDeFrases, q: string): Pagina[] {
   const porId = new Map(paginas.map((p) => [p.id, p]));
-  const busca = semAcento(q.trim());
+  // A frase pode ter várias linhas, e quem busca digita numa só.
+  const paraBuscar = (t: string) => semAcento(t.replace(/\s+/g, " "));
+  const busca = paraBuscar(q).trim();
   return paginas
     .filter((p) => {
       if (p.kind !== "frase") return false;
@@ -128,7 +130,7 @@ export function filtrarFrases(paginas: Pagina[], filtro: FiltroDeFrases, q: stri
       if (filtro === "soltas" && origem) return false;
       if (filtro === "livros" && origem?.kind !== "livro") return false;
       if (filtro === "conteudos" && (!origem || origem.kind === "livro")) return false;
-      return [p.quote, p.title, p.author, origem?.title, origem?.author].some((t) => semAcento(t ?? "").includes(busca));
+      return [p.quote, p.title, p.author, origem?.title, origem?.author].some((t) => paraBuscar(t ?? "").includes(busca));
     })
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }

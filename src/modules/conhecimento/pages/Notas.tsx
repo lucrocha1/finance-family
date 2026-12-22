@@ -116,9 +116,8 @@ const NotasPage = () => {
     </Button>
   );
 
-  if (daVista.length === 0) {
-    return <EmptyState icon={NotebookText} title="Nenhuma nota ainda" description="Escreva a primeira e ligue-a às outras com [[títulos]]." action={botaoNova} />;
-  }
+  const semNotas = { icon: NotebookText, title: "Nenhuma nota ainda", description: "Escreva a primeira e ligue-a às outras com [[títulos]]." };
+  if (paginas.length === 0) return <EmptyState {...semNotas} action={botaoNova} />;
 
   return (
     <div className="space-y-4">
@@ -180,7 +179,10 @@ const NotasPage = () => {
         </div>
       </PageHeader>
 
-      {linhas.length === 0 ? (
+      {/* Sem notas, mas com livros ou frases: o topo fica, para dar para ver tudo. */}
+      {daVista.length === 0 ? (
+        <EmptyState compact {...semNotas} />
+      ) : linhas.length === 0 ? (
         aguardando ? null : (
           <EmptyState
             compact

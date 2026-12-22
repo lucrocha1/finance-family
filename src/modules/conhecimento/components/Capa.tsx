@@ -42,7 +42,15 @@ export const Capa = ({ pagina, urlDe, tamanho }: CapaProps) => {
       )}
     >
       {imagem && (
-        <img src={imagem} alt="" loading="lazy" onError={() => setQuebrada(imagem)} className="absolute inset-0 size-full object-cover object-center" />
+        // A capa pode ser um link de fora: o site de lá não precisa saber de onde veio o pedido.
+        <img
+          src={imagem}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setQuebrada(imagem)}
+          className="absolute inset-0 size-full object-cover object-center"
+        />
       )}
       {imagem ? (
         tamanho === "cartao" && (

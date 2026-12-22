@@ -1,8 +1,17 @@
 import { useEffect, useLayoutEffect, type RefObject } from "react";
 
+// Com a altura solta para medir, o campo encolhe por um instante: a tela fica mais curta, o navegador corta a
+// rolagem e a página pula. Quem estava rolado em volta dele (seja quem for: a tela ou a janela) volta ao lugar.
 function ajustarAltura(el: HTMLTextAreaElement) {
+  const rolados: [Element, number][] = [];
+  for (let pai = el.parentElement; pai; pai = pai.parentElement) {
+    if (pai.scrollTop > 0) rolados.push([pai, pai.scrollTop]);
+  }
   el.style.height = "auto";
   el.style.height = `${el.scrollHeight}px`;
+  for (const [pai, topo] of rolados) {
+    if (pai.scrollTop !== topo) pai.scrollTop = topo;
+  }
 }
 
 // A caixa cresce com o texto (quebra em mais linhas, sem barra de rolagem). Como a altura é fixada à mão, ela

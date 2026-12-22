@@ -168,6 +168,20 @@ describe("textos", () => {
     expect(trechoEmVolta(`Veja\n\n\\![[${N}]]`, N)).toBe("Veja");
     expect(trechoEmVolta(`${"a ".repeat(60)}[[${N}]]${" b".repeat(60)}`, N)).toBe(`…${"a ".repeat(40)}${N}${" b".repeat(40)}…`);
   });
+  it("o trecho não parte um emoji: conta por caractere, dos dois lados e no nome", () => {
+    const muitos = "🙂".repeat(100);
+    expect(trechoEmVolta(`${muitos} [[N]] ${muitos}`, "N")).toBe(`…${"🙂".repeat(79)} N ${"🙂".repeat(79)}…`);
+    expect(trechoEmVolta(`[[N|🙂🙂]] ${muitos}`, "N")).toBe(`🙂🙂 ${"🙂".repeat(79)}…`);
+    // 80 caracteres cabem inteiros: sem reticências.
+    expect(trechoEmVolta(`${"🙂".repeat(79)} [[N]] ${"🙂".repeat(79)}`, "N")).toBe(`${"🙂".repeat(79)} N ${"🙂".repeat(79)}`);
+  });
+  it("o item de tarefa mostra só o texto dele, sem [ ] nem [x]", () => {
+    expect(textoSimples("Lista:\n\n- [ ] comprar\n- [x] ler\n  1. [X] anotar\n* [ ]\n- [ ]")).toBe("Lista: comprar ler anotar");
+    expect(trechoEmVolta("- [ ] reler [[F]] hoje\n- [x] pronto", "F")).toBe("reler F hoje pronto");
+    expect(trechoEmVolta("- [ ] [[F]]", "F")).toBe("");
+    // Fora do começo do item, os colchetes são texto.
+    expect(textoSimples("marque [x] na lista\n- [x]y")).toBe("marque [x] na lista [x]y");
+  });
   it("textoSimples", () => {
     expect(textoSimples("## Título\n- **um** [[A|b]]")).toBe("Título um b");
     expect(textoSimples("[[A]] x")).toBe("A x");

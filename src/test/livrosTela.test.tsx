@@ -258,6 +258,14 @@ describe("Livros", () => {
     expect(celulas(/Cartas/)).toEqual(["Sêneca", "720", "Quero ler", "—", "—", "0"]);
   });
 
+  it("na Tabela, só número e data saem na fonte de número, e o título comprido corta", () => {
+    localStorage.setItem("flow.conhecimento.livros.vista", "tabela");
+    renderizar();
+    const linha = within(screen.getByRole("row", { name: /Meditações/ }));
+    expect(linha.getAllByRole("cell").map((c) => c.classList.contains("tabular-nums"))).toEqual([false, true, false, false, true, true]);
+    expect(linha.getByRole("link", { name: "Meditações" })).toHaveClass("block", "max-w-xs", "truncate");
+  });
+
   it("sem livros mostra o vazio com Novo livro", () => {
     mockPaginas(FRASES);
     renderizar();

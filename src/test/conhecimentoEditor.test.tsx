@@ -802,15 +802,17 @@ describe("a frase citada no editor", () => {
       expect(p.onMudar).toHaveBeenLastCalledWith("[[Discurso]] e ![[Discurso]]");
     });
 
-    it("com o ! sozinho na linha, a nota ou o nome novo também entram como bloco", async () => {
+    it("com o ! sozinho na linha, a nota também entra como bloco; o nome novo fica o link, em que dá para clicar", async () => {
       const { p } = montarCom("");
       cursorEm("end");
       digitar("![[discur");
       await escolher(/^Discurso/);
       digitar("![[Nova");
       await escolher(/^Criar/);
-      expect(p.onMudar).toHaveBeenLastCalledWith("![[Discurso]]\n\n![[Nova]]");
-      expect(tipos()).toEqual(["fraseCitada", "fraseCitada", "paragraph"]);
+      expect(p.onMudar).toHaveBeenLastCalledWith("![[Discurso]]\n\n\\![[Nova]]");
+      expect(tipos()).toEqual(["fraseCitada", "paragraph"]);
+      fireEvent.click(document.querySelector('[data-wiki-link][data-titulo="Nova"]')!);
+      expect(p.onAbrirLink).toHaveBeenCalledWith("Nova");
     });
 
     it("desfazer devolve o que estava escrito", async () => {

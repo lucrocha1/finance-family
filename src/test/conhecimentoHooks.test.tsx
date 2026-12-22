@@ -414,12 +414,12 @@ describe("usePaginas: livros e frases", () => {
     // No livro, o texto continua sendo o da página, com o autor.
     db.responder = (c) => (c.columns === "content" ? { data: { content: "Li **duas** vezes" }, error: null } : null);
     expect(await previa("l1")).toEqual({
-      title: "Sobre a brevidade da vida", kind: "livro", trecho: "Li duas vezes", citadoEm: 1, detalhe: "Sêneca",
+      title: "Sobre a brevidade da vida", kind: "livro", trecho: "Li duas vezes", citadoEm: 0, detalhe: "Sêneca",
     });
 
-    // A frase nova do livro conta como ligação: a prévia guardada não vale mais.
+    // As frases que vieram do livro não o citam: a prévia diz o mesmo que a página dele.
     await criar(result, { kind: "frase", title: "Outra", quote: "Outra.", source_note_id: "l1" });
-    expect(await previa("l1")).toMatchObject({ citadoEm: 2 });
+    expect(await previa("l1")).toMatchObject({ citadoEm: 0 });
   });
 
   it("prévia da nota e do conteúdo: o autor, quando houver", async () => {

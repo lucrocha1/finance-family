@@ -8,7 +8,8 @@ import { requireUser } from "@/lib/authGuard";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { MODELO } from "../editor/modelos";
 import { linhaDaOrigem } from "../lib/frases";
-import { montarRede, ligacoesDe } from "../lib/rede";
+import { normalizarTitulo } from "../lib/links";
+import { contarCitacoes } from "../lib/rede";
 import { proximoSemTitulo, textoSimples } from "../lib/textos";
 import type { CamposDaPagina, Link, NovaPagina, Pagina, Previa } from "../lib/tipos";
 import { capaDoYoutube } from "../lib/youtube";
@@ -96,9 +97,6 @@ export function usePaginas() {
       toast.error(ERRO);
       return null;
     }
-    // Uma frase nova conta como ligação da origem dela: as prévias guardadas não valem mais.
-    previas.current.clear();
-    geracao.current++;
     mudar((l) => [data as Pagina, ...l]);
     return data as Pagina;
   }, [user?.id, ref, mudar, recarregar]);
@@ -150,7 +148,8 @@ export function usePaginas() {
       title: pagina.title,
       kind: pagina.kind,
       trecho,
-      citadoEm: ligacoesDe(montarRede(ref.current, linksRef.current), id).citadoEm.length,
+      // Como na página: as frases que vieram dela não são citações.
+      citadoEm: contarCitacoes(linksRef.current).get(normalizarTitulo(pagina.title)) ?? 0,
       ...(detalhe !== undefined ? { detalhe } : {}),
     });
     // A frase já está na lista: não há o que ler.

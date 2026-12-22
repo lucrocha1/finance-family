@@ -81,7 +81,10 @@ export function lerResultados(json: unknown): LivroAchado[] {
 export async function buscarLivros(q: string, sinal: AbortSignal): Promise<LivroAchado[]> {
   const resposta = await pedir(urlDaBusca(q), sinal);
   if (!resposta.ok) throw new Error(`Open Library respondeu ${resposta.status}`);
-  return lerResultados(await resposta.json());
+  const corpo: unknown = await resposta.json();
+  // Um aviso no lugar da lista não é "nada achado": a tela oferece tentar de novo.
+  if (!Array.isArray(objeto(corpo).docs)) throw new Error("Open Library respondeu sem a lista de livros");
+  return lerResultados(corpo);
 }
 
 export async function paginasDaEdicao(edicao: string, sinal: AbortSignal): Promise<number | null> {

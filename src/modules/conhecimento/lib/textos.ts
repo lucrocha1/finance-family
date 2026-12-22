@@ -16,6 +16,8 @@ function limpar(md: string): string {
     .replace(/!?\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\]\]/g, "$1")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[\[|\]\]/g, "")
+    // A caixa do item de tarefa sai com o marcador dele.
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+\[[ xX]\](?:\s+|$)/gm, "")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
     .replace(/[*_`~]/g, "")
     .replace(/\s+/g, " ")
@@ -33,7 +35,8 @@ const MARCA = "\u0000";
 
 /**
  * O que há em volta do primeiro link para o título; vazio quando não há nada além do nome. A limpeza vem antes
- * do corte: um link vizinho cortado no meio deixaria as marcas do Markdown à mostra.
+ * do corte: um link vizinho cortado no meio deixaria as marcas do Markdown à mostra. O corte é por caractere: um
+ * emoji partido viraria um sinal quebrado.
  */
 export function trechoEmVolta(md: string, titulo: string, raio = 80): string | null {
   const nome = titulo.trim();
@@ -44,15 +47,15 @@ export function trechoEmVolta(md: string, titulo: string, raio = 80): string | n
     // A citação da própria frase sai do trecho: quem lê já está vendo a frase.
     const texto = citacao ? "" : link;
     if (tamanhoDoLink >= 0) return texto;
-    tamanhoDoLink = limpar(texto).length;
+    tamanhoDoLink = Array.from(limpar(texto)).length;
     return MARCA + texto;
   });
   if (tamanhoDoLink < 0) return null;
-  const [antes, depois] = limpar(marcado).split(MARCA);
+  const [antes, depois] = limpar(marcado).split(MARCA).map((parte) => Array.from(parte));
   // O link estava num trecho que a limpeza tira (um bloco de código).
   if (depois === undefined) return "";
   const fim = tamanhoDoLink + raio;
-  const texto = `${antes.slice(-raio)}${depois.slice(0, fim)}`.replace(/\s+/g, " ").trim();
+  const texto = [...antes.slice(-raio), ...depois.slice(0, fim)].join("").replace(/\s+/g, " ").trim();
   if (texto === "" || normalizarTitulo(texto) === normalizarTitulo(nome)) return "";
   return `${antes.length > raio ? "…" : ""}${texto}${depois.length > fim ? "…" : ""}`;
 }

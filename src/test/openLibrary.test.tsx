@@ -146,6 +146,15 @@ describe("pedidos", () => {
     await expect(buscarLivros("abc", sinal())).rejects.toThrow("cancelado");
   });
 
+  it("buscarLivros lança quando a resposta não traz a lista; a lista vazia é nada achado", async () => {
+    for (const corpo of [{ error: "tente mais tarde" }, { docs: null }, { docs: {} }, null, []]) {
+      fetchFalso.mockResolvedValueOnce(json(corpo));
+      await expect(buscarLivros("abc", sinal())).rejects.toThrow("sem a lista");
+    }
+    fetchFalso.mockResolvedValueOnce(json({ docs: [] }));
+    await expect(buscarLivros("abc", sinal())).resolves.toEqual([]);
+  });
+
   it("paginasDaEdicao lê o número de páginas da edição", async () => {
     fetchFalso.mockResolvedValue(json({ number_of_pages: 320 }));
     const s = sinal();

@@ -487,6 +487,23 @@ describe("Notas", () => {
     expect(screen.queryByText("Nenhuma página com esses filtros.")).not.toBeInTheDocument();
   });
 
+  it("sem nenhuma nota, mas com livros e frases, o controle Notas | Tudo continua ali", () => {
+    mockPaginas({
+      paginas: [
+        pagina({ id: "l1", kind: "livro", title: "Meditações", status: "quero" }),
+        pagina({ id: "f1", kind: "frase", title: "O obstáculo é o caminho", quote: "O obstáculo é o caminho." }),
+      ],
+    });
+    renderizar();
+    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Nova nota" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
+    expect(screen.queryByText("Nenhuma nota ainda")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Meditações/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Notas" }));
+    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+  });
+
   it("falha ao ler não diz que não há notas", () => confereFalhaAoLer(renderizar, "Nenhuma nota ainda"));
 
   it("busca sem resultado diz que nada foi encontrado", async () => {
@@ -646,6 +663,8 @@ describe("Aprendizado", () => {
     const imagens = container.querySelectorAll("img");
     expect(imagens).toHaveLength(1);
     expect(imagens[0]).toHaveAttribute("src", "https://exemplo.com/c.png");
+    // A capa pode ser um link de fora: o site de lá não fica sabendo de onde veio o pedido.
+    expect(imagens[0]).toHaveAttribute("referrerpolicy", "no-referrer");
     // Sem imagem (ou com ela ainda sem endereço) o título aparece escrito na capa.
     expect(screen.getAllByText("Curso de SQL").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Capa no banco").length).toBeGreaterThan(0);

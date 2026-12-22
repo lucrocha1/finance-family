@@ -719,6 +719,27 @@ describe("A página da frase", () => {
       await waitFor(() => expect(caixa().style.height).toBe("68px"));
     });
 
+    it("medir não rola a tela: quem estava rolado volta para onde estava", async () => {
+      const { container } = abrir();
+      container.style.overflowY = "auto";
+      container.scrollTop = 500;
+      document.documentElement.scrollTop = 40;
+      // Com a altura solta o campo encolhe, a tela fica curta e o navegador corta a rolagem.
+      const encolher = () => {
+        if (caixa().style.height !== "auto") return medidas.altura;
+        container.scrollTop = 120;
+        document.documentElement.scrollTop = 0;
+        return medidas.altura;
+      };
+      vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(encolher);
+      medidas.altura = 68;
+      fireEvent.change(caixa(), { target: { value: "Uma frase bem mais comprida." } });
+      expect(caixa().style.height).toBe("68px");
+      expect(container.scrollTop).toBe(500);
+      expect(document.documentElement.scrollTop).toBe(40);
+      document.documentElement.scrollTop = 0;
+    });
+
     it("mede de novo quando a fonte chega depois do texto", async () => {
       abrir();
       medidas.altura = 68;

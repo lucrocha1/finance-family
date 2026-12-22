@@ -164,6 +164,10 @@ describe("frases", () => {
     expect(ids(filtrarFrases(paginas, "todas", "aurelio"))).toEqual(["fl"]);
     expect(filtrarFrases(paginas, "livros", "epicteto")).toEqual([]);
   });
+  it("filtrarFrases acha o que a quebra de linha separa, e não se perde com espaço a mais", () => {
+    const paginas = [frase("a", { quote: "Você tem poder sobre a mente\nnão sabe\n\nsobre o resto." }), frase("b")];
+    for (const q of ["mente não", "mente  nao ", "sabe sobre"]) expect(ids(filtrarFrases(paginas, "todas", q))).toEqual(["a"]);
+  });
   it("novaFrase", () => {
     const origem = livro("l", { subject_id: "s1" });
     const n = novaFrase({ quote: " “Sim.” ", source_note_id: "l", place: " ", author: "" }, origem);
@@ -229,6 +233,16 @@ describe("livros", () => {
     expect(livroRepetido(l, { title: "Mindset", author: "Carol S. Dweck" })?.id).toBe("a");
     expect(livroRepetido(l, { title: "Duna", author: null })?.id).toBe("b");
     expect(livroRepetido(l, { title: "Emma", author: "Jane" })).toBeNull();
+  });
+  it("livroRepetido não confunde o ano da edição com o número do sufixo", () => {
+    const l = (sufixo: string) => [
+      livro("a", { title: `Fundação${sufixo}` }),
+      livro("b", { title: `Fundação (Isaac Asimov)${sufixo}`, author: "Isaac Asimov" }),
+    ];
+    for (const author of [null, "Isaac Asimov"]) {
+      expect(livroRepetido(l(" (1951)"), { title: "Fundação", author })).toBeNull();
+      for (const n of [" (2)", " (12)"]) expect(livroRepetido(l(n), { title: "Fundação", author })?.id).toBe(author ? "b" : "a");
+    }
   });
   it("tituloValido e nomeDoLivro", () => {
     expect(tituloValido("C# [2ª ed.]\n")).toBe("C 2ª ed.");
