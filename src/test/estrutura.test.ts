@@ -148,4 +148,9 @@ it("telas do Conhecimento ficam no módulo", () => {
     expect(app, rota).toContain(`path="${rota}"`);
   }
   expect(app).toContain('lazy(() => import("@/modules/conhecimento/pages/');
+  // A página de cada um dos quatro tipos é a mesma tela.
+  expect(app).toMatch(/const PaginaPage = lazy\(\(\) => import\("@\/modules\/conhecimento\/pages\/Pagina\.tsx"\)\)/);
+  for (const tela of ["notas", "aprendizado", "livros", "frases"]) {
+    expect(app, tela).toMatch(new RegExp(`path="/conhecimento/${tela}/:id" element=\\{[^\\n]*<PaginaPage />`));
+  }
 });
