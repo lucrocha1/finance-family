@@ -1,6 +1,6 @@
 # Flow: Livros e Frases (Conhecimento, entrega 2)
 
-**Data:** 22/12/2026 · **Situação:** esperando a aprovação do Lucas
+**Data:** 22/12/2026 · **Situação:** aprovado pelo Lucas em 22/12/2026
 
 - **Base:** a entrega 1 (`2026-12-21-flow-conhecimento-design.md`), publicada em 21/12/2026. O que não está
   dito aqui segue como lá: editor, links, salvamento, conflito, armazenamento, celular.
