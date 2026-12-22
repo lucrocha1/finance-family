@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 import { TIPO_LABEL } from "../../lib/nomes";
 import type { No, Rede } from "../../lib/rede";
+import type { TipoDePagina } from "../../lib/tipos";
 import { criarSimulacao, raioDoPonto, type Simulacao } from "./simulacao";
 
 export type ControlesDoGrafo = {
@@ -508,6 +509,32 @@ class MotorDoGrafo implements AcoesDoPonto {
   }
 }
 
+const TOM_DO_PONTO: Record<TipoDePagina, string> = {
+  nota: "text-muted-foreground",
+  conteudo: "text-foreground/70",
+  livro: "text-foreground/70",
+  frase: "text-muted-foreground",
+};
+
+/** Nota é círculo, conteúdo é quadrado, livro é retângulo em pé e frase é losango. */
+function Forma({ kind, r }: { kind: TipoDePagina; r: number }) {
+  if (kind === "nota") return <circle data-forma={kind} r={r} fill="currentColor" />;
+  const largura = r * (kind === "conteudo" ? 1.8 : kind === "livro" ? 1.5 : 1.6);
+  const altura = kind === "livro" ? r * 2.2 : largura;
+  return (
+    <rect
+      data-forma={kind}
+      x={-largura / 2}
+      y={-altura / 2}
+      width={largura}
+      height={altura}
+      rx={r * (kind === "conteudo" ? 0.35 : 0.2)}
+      transform={kind === "frase" ? "rotate(45)" : undefined}
+      fill="currentColor"
+    />
+  );
+}
+
 type PropsDoPonto = {
   no: No;
   estado: EstadoDoPonto;
@@ -521,7 +548,6 @@ const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, rotulo, selecionad
   const r = raioDoPonto(no);
   const registrar = useCallback((el: SVGGElement | null) => acoes.registrar(id, el), [acoes, id]);
   const aceso = estado === "aceso";
-  const lado = r * 1.8;
   return (
     <g
       ref={registrar}
@@ -531,7 +557,7 @@ const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, rotulo, selecionad
       aria-current={selecionado ? "true" : undefined}
       className={cn(
         "cursor-pointer touch-none outline-none transition-opacity duration-200 motion-reduce:transition-none",
-        aceso ? "text-data brilho-dado" : no.kind === "conteudo" ? "text-foreground/70" : "text-muted-foreground",
+        aceso ? "text-data brilho-dado" : TOM_DO_PONTO[no.kind],
         estado === "apagado" && "opacity-20",
       )}
       onPointerEnter={() => acoes.entrar(id)}
@@ -548,11 +574,7 @@ const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, rotulo, selecionad
       {selecionado && (
         <circle r={r + 4} fill="none" strokeWidth={1.5} vectorEffect="non-scaling-stroke" className="stroke-data" />
       )}
-      {no.kind === "conteudo" ? (
-        <rect x={-lado / 2} y={-lado / 2} width={lado} height={lado} rx={r * 0.35} fill="currentColor" />
-      ) : (
-        <circle r={r} fill="currentColor" />
-      )}
+      <Forma kind={no.kind} r={r} />
       {rotulo !== null && (
         <text
           y={r + 12}
@@ -574,8 +596,8 @@ const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, rotulo, selecionad
 
 /**
  * A rede das páginas, em SVG, com a física do d3-force. Ocupa o tamanho do elemento pai (que
- * define a altura). Nota é círculo, conteúdo é quadrado arredondado, em tons de cinza; o ciano
- * é só do ponto aceso (sob o mouse ou o foco), dos vizinhos e das ligações dele.
+ * define a altura). Cada tipo tem a sua forma, em tons de cinza; o ciano é só do ponto aceso
+ * (sob o mouse ou o foco), dos vizinhos e das ligações dele.
  */
 export const Grafo = forwardRef<ControlesDoGrafo, PropsDoGrafo>(function Grafo(props, ref) {
   const { rede, selecionada, centro = null, destaque, compacto = false } = props;

@@ -135,7 +135,67 @@ describe("Grafo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aprendizado" }));
     expect(no("Curso X")).not.toBeInTheDocument();
     expect(no("Alfa")).toBeInTheDocument();
-    expect(localStorage.getItem("flow.conhecimento.grafo.tipos")).toBe("nota");
+    expect(localStorage.getItem("flow.conhecimento.grafo.escondidos")).toBe("conteudo");
+    // Ligar de novo devolve os pontos.
+    fireEvent.click(screen.getByRole("button", { name: "Aprendizado" }));
+    expect(no("Curso X")).toBeInTheDocument();
+    expect(localStorage.getItem("flow.conhecimento.grafo.escondidos")).toBe("");
+  });
+
+  const L1 = pagina({ id: "l1", kind: "livro", title: "Meditações" });
+  const F1 = pagina({ id: "f1", kind: "frase", title: "O obstáculo é o caminho", source_note_id: "l1" });
+  const COM_LIVRO = { paginas: [N1, C1, L1, F1], links: [] };
+  const chip = (nome: string) => within(screen.getByRole("group", { name: "Tipos" })).getByRole("button", { name: nome });
+
+  it("a preferência antiga não esconde livros nem frases", () => {
+    localStorage.setItem("flow.conhecimento.grafo.tipos", "nota,conteudo");
+    mockPaginas(COM_LIVRO);
+    renderizar();
+    for (const nome of ["Notas", "Aprendizado", "Livros", "Frases"]) expect(chip(nome)).toHaveAttribute("aria-pressed", "true");
+    for (const t of ["Alfa", "Curso X", "Meditações", "O obstáculo é o caminho"]) expect(no(t)).toBeInTheDocument();
+    expect(chip("Livros").querySelector('[aria-hidden="true"][data-forma="livro"]')).not.toBeNull();
+    expect(chip("Frases").querySelector('[aria-hidden="true"][data-forma="frase"]')).not.toBeNull();
+  });
+
+  it("desligar Frases tira os pontos delas e continua desligado ao reabrir", () => {
+    mockPaginas(COM_LIVRO);
+    const primeira = renderizar();
+    fireEvent.click(chip("Frases"));
+    expect(no("O obstáculo é o caminho")).not.toBeInTheDocument();
+    expect(no("Meditações")).toBeInTheDocument();
+    primeira.unmount();
+
+    renderizar();
+    expect(chip("Frases")).toHaveAttribute("aria-pressed", "false");
+    expect(no("O obstáculo é o caminho")).not.toBeInTheDocument();
+    expect(no("Meditações")).toBeInTheDocument();
+  });
+
+  it("valor estranho na preferência é ignorado; todos escondidos deixa a rede vazia", () => {
+    localStorage.setItem("flow.conhecimento.grafo.escondidos", "xpto,,livro");
+    mockPaginas(COM_LIVRO);
+    renderizar();
+    expect(no("Meditações")).not.toBeInTheDocument();
+    expect(no("Alfa")).toBeInTheDocument();
+    for (const nome of ["Notas", "Aprendizado", "Frases"]) fireEvent.click(chip(nome));
+    expect(screen.getByText("0 páginas · 0 ligações")).toBeInTheDocument();
+    expect(localStorage.getItem("flow.conhecimento.grafo.escondidos")).toBe("nota,conteudo,livro,frase");
+    fireEvent.click(chip("Livros"));
+    expect(no("Meditações")).toBeInTheDocument();
+  });
+
+  it("a frase aparece ligada ao livro e a lateral do livro a lista em Citado em", async () => {
+    mockPaginas(COM_LIVRO);
+    renderizar();
+    expect(no("Meditações")).toHaveAccessibleName("Meditações, Livro, 1 ligação");
+    await act(async () => {
+      fireEvent.click(no("Meditações")!);
+    });
+    const lateral = screen.getByRole("complementary");
+    expect(lateral).toHaveTextContent("Citado em · 1");
+    const citada = within(lateral).getByRole("button", { name: /O obstáculo é o caminho/ });
+    expect(citada).toHaveTextContent("Frase");
+    expect(citada.querySelector('[data-forma="frase"]')).not.toBeNull();
   });
 
   it("ao redor da selecionada mostra só a vizinhança", async () => {
@@ -338,6 +398,22 @@ describe("Notas", () => {
     expect(screen.getByText("Curso X")).toBeInTheDocument();
     expect(screen.getByText("Conteúdo")).toBeInTheDocument();
     expect(localStorage.getItem("flow.conhecimento.notas.vista")).toBe("tudo");
+  });
+
+  it("Tudo lista livro e frase com o tipo; a vista Notas não", () => {
+    mockPaginas({
+      paginas: [
+        ...COM_TAGS,
+        pagina({ id: "l1", kind: "livro", title: "Meditações" }),
+        pagina({ id: "f1", kind: "frase", title: "O obstáculo é o caminho", source_note_id: "l1" }),
+      ],
+    });
+    renderizar();
+    expect(screen.queryByText("Meditações")).not.toBeInTheDocument();
+    expect(screen.queryByText("O obstáculo é o caminho")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
+    expect(screen.getByRole("button", { name: /Meditações/ })).toHaveTextContent("Livro");
+    expect(screen.getByRole("button", { name: /O obstáculo é o caminho/ })).toHaveTextContent("Frase");
   });
 
   it("buscar chama buscar e mostra o trecho", async () => {

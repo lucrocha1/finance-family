@@ -1,0 +1,15 @@
+import { cn } from "@/lib/utils";
+import type { TipoDePagina } from "../lib/tipos";
+
+// Todas ocupam 10 px de largura, para os nomes ao lado ficarem alinhados numa lista.
+const FORMA: Record<TipoDePagina, string> = {
+  nota: "mx-px size-2 rounded-full bg-muted-foreground",
+  conteudo: "mx-px size-2 rounded-[2px] bg-foreground/70",
+  livro: "mx-0.5 h-2.5 w-1.5 rounded-[1px] bg-foreground/70",
+  frase: "mx-[1.5px] size-[7px] rotate-45 rounded-[1px] bg-muted-foreground",
+};
+
+/** A marca de cada tipo, a mesma forma do ponto no Grafo. A cor pode vir de `className`. */
+export function FormaDoTipo({ kind, className }: { kind: TipoDePagina; className?: string }) {
+  return <span aria-hidden="true" data-forma={kind} className={cn("inline-block shrink-0", FORMA[kind], className)} />;
+}

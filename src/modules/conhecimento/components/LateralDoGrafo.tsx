@@ -1,9 +1,9 @@
 import { ArrowRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { TIPO_LABEL } from "../lib/nomes";
 import type { No } from "../lib/rede";
+import { FormaDoTipo } from "./FormaDoTipo";
 
 type Props = {
   /** A página sob o mouse (prévia) ou a selecionada. */
@@ -31,7 +31,7 @@ function Lista({ titulo, itens, onSelecionar }: { titulo: string; itens: No[]; o
           onClick={() => onSelecionar(n.id)}
           className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-white/6"
         >
-          <span aria-hidden="true" className={cn("size-2 shrink-0", n.kind === "conteudo" ? "rounded-[2px] bg-foreground/70" : "rounded-full bg-muted-foreground")} />
+          <FormaDoTipo kind={n.kind} />
           <span className="min-w-0 flex-1 truncate">{n.title}</span>
           <span className="text-[11px] text-muted-foreground">{TIPO_LABEL[n.kind]}</span>
         </button>

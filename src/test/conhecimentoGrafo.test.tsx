@@ -93,6 +93,66 @@ describe("Grafo", () => {
     expect(botao("Comunicação – G4").querySelector('rect[fill="currentColor"]')).not.toBeNull();
   });
 
+  const OBRAS: Rede = {
+    nos: [
+      no("n", "Uma nota", "nota", 0),
+      no("c", "Um curso", "conteudo", 0),
+      no("l", "Um livro", "livro", 1),
+      no("f", "Uma frase", "frase", 1),
+    ],
+    arestas: [{ de: "f", para: "l" }],
+  };
+
+  it("cada tipo tem a sua forma", () => {
+    render(<Grafo {...props({ rede: OBRAS })} />);
+    const forma = (titulo: string) => botao(titulo).querySelector("[data-forma]")!;
+    const medida = (titulo: string, atributo: string) => Number(forma(titulo).getAttribute(atributo));
+    for (const [titulo, tipo, tag] of [
+      ["Uma nota", "nota", "circle"],
+      ["Um curso", "conteudo", "rect"],
+      ["Um livro", "livro", "rect"],
+      ["Uma frase", "frase", "rect"],
+    ]) {
+      expect(forma(titulo)).toHaveAttribute("data-forma", tipo);
+      expect(forma(titulo).tagName).toBe(tag);
+      expect(forma(titulo)).toHaveAttribute("fill", "currentColor");
+    }
+    // Conteúdo é quadrado, livro é retângulo em pé, frase é o quadrado virado (losango).
+    expect(medida("Um curso", "height")).toBe(medida("Um curso", "width"));
+    expect(medida("Um livro", "height")).toBeGreaterThan(medida("Um livro", "width"));
+    expect(medida("Uma frase", "height")).toBe(medida("Uma frase", "width"));
+    expect(forma("Uma frase").getAttribute("transform")).toBe("rotate(45)");
+    for (const titulo of ["Um curso", "Um livro"]) expect(forma(titulo)).not.toHaveAttribute("transform");
+    expect(screen.getByRole("button", { name: "Um livro, Livro, 1 ligação" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Uma frase, Frase, 1 ligação" })).toBeInTheDocument();
+  });
+
+  it("a frase, pequena, tem a mesma área de toque e o mesmo destaque", () => {
+    render(<Grafo {...props({ rede: OBRAS, selecionada: "f" })} />);
+    expect(botao("Uma frase").querySelector('circle[fill="transparent"]')).toHaveAttribute("r", "12");
+    expect(botao("Uma frase").querySelector("circle.stroke-data")).not.toBeNull();
+    fireEvent.pointerEnter(botao("Uma frase"));
+    expect(botao("Uma frase")).toHaveClass("text-data", "brilho-dado");
+    expect(botao("Um livro")).toHaveClass("brilho-dado");
+    expect(botao("Uma nota")).toHaveClass("opacity-20");
+  });
+
+  it("livro puxa como conteúdo; a frase fica junto da origem", () => {
+    const distancia = (a: No["kind"], b: No["kind"]) => {
+      const sim = criarSimulacao({ nos: [no("a", "A", a, 1), no("b", "B", b, 1)], arestas: [{ de: "a", para: "b" }] });
+      sim.passo(300);
+      const p = sim.posicoes.get("a")!;
+      const q = sim.posicoes.get("b")!;
+      sim.parar();
+      return Math.hypot(p.x - q.x, p.y - q.y);
+    };
+    expect(distancia("nota", "livro")).toBeCloseTo(distancia("nota", "conteudo"), 5);
+    expect(distancia("nota", "livro")).toBeGreaterThan(distancia("nota", "nota"));
+    for (const origem of ["livro", "conteudo"] as const) {
+      expect(distancia("frase", origem)).toBeLessThan(distancia("nota", "nota"));
+    }
+  });
+
   it("pairar acende os vizinhos", () => {
     const onPairar = vi.fn();
     render(<Grafo {...props({ onPairar })} />);
