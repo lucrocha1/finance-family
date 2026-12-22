@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AVistaOuParcelado } from "@/modules/financas/components/ferramentas/AVistaOuParcelado";
 import { FaixaTaxa } from "@/modules/financas/components/ferramentas/FaixaTaxa";
@@ -17,6 +17,9 @@ class ResizeObserverDeTeste {
   disconnect() {}
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverDeTeste);
+
+const tela = vi.hoisted(() => ({ celular: false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => tela.celular }));
 
 // O jsdom não tem estes dois, que a lista do Radix usa.
 beforeAll(() => {
@@ -65,6 +68,20 @@ describe("FaixaTaxa", () => {
   it("período curto diz o equivalente ao ano", () => {
     render(<FaixaTaxa texto="12" onTexto={() => {}} sugestao={{ taxaAno: 0.08357, meses: 9, doze: false }} />);
     expect(faixa()).toHaveTextContent("Sua carteira rendeu o equivalente a 8,4% ao ano nos últimos 9 meses");
+  });
+
+  it("no celular é mais curta, com o Usar de nome completo para o leitor de tela", () => {
+    tela.celular = true;
+    try {
+      const { rerender } = render(<FaixaTaxa texto="12" onTexto={() => {}} sugestao={{ taxaAno: 0.1138, meses: 12, doze: true }} />);
+      expect(faixa()).toHaveTextContent("Sua carteira: 11,4% em 12 meses");
+      expect(faixa()).not.toHaveTextContent("≈");
+      expect(screen.getByRole("button", { name: "Usar 11,4%" })).toHaveTextContent(/^Usar$/);
+      rerender(<FaixaTaxa texto="12" onTexto={() => {}} sugestao={{ taxaAno: 0.08357, meses: 9, doze: false }} />);
+      expect(faixa()).toHaveTextContent("Sua carteira: 8,4% ao ano em 9 meses");
+    } finally {
+      tela.celular = false;
+    }
   });
 
   it("sem botão quando a taxa já é a sugerida ou quando a sugestão é negativa", () => {
@@ -239,6 +256,60 @@ describe("Quitar ou investir", () => {
     expect(within(resposta()).getByText("R$ 1.310,37")).toHaveClass("text-success");
   });
 
+  it("Outra: digitar os juros não apaga o valor que o credor passou", () => {
+    abrir([]);
+    digitar("Parcela", "98000");
+    digitar("Quantas faltam", "18");
+    fireEvent.change(campoQuitar(), { target: { value: "1550000" } });
+    digitar("Juros ao mês", "1,89");
+    expect(nbsp(campoQuitar().value)).toBe("R$ 15.500,00");
+    fireEvent.click(screen.getByRole("button", { name: /Voltar à estimativa/ }));
+    expect(nbsp(campoQuitar().value)).toBe("R$ 14.835,28");
+  });
+
+  it("Outra: com o campo apagado, os juros digitados trazem a estimativa", () => {
+    abrir([]);
+    digitar("Parcela", "98000");
+    digitar("Quantas faltam", "18");
+    fireEvent.change(campoQuitar(), { target: { value: "1550000" } });
+    fireEvent.change(campoQuitar(), { target: { value: "" } });
+    digitar("Juros ao mês", "1,89");
+    expect(nbsp(campoQuitar().value)).toBe("R$ 14.835,28");
+  });
+
+  const vencida = carro({ id: "d3", name: "Vencida", original_amount: 1000, total_with_interest: null, amount_paid: 0, has_interest: false, interest_rate: null, interest_type: null, has_installments: false, total_installments: null, installments_paid: null, installment_amount: null, start_date: "2026-01-10", due_date: "2026-11-10" });
+
+  it("dívida vencida com desconto: mostra o desconto, sem taxa inventada", () => {
+    abrir([vencida]);
+    fireEvent.change(campoQuitar(), { target: { value: "80000" } });
+    expect(resposta()).toHaveTextContent("Quitar agora");
+    expect(resposta()).toHaveTextContent("Quitar hoje dá R$ 200,00 de desconto sobre o que falta pagar.");
+    expect(resposta()).not.toHaveTextContent("não dá desconto");
+    expect(resposta()).not.toHaveTextContent("A dívida cobra");
+  });
+
+  it("sem juros, a ajuda não fala em estimativa pelos juros", () => {
+    abrir([vencida]);
+    expect(screen.queryByText(/Estimado pelos juros/)).toBeNull();
+    expect(screen.getByText("Sem juros, quitar hoje custa o que falta. Se o credor der desconto, troque aqui.")).toBeInTheDocument();
+  });
+
+  it("pagamento único com juros simples explica a taxa que a conta usa", () => {
+    abrir([carro({ original_amount: 10000, total_with_interest: 12400, interest_rate: 2, amount_paid: 0, has_installments: false, total_installments: null, installments_paid: null, installment_amount: null, start_date: "2026-12-22", due_date: "2027-12-17" })]);
+    expect(screen.getByRole("list", { name: "A dívida" })).toHaveTextContent("1,83% ao mês");
+    expect(screen.getByText("São os 2% ao mês da dívida, que são juros simples, na taxa composta que dá o mesmo total.")).toBeInTheDocument();
+  });
+
+  it("com erro na leitura, não diz que não há dívidas", () => {
+    render(
+      <MemoryRouter>
+        <QuitarOuInvestir anoPct={12} dividas={[]} hojeIso={HOJE} semLeitura />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/Você não tem dívidas/)).toBeNull();
+    expect(screen.getByText("Digite os números da dívida.")).toBeInTheDocument();
+  });
+
   it("sem a taxa da pessoa, pede a taxa", () => {
     abrir([carro()], null);
     expect(resposta()).toHaveTextContent("Digite quanto o seu dinheiro rende, de 0 a 100% ao ano.");
@@ -296,5 +367,80 @@ describe("Quanto vai render", () => {
     expect(resposta()).toHaveTextContent("Digite quanto o seu dinheiro rende, de 0 a 100% ao ano.");
     expect(valor("Hoje você tem")).toBe("");
     expect(screen.queryByText("sua carteira hoje, em Investimentos")).toBeNull();
+  });
+});
+
+describe("Quanto vai render: sem valores e o gráfico", () => {
+  const abrir = (hojeIso = HOJE, valorCarteira = 48320, aporteMedio = 1150) =>
+    render(<QuantoVaiRender anoPct={12} valorCarteira={valorCarteira} aporteMedio={aporteMedio} hojeIso={hojeIso} />);
+  const resposta = () => screen.getByRole("region", { name: "Resposta" });
+
+  it("sem nenhum valor, pede um deles em vez de mostrar R$ 0,00", () => {
+    abrir(HOJE, 0, 0);
+    expect(resposta()).toHaveTextContent("Digite quanto você tem hoje ou quanto põe por mês.");
+    expect(resposta()).not.toHaveTextContent("R$");
+    digitar("Põe por mês", "10000");
+    expect(resposta()).toHaveTextContent("Em 10 anos · dez/2036");
+  });
+
+  // Com um tamanho de verdade, o Recharts desenha no jsdom.
+  describe("o gráfico", () => {
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    const larguraOriginal = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!;
+    beforeEach(() => {
+      // A posição do mouse é dividida por getBoundingClientRect().width / offsetWidth, que no jsdom é 0.
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 760 });
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        // O Recharts mede os textos dos eixos num span próprio; o resto é o quadro do gráfico.
+        const [width, height] = this.id === "recharts_measurement_span" ? [(this.textContent ?? "").length * 6.6, 14] : [760, 214];
+        return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON: () => ({}) } as DOMRect;
+      };
+    });
+    afterEach(() => {
+      HTMLElement.prototype.getBoundingClientRect = original;
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", larguraOriginal);
+    });
+    const textos = (c: HTMLElement, eixo: "x" | "y") =>
+      [...c.querySelectorAll(`.recharts-${eixo}Axis .recharts-cartesian-axis-tick-value`)].map((t) => nbsp(t.textContent ?? ""));
+
+    it("os valores do eixo ficam numa linha só, sem R$ e sem casa à toa", () => {
+      const { container } = abrir();
+      const valores = textos(container, "y");
+      expect(valores.length).toBeGreaterThan(2);
+      for (const v of valores) expect(v).toMatch(/^\d+(,\d)?( mil| mi)?$/);
+      for (const t of container.querySelectorAll(".recharts-yAxis text")) expect(t.querySelectorAll("tspan")).toHaveLength(1);
+    });
+
+    it("o último ano cabe no gráfico", () => {
+      const { container } = abrir();
+      expect(textos(container, "x").at(0)).toBe("hoje");
+      expect(textos(container, "x").at(-1)).toBe("2036");
+      const xs = [...container.querySelectorAll(".recharts-xAxis .recharts-cartesian-axis-tick text")].map((t) => Number(t.getAttribute("x")));
+      expect(760 - Math.max(...xs)).toBeGreaterThanOrEqual(16);
+    });
+
+    it("a marca da meta fica no mês em que ela é alcançada", () => {
+      const { container } = abrir();
+      digitar(/Meta/, "30000000");
+      const xs = [...container.querySelectorAll(".recharts-xAxis .recharts-cartesian-axis-tick text")].map((t) => Number(t.getAttribute("x")));
+      const [inicio, fim] = [Math.min(...xs), Math.max(...xs)];
+      const marca = Number(container.querySelector(".recharts-reference-dot circle")!.getAttribute("cx"));
+      expect(marca).toBeCloseTo(inicio + ((fim - inicio) * 97) / 120, 1);
+    });
+
+    it("a dica diz o mês e o ano do ponto, também fora de dezembro", () => {
+      const { container } = abrir("2027-03-10");
+      const xs = [...container.querySelectorAll(".recharts-xAxis .recharts-cartesian-axis-tick text")].map((t) => Number(t.getAttribute("x")));
+      const umAno = Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) / 10;
+      // O jsdom não tem pageX/pageY, que o Recharts usa.
+      const quadro = container.querySelector(".recharts-wrapper")!;
+      const mover = createEvent.mouseMove(quadro);
+      Object.defineProperties(mover, { pageX: { value: umAno }, pageY: { value: 100 } });
+      fireEvent(quadro, mover);
+      const dica = container.querySelector(".recharts-tooltip-wrapper")!;
+      expect(dica).toHaveTextContent("mar/2028");
+      expect(dica).not.toHaveTextContent("Fim de");
+      expect(dica).toHaveTextContent("R$ 68.661,87");
+    });
   });
 });

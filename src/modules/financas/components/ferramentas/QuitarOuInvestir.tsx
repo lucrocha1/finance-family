@@ -10,6 +10,7 @@ import { restante, type Divida } from "@/modules/financas/lib/dividas";
 import {
   dividasParaQuitar,
   juroDaDivida,
+  juroDigitado,
   lerTaxa,
   pagamentosDaDivida,
   pagamentosDigitados,
@@ -25,7 +26,13 @@ import { CampoNumero, Decisao, Falta, Nota, Painel, Quadro } from "./Painel";
 
 const OUTRA = "outra";
 
-type QuitarOuInvestirProps = { anoPct: number | null; dividas: Divida[]; hojeIso: string };
+type QuitarOuInvestirProps = {
+  anoPct: number | null;
+  dividas: Divida[];
+  hojeIso: string;
+  /** As dívidas não puderam ser lidas: não dá para dizer que não há nenhuma. */
+  semLeitura?: boolean;
+};
 
 const textoDoJuro = (juro: number | null) => (juro === null ? "não informados" : juro === 0 ? "sem juros" : `${pct(juro, 2)} ao mês`);
 
@@ -36,7 +43,7 @@ const Fato = ({ rotulo: r, children }: { rotulo: string; children: ReactNode }) 
   </li>
 );
 
-export const QuitarOuInvestir = ({ anoPct, dividas, hojeIso }: QuitarOuInvestirProps) => {
+export const QuitarOuInvestir = ({ anoPct, dividas, hojeIso, semLeitura = false }: QuitarOuInvestirProps) => {
   const lista = useMemo(() => dividasParaQuitar(dividas, hojeIso), [dividas, hojeIso]);
   const [escolhida, setEscolha] = useState<string>(() => lista[0]?.id ?? OUTRA);
   // Uma dívida que sumiu da lista (quitada em outra tela) volta para a primeira.
@@ -51,6 +58,9 @@ export const QuitarOuInvestir = ({ anoPct, dividas, hojeIso }: QuitarOuInvestirP
   const pagamentos = divida ? pagamentosDaDivida(divida, hojeIso) : pagamentosDigitados(valorDe(digitosParcela), faltam === "" ? 0 : Number(faltam));
   const jurosDigitados = lerTaxa(juros);
   const juro = divida ? juroDaDivida(divida) : jurosDigitados === null ? null : jurosDigitados / 100;
+  // No pagamento único o app cobra juros simples: a taxa da conta (composta) sai diferente da que está na dívida.
+  const digitadoNaDivida = divida ? juroDigitado(divida) : null;
+  const simples = divida && !divida.has_installments && juro !== null && digitadoNaDivida !== null && pct(digitadoNaDivida, 2) !== pct(juro, 2);
   const estimativa = juro !== null && pagamentos.length > 0 ? valorPresente(pagamentos, juro) : null;
   const quitar = editado ? valorDe(digitosQuitar) : (estimativa ?? 0);
 
@@ -82,22 +92,31 @@ export const QuitarOuInvestir = ({ anoPct, dividas, hojeIso }: QuitarOuInvestirP
         <p className={dica}>
           {lista.length > 0
             ? "das suas dívidas em aberto, ou “Outra” para digitar os números"
-            : "Você não tem dívidas em aberto com parcelas ou vencimento. Digite os números de uma."}
+            : semLeitura
+              ? "Digite os números da dívida."
+              : "Você não tem dívidas em aberto com parcelas ou vencimento. Digite os números de uma."}
         </p>
       </div>
 
       {divida ? (
-        <ul aria-label="A dívida" className="rounded-lg border border-white/6 bg-white/3">
-          {divida.has_installments && (divida.total_installments ?? 0) > 0 ? (
-            <>
-              <Fato rotulo="Parcela">{brl(divida.installment_amount ?? 0)}</Fato>
-              <Fato rotulo="Faltam">{`${pagamentos.length} de ${divida.total_installments ?? pagamentos.length} · ${brl(restante(divida))}`}</Fato>
-            </>
-          ) : (
-            <Fato rotulo="Pagamento único">{`${brl(restante(divida))}${divida.due_date ? ` · vence ${dataCompleta(divida.due_date)}` : ""}`}</Fato>
+        <div className="space-y-1.75">
+          <ul aria-label="A dívida" className="rounded-lg border border-white/6 bg-white/3">
+            {divida.has_installments && (divida.total_installments ?? 0) > 0 ? (
+              <>
+                <Fato rotulo="Parcela">{brl(divida.installment_amount ?? 0)}</Fato>
+                <Fato rotulo="Faltam">{`${pagamentos.length} de ${divida.total_installments ?? pagamentos.length} · ${brl(restante(divida))}`}</Fato>
+              </>
+            ) : (
+              <Fato rotulo="Pagamento único">{`${brl(restante(divida))}${divida.due_date ? ` · vence ${dataCompleta(divida.due_date)}` : ""}`}</Fato>
+            )}
+            <Fato rotulo="Juros da dívida">{textoDoJuro(juro)}</Fato>
+          </ul>
+          {simples && (
+            <p className={dica}>
+              {`São os ${numeroTaxa(divida.interest_rate ?? 0)}% ao ${divida.interest_type === "yearly" ? "ano" : "mês"} da dívida, que são juros simples, na taxa composta que dá o mesmo total.`}
+            </p>
           )}
-          <Fato rotulo="Juros da dívida">{textoDoJuro(juro)}</Fato>
-        </ul>
+        </div>
       ) : (
         <>
           <CampoDinheiro id="ferramentas-outra-parcela" rotulo="Parcela" digitos={digitosParcela} onChange={setDigitosParcela} placeholder="R$ 0,00" />
@@ -108,8 +127,8 @@ export const QuitarOuInvestir = ({ anoPct, dividas, hojeIso }: QuitarOuInvestirP
             valor={juros}
             onChange={(v) => {
               setJuros(v);
-              setEditado(false);
-              setDigitosQuitar("");
+              // O valor que o credor passou fica; só o campo apagado volta a acompanhar a estimativa.
+              if (digitosQuitar === "") setEditado(false);
             }}
             decimal
             sufixo="%"
@@ -136,11 +155,13 @@ export const QuitarOuInvestir = ({ anoPct, dividas, hojeIso }: QuitarOuInvestirP
         ) : (
           !editado && (
             <p className={dica}>
-              {estimativa !== null
-                ? "Estimado pelos juros da dívida. Peça ao credor o valor exato e troque aqui."
-                : divida
-                  ? "Pergunte ao credor quanto fica para quitar hoje e digite aqui."
-                  : "Com os juros, a tela estima; ou digite o valor que o credor passar."}
+              {estimativa !== null && juro === 0
+                ? "Sem juros, quitar hoje custa o que falta. Se o credor der desconto, troque aqui."
+                : estimativa !== null
+                  ? "Estimado pelos juros da dívida. Peça ao credor o valor exato e troque aqui."
+                  : divida
+                    ? "Pergunte ao credor quanto fica para quitar hoje e digite aqui."
+                    : "Com os juros, a tela estima; ou digite o valor que o credor passar."}
             </p>
           )
         )}
@@ -175,8 +196,10 @@ export const QuitarOuInvestir = ({ anoPct, dividas, hojeIso }: QuitarOuInvestirP
             {r.resposta === "quitar" ? " em dinheiro de hoje" : " deixando o dinheiro rendendo"}
           </Decisao>
         )}
-        {r.juroQuitar === null ? (
+        {!r.desconto ? (
           <Quadro>Quitar hoje não dá desconto: o valor para quitar não é menor que o que falta pagar.</Quadro>
+        ) : r.juroQuitar === null ? (
+          <Quadro>{`Quitar hoje dá ${brl(r.manterPapel - r.quitarHoje)} de desconto sobre o que falta pagar.`}</Quadro>
         ) : (
           <Barras
             rotulo="Taxas"

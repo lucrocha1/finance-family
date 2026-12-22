@@ -137,6 +137,23 @@ describe("quitar ou investir", () => {
   });
 });
 
+describe("desconto sem taxa que feche", () => {
+  it("dívida vencida com desconto: tem desconto e não tem taxa", () => {
+    expect(taxaQueIguala(800, [{ valor: 1000, meses: 0 }])).toBeNull();
+    const r = quitarOuInvestir([{ valor: 1000, meses: 0 }], 800, 12)!;
+    expect(r).toMatchObject({ desconto: true, juroQuitar: null, resposta: "quitar", diferenca: 200 });
+  });
+
+  it("acima de 100% ao mês a taxa é desconhecida, e não 100%", () => {
+    expect(taxaQueIguala(700, [{ valor: 1000, meses: 0.33 }])).toBeNull();
+  });
+
+  it("quitar pelo que falta não é desconto", () => {
+    expect(quitarOuInvestir([{ valor: 1000, meses: 1 }], 1000, 12)).toMatchObject({ desconto: false, juroQuitar: null });
+    expect(quitarOuInvestir([{ valor: 1000, meses: 1 }], 990, 12)!.desconto).toBe(true);
+  });
+});
+
 describe("os juros da dívida", () => {
   it("o que foi digitado, mensal ou anual", () => {
     expect(juroDaDivida(divida())).toBeCloseTo(0.0189, 10);
@@ -158,6 +175,27 @@ describe("os juros da dívida", () => {
     expect(juroDaDivida(divida({ interest_rate: null, interest_type: null, total_with_interest: null }))).toBeNull();
     const semPrazo = divida({ original_amount: 1000, total_with_interest: 1100, interest_type: "total", interest_rate: 10, has_installments: false, total_installments: null, installments_paid: null, installment_amount: null, amount_paid: 0, start_date: "2026-07-01", due_date: "2026-07-01" });
     expect(juroDaDivida(semPrazo)).toBeNull();
+  });
+});
+
+describe("os juros simples do pagamento único e as sobras de arredondamento", () => {
+  // O formulário cobra juros simples no pagamento único: 10.000 a 2% ao mês por 360 dias = 12.400.
+  const unica = (campos: Partial<Divida> = {}) =>
+    divida({ original_amount: 10000, total_with_interest: 12400, interest_type: "monthly", interest_rate: 2, has_installments: false, total_installments: null, installments_paid: null, installment_amount: null, amount_paid: 0, start_date: "2026-12-22", due_date: "2027-12-17", ...campos });
+
+  it("no dia em que foi pego, quitar custa o principal", () => {
+    const d = unica();
+    expect(valorPresente(pagamentosDaDivida(d, HOJE), juroDaDivida(d)!)).toBeCloseTo(10000, 1);
+  });
+
+  it("sem dar para tirar do total, vale a taxa digitada", () => {
+    expect(juroDaDivida(unica({ total_with_interest: null }))).toBeCloseTo(0.02, 10);
+    expect(juroDaDivida(unica({ due_date: null }))).toBeCloseTo(0.02, 10);
+  });
+
+  it("sem juros, os centavos do arredondamento das parcelas não viram taxa", () => {
+    const d = divida({ original_amount: 1000, total_with_interest: 1000.02, has_interest: false, interest_rate: null, interest_type: null, total_installments: 6, installments_paid: 0, installment_amount: 166.67, amount_paid: 0, start_date: "2026-12-10" });
+    expect(juroDaDivida(d)).toBe(0);
   });
 });
 

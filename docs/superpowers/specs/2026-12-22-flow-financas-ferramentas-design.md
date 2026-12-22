@@ -103,7 +103,9 @@ dívidas em aberto com parcelas ou vencimento. Digite os números de uma."
 
 **Os juros da dívida** (taxa mensal), na ordem:
 
-1. Em `interest_type` "monthly", `interest_rate ÷ 100`; em "yearly", o mensal equivalente.
+1. Parcelada: em `interest_type` "monthly", `interest_rate ÷ 100`; em "yearly", o mensal equivalente. No pagamento
+   único, a regra 2 vem antes, porque o app cobra juros simples nele: a taxa composta sai do principal e do total, e a
+   digitada só vale quando não dá para tirar (acerto da revisão final).
 2. Senão, se o total (`total_with_interest ?? original_amount`) passa do principal (`original_amount +
    iof_amount`): a taxa que faz o principal, em `start_date`, igual a todos os pagamentos da dívida desde o começo.
    - Os pagamentos são as parcelas de 1 a `total_installments`, em `vencimentoParcela(d, k)`, ou o total em
@@ -202,6 +204,8 @@ período.
 
 **Os valores:**
 - `VS` é a soma de `valorNaData(inv, …, S, hoje)` dos investimentos com movimento consolidado até `S`.
+  - A foto é da manhã (10:00 UTC). Quando o valor vem de uma foto, soma os movimentos depois dela até `S`, inclusive
+    os do mesmo dia registrados mais tarde, menos a abertura desse dia (acerto da revisão final).
 - `VE` é a soma de `current_value`.
 
 **Os movimentos e a conta:**

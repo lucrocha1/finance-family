@@ -30,13 +30,14 @@ const presente = (ps: Pagamento[], juro: number) => ps.reduce((s, p) => s + p.va
 /** Quanto valem hoje os pagamentos, descontados a um juro mensal. */
 export const valorPresente = (ps: Pagamento[], juroMensal: number) => arred(presente(ps, juroMensal));
 
-/** O juro mensal que faz os pagamentos valerem `alvo` hoje (bisseção de 0 a 100% ao mês). Sem desconto, null. */
+/** O juro mensal que faz os pagamentos valerem `alvo` hoje (bisseção de 0 a 100% ao mês). Sem desconto, ou quando nem
+ * 100% ao mês fecha (dívida vencida com desconto, por exemplo), null. */
 export const taxaQueIguala = (alvo: number, ps: Pagamento[]): number | null => {
   const soma = ps.reduce((s, p) => s + cent(p.valor), 0);
   if (!(alvo > 0) || ps.length === 0 || cent(alvo) >= soma) return null;
   let baixo = 0;
   let alto = 1;
-  if (presente(ps, alto) > alvo) return alto;
+  if (presente(ps, alto) > alvo) return null;
   for (let i = 0; i < 100; i++) {
     const meio = (baixo + alto) / 2;
     if (presente(ps, meio) > alvo) baixo = meio;
@@ -120,15 +121,26 @@ export const pagamentosDigitados = (parcela: number, faltam: number): Pagamento[
   return Array.from({ length: faltam }, (_, i) => ({ valor: parcela, meses: i + 1 }));
 };
 
-/** Os juros da dívida, ao mês: o digitado (mensal ou anual); senão, o que sai do principal e dos pagamentos desde o
- * começo; sem juros, 0; com juros que não dá para saber, null (o valor para quitar vira obrigatório). */
-export const juroDaDivida = (d: Divida): number | null => {
+/** Os juros digitados na dívida, ao mês (o anual vira o mensal equivalente); sem taxa ao mês ou ao ano, null. */
+export const juroDigitado = (d: Divida): number | null => {
   const taxa = d.interest_rate ?? 0;
-  if (d.interest_type === "monthly" && taxa > 0) return taxa / 100;
-  if (d.interest_type === "yearly" && taxa > 0) return taxaMensal(taxa);
+  if (!d.has_interest || !(taxa > 0)) return null;
+  if (d.interest_type === "monthly") return taxa / 100;
+  return d.interest_type === "yearly" ? taxaMensal(taxa) : null;
+};
+
+/** Os juros da dívida, ao mês e compostos. Parcelada: o digitado (o app calcula pela Price); senão, o que sai do
+ * principal e dos pagamentos desde o começo. Pagamento único: primeiro o que sai do principal e do total, porque o app
+ * cobra juros simples nele. Sem juros, 0; com juros que não dá para saber, null (o valor para quitar vira
+ * obrigatório). */
+export const juroDaDivida = (d: Divida): number | null => {
+  const digitado = juroDigitado(d);
+  if (digitado !== null && parcelada(d)) return digitado;
 
   const principal = cent(d.original_amount) + cent(d.iof_amount ?? 0);
   const total = cent(d.total_with_interest ?? d.original_amount);
+  // Sem juros, as parcelas arredondadas podem passar do principal em até um centavo cada.
+  if (!d.has_interest && total - principal <= (d.total_installments ?? 0)) return 0;
   if (total > principal) {
     const desdeOComeco = (vence: string) => mesesAte(diasEntre(d.start_date, vence));
     const ps: Pagamento[] = parcelada(d)
@@ -136,10 +148,9 @@ export const juroDaDivida = (d: Divida): number | null => {
       : d.due_date
         ? [{ valor: reais(total), meses: desdeOComeco(d.due_date) }]
         : [];
-    if (ps.length === 0 || ps.every((p) => p.meses <= 0)) return null;
-    return taxaQueIguala(reais(principal), ps);
+    if (ps.some((p) => p.meses > 0)) return taxaQueIguala(reais(principal), ps) ?? digitado;
   }
-  return d.has_interest ? null : 0;
+  return digitado;
 };
 
 export type ResultadoQuitar = {
@@ -149,7 +160,9 @@ export type ResultadoQuitar = {
   /** manterHoje − quitarHoje */
   diferenca: number;
   resposta: "quitar" | "manter" | "empate";
-  /** O juro que o valor para quitar representa; null quando quitar não dá desconto. */
+  /** Quitar custa menos que o que falta pagar. */
+  desconto: boolean;
+  /** O juro que esse desconto representa; null sem desconto ou quando nenhuma taxa fecha (dívida vencida). */
   juroQuitar: number | null;
   juroSeu: number;
 };
@@ -158,13 +171,15 @@ export const quitarOuInvestir = (ps: Pagamento[], quitarHoje: number, anoPct: nu
   if (ps.length === 0 || !(quitarHoje > 0)) return null;
   const juroSeu = taxaMensal(anoPct);
   const manter = cent(presente(ps, juroSeu));
+  const papel = ps.reduce((s, p) => s + cent(p.valor), 0);
   const diferenca = manter - cent(quitarHoje);
   return {
     quitarHoje: arred(quitarHoje),
     manterHoje: reais(manter),
-    manterPapel: reais(ps.reduce((s, p) => s + cent(p.valor), 0)),
+    manterPapel: reais(papel),
     diferenca: reais(diferenca),
     resposta: resposta(diferenca, "quitar", "manter"),
+    desconto: cent(quitarHoje) < papel,
     juroQuitar: taxaQueIguala(quitarHoje, ps),
     juroSeu,
   };

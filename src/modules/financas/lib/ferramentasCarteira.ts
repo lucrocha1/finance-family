@@ -20,6 +20,28 @@ const MEIO_CENTAVO = 0.005;
 const DIAS_POR_MES = 30.4375;
 const sinal = (m: Movimento) => (m.kind === "resgate" ? -1 : 1);
 
+// A foto do dia sai às 10:00 UTC (7:00 em São Paulo; migration 20260501130000_notifications_cron.sql).
+const HORA_DA_FOTO = "T10:00:00Z";
+
+/** O valor do investimento no fim do dia. A foto é da manhã: o que entrou ou saiu depois dela é somado aqui (o ponto já
+ * sai do `valorNaData` com os movimentos). A abertura do dia da foto já está nela: só há foto de quem já existia. */
+const valorNoFimDoDia = (i: Investimento, movs: Movimento[], pontos: PontoValor[], fotos: FotoValor[], dia: string, hojeIso: string): number => {
+  const { valor, base } = valorNaData(i, movs, pontos, fotos, dia, hojeIso);
+  if (base !== "foto") return valor;
+  const daFoto = fotos
+    .filter((f) => f.investment_id === i.id && f.snapshot_date <= dia)
+    .map((f) => f.snapshot_date)
+    .sort()
+    .slice(-1)[0];
+  const depois = (m: Movimento) => {
+    const data = m.date.slice(0, 10);
+    if (data !== daFoto) return data > daFoto && data <= dia;
+    return m.kind !== "abertura" && (!m.consolidado_em || Date.parse(m.consolidado_em) > Date.parse(`${daFoto}${HORA_DA_FOTO}`));
+  };
+  const soma = movs.filter((m) => m.consolidated && m.investment_id === i.id && depois(m)).reduce((s, m) => s + sinal(m) * cents(m.amount), 0);
+  return (cents(valor) + soma) / 100;
+};
+
 /** Quanto a carteira rendeu ao ano pelo Dietz modificado, desde um começo com valor de ponto ou foto. */
 export const rendimentoCarteira = (
   invs: Investimento[],
@@ -52,7 +74,7 @@ export const rendimentoCarteira = (
   if (!inicio) return null;
   const dias = diasEntre(inicio, hojeIso);
 
-  const valorInicio = presentesEm(inicio).reduce((s, i) => s + cents(valorNaData(i, movs, pontos, fotos, inicio, hojeIso).valor), 0) / 100;
+  const valorInicio = presentesEm(inicio).reduce((s, i) => s + cents(valorNoFimDoDia(i, movs, pontos, fotos, inicio, hojeIso)), 0) / 100;
   const valorHoje = invs.reduce((s, i) => s + cents(i.current_value), 0) / 100;
   const noPeriodo = consolidados.filter((m) => m.date.slice(0, 10) > inicio && m.date.slice(0, 10) <= hojeIso);
   const fluxo = noPeriodo.reduce((s, m) => s + sinal(m) * Number(m.amount || 0), 0);

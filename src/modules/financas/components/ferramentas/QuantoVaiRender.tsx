@@ -54,6 +54,7 @@ export const QuantoVaiRender = ({ anoPct, valorCarteira, aporteMedio, hojeIso }:
   let resposta;
   if (anoPct === null) resposta = <Falta>{AVISO_DA_TAXA}</Falta>;
   else if (!r) resposta = <Falta>Digite por quanto tempo, de 1 a 50 anos.</Falta>;
+  else if (r.seu === 0) resposta = <Falta>Digite quanto você tem hoje ou quanto põe por mês.</Falta>;
   else {
     const fim = mesAno(r.meses);
     const textoDaMeta =
@@ -66,8 +67,6 @@ export const QuantoVaiRender = ({ anoPct, valorCarteira, aporteMedio, hojeIso }:
             : r.meta.situacao === "depois"
               ? `No prazo não chega: em ${anos(n)} você tem ${brl(r.final)}. Mantendo o plano, chega em ${mesAno(r.meta.mes ?? 0)}.`
               : "Mantendo o plano, não chega à meta.";
-    const rotuloDaMeta =
-      r.meta?.situacao === "noPrazo" && r.meta.mes !== null ? String(anoDeHoje + Math.ceil(r.meta.mes / 12)) : null;
     resposta = (
       <>
         <div>
@@ -81,9 +80,15 @@ export const QuantoVaiRender = ({ anoPct, valorCarteira, aporteMedio, hojeIso }:
           </p>
         </div>
         <ProjecaoGrafico
-          pontos={r.porAno.map((p) => ({ rotulo: p.ano === 0 ? "hoje" : String(anoDeHoje + p.ano), valor: p.valor, posto: p.posto }))}
+          pontos={r.porAno.map((p) => ({
+            mes: p.ano * 12,
+            rotulo: p.ano === 0 ? "hoje" : String(anoDeHoje + p.ano),
+            quando: p.ano === 0 ? "Hoje" : mesAno(p.ano * 12),
+            valor: p.valor,
+            posto: p.posto,
+          }))}
           meta={meta}
-          rotuloDaMeta={rotuloDaMeta}
+          mesDaMeta={r.meta?.situacao === "noPrazo" ? r.meta.mes : null}
           descricao={`Projeção ano a ano: em ${anos(n)}, ${brl(r.final)}, dos quais ${brl(r.seu)} são seus.`}
         />
         {textoDaMeta && <Quadro>{textoDaMeta}</Quadro>}

@@ -86,7 +86,7 @@ const ToolsPage = () => {
         <AVistaOuParcelado anoPct={anoPct} />
       </div>
       <div hidden={aba !== "quitar"}>
-        <QuitarOuInvestir key={leitura} anoPct={anoPct} dividas={dividas} hojeIso={hojeIso} />
+        <QuitarOuInvestir key={leitura} anoPct={anoPct} dividas={dividas} hojeIso={hojeIso} semLeitura={erro} />
       </div>
       <div hidden={aba !== "render"}>
         <QuantoVaiRender key={leitura} anoPct={anoPct} valorCarteira={valorCarteira} aporteMedio={media} hojeIso={hojeIso} />

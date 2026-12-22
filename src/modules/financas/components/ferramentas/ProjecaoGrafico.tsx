@@ -1,26 +1,31 @@
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { useChartColors } from "@/lib/chartColors";
-import { compactBrl } from "@/modules/financas/components/visao-geral/format";
 
 import { brl } from "./formato";
 
-export type PontoProjecao = { rotulo: string; valor: number; posto: number };
+/** Um ponto por ano a partir de hoje: `mes` é o lugar no eixo, `rotulo` o ano nele e `quando` o mês do valor (mar/2028). */
+export type PontoProjecao = { mes: number; rotulo: string; quando: string; valor: number; posto: number };
 
 type ProjecaoGraficoProps = {
   pontos: PontoProjecao[];
   meta: number | null;
-  /** O rótulo do ano em que a meta é alcançada (dentro do prazo), para a marca. */
-  rotuloDaMeta: string | null;
+  /** O mês em que a meta é alcançada (dentro do prazo), para a marca. */
+  mesDaMeta: number | null;
   descricao: string;
 };
+
+const umaCasa = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+/** 280000 → "280 mil", com espaço que não quebra a linha. */
+const valorDoEixo = (v: number) =>
+  v >= 1_000_000 ? `${umaCasa.format(v / 1_000_000)}\u00a0mi` : v >= 1000 ? `${umaCasa.format(v / 1000)}\u00a0mil` : umaCasa.format(v);
 
 const Dica = ({ active, payload }: { active?: boolean; payload?: { payload?: PontoProjecao }[] }) => {
   const p = payload?.[0]?.payload;
   if (!active || !p) return null;
   return (
     <div className="rounded-xl border border-border bg-popover/95 px-3 py-2 text-xs shadow-lg backdrop-blur-md">
-      <p className="font-semibold text-foreground">{p.rotulo === "hoje" ? "Hoje" : `Fim de ${p.rotulo}`}</p>
+      <p className="font-semibold text-foreground">{p.quando}</p>
       <p className="mt-1 flex justify-between gap-4 text-muted-foreground">
         <span>Vai ter</span>
         <span className="tabular-nums text-data">{brl(p.valor)}</span>
@@ -43,21 +48,33 @@ const Legenda = ({ children, cinza }: { children: string; cinza?: boolean }) => 
 );
 
 // A projeção ano a ano: quanto vai ter (ciano, com área), o que você pôs (cinza tracejado) e a meta (pontilhada).
-export const ProjecaoGrafico = ({ pontos, meta, rotuloDaMeta, descricao }: ProjecaoGraficoProps) => {
+export const ProjecaoGrafico = ({ pontos, meta, mesDaMeta, descricao }: ProjecaoGraficoProps) => {
   const colors = useChartColors();
+  const rotulos = new Map(pontos.map((p) => [p.mes, p.rotulo]));
   return (
     <div className="flex flex-col gap-2">
       <div role="img" aria-label={descricao} className="h-[214px]">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={pontos} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
+          <ComposedChart data={pontos} margin={{ top: 12, right: 20, bottom: 0, left: 0 }}>
             <CartesianGrid stroke={colors.grid} vertical={false} />
-            <XAxis dataKey="rotulo" tick={{ fill: colors.axis, fontSize: 11 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={12} />
-            <YAxis tick={{ fill: colors.axis, fontSize: 11 }} tickFormatter={(v: number) => compactBrl(v)} tickLine={false} axisLine={false} width={80} />
+            <XAxis
+              dataKey="mes"
+              type="number"
+              domain={["dataMin", "dataMax"]}
+              ticks={pontos.map((p) => p.mes)}
+              tickFormatter={(mes: number) => rotulos.get(mes) ?? ""}
+              tick={{ fill: colors.axis, fontSize: 11 }}
+              tickLine={false}
+              axisLine={false}
+              interval="preserveStartEnd"
+              minTickGap={12}
+            />
+            <YAxis tick={{ fill: colors.axis, fontSize: 11 }} tickFormatter={valorDoEixo} tickLine={false} axisLine={false} width={60} />
             <Tooltip content={<Dica />} cursor={{ stroke: colors.axis, strokeOpacity: 0.4 }} wrapperStyle={{ outline: "none" }} />
             <Area type="monotone" dataKey="valor" name="Vai ter" stroke="hsl(var(--data))" strokeWidth={2.4} fill="hsl(var(--data))" fillOpacity={0.1} dot={false} isAnimationActive={false} />
             <Line type="linear" dataKey="posto" name="Você pôs" stroke={colors.axis} strokeWidth={1.6} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
             {meta !== null && <ReferenceLine y={meta} stroke={colors.axis} strokeDasharray="2 4" />}
-            {meta !== null && rotuloDaMeta && <ReferenceDot x={rotuloDaMeta} y={meta} r={4} fill="hsl(var(--background))" stroke="hsl(var(--data))" strokeWidth={2} />}
+            {meta !== null && mesDaMeta !== null && <ReferenceDot x={mesDaMeta} y={meta} r={4} fill="hsl(var(--background))" stroke="hsl(var(--data))" strokeWidth={2} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

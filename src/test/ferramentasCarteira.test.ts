@@ -104,6 +104,28 @@ describe("quanto a carteira rendeu", () => {
     expect(rendimentoCarteira([inv("a", { current_value: 55 })], [mov("a0", "abertura", 50, "2025-01-10")], [], [foto("2025-12-22", 50)], HOJE)).toBeNull();
   });
 
+  it("aporte no dia do começo, depois da foto da manhã, não vira rendimento", () => {
+    const base = [mov("a0", "abertura", 10000, "2025-01-10")];
+    const fotos = [foto("2025-12-22", 10000)];
+    const tarde = mov("a1", "aporte", 5000, "2025-12-22", { consolidado_em: "2025-12-22T18:00:00Z" });
+    expect(rendimentoCarteira([inv("a", { current_value: 15000 })], [...base, tarde], [], fotos, HOJE)!.taxaAno).toBeCloseTo(0, 10);
+    // De madrugada, antes da foto, ele já está no valor dela.
+    const cedo = mov("a1", "aporte", 5000, "2025-12-22", { consolidado_em: "2025-12-22T05:00:00Z" });
+    expect(rendimentoCarteira([inv("a", { current_value: 15000 })], [...base, cedo], [], [foto("2025-12-22", 15000)], HOJE)!.taxaAno).toBeCloseTo(0, 10);
+  });
+
+  it("aporte entre a última foto e o começo entra no valor do começo", () => {
+    const movs = [mov("a0", "abertura", 10000, "2025-01-10"), mov("a1", "aporte", 5000, "2025-12-21")];
+    const r = rendimentoCarteira([inv("a", { current_value: 16500 })], movs, [], [foto("2025-12-19", 10000)], HOJE)!;
+    expect(r.taxaAno).toBeCloseTo(0.1, 10);
+  });
+
+  it("a abertura do dia da foto já está na foto", () => {
+    const movs = [mov("a0", "abertura", 10000, "2026-01-10", { consolidado_em: "2026-08-25T12:00:00Z" })];
+    const r = rendimentoCarteira([inv("a", { current_value: 10000 })], movs, [], [foto("2026-01-10", 10000)], HOJE)!;
+    expect(r.taxaAno).toBeCloseTo(0, 10);
+  });
+
   it("sem movimento nenhum, não há sugestão", () => {
     expect(rendimentoCarteira([], [], [], [], HOJE)).toBeNull();
   });
