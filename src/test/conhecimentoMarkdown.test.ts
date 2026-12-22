@@ -331,6 +331,155 @@ describe("a frase citada perto de outros blocos", () => {
   });
 });
 
+/** O documento numa linha, para conferir o que abre: `ol[li[p(a) code(x)]]`. */
+function esboco(no: JSONContent): string {
+  const filhos = no.content ?? [];
+  const [juntos, blocos] = [filhos.map(esboco).join(""), filhos.map(esboco).join(" ")];
+  switch (no.type) {
+    case "doc":
+      return blocos;
+    case "text":
+      return no.marks?.some((m) => m.type === "bold") ? `**${no.text}**` : (no.text ?? "");
+    case "hardBreak":
+      return "↵";
+    case "wikiLink":
+      return `[[${no.attrs?.titulo}]]`;
+    case "fraseCitada":
+      return `![[${no.attrs?.titulo}]]`;
+    case "paragraph":
+      return `p(${juntos})`;
+    case "codeBlock":
+      return `code${no.attrs?.language ? `:${no.attrs.language}` : ""}(${juntos})`;
+    case "markdownCru":
+      return `cru(${no.attrs?.md})`;
+    case "orderedList":
+      return `ol${no.attrs?.start === 1 ? "" : `:${no.attrs?.start}`}[${blocos}]`;
+  }
+  const nome = { bulletList: "ul", listItem: "li", taskList: "tarefas", taskItem: "tarefa" }[no.type ?? ""];
+  return `${nome ?? no.type}[${blocos}]`;
+}
+
+// As falhas da entrega 1 que estragavam notas: o código recuado sumia ao abrir; a numerada recuada perdia
+// itens; e o que fica embaixo de um item numerado perdia a formatação, mudava de lugar ou ganhava um espaço
+// por linha a cada gravação.
+describe("código e listas numeradas abrem e gravam sem perder texto", () => {
+  /** [o texto, o que abre, o que grava (quando não é o mesmo texto)] */
+  type Caso = [md: string, abre: string, grava?: string];
+
+  function confereCaso(md: string, abre: string, grava = md) {
+    const doc = deMarkdown(md);
+    expect(esboco(doc)).toBe(abre);
+    const gravacoes = [paraMarkdown(doc)];
+    for (let i = 0; i < 2; i++) gravacoes.push(paraMarkdown(deMarkdown(gravacoes[i])));
+    expect(gravacoes).toEqual([grava, grava, grava]);
+    expect(deMarkdown(grava)).toEqual(doc);
+  }
+
+  const CODIGO_RECUADO: Caso[] = [
+    ["a\n\n ```\n x\n ```", "p(a) code(x)", "a\n\n```\nx\n```"],
+    ["  ```ts\n  const x = 1;\n  ```", "code:ts(const x = 1;)", "```ts\nconst x = 1;\n```"],
+    ["   ~~~js\n   a\n     b\n   ~~~\n\nfim", "code:js(a\n  b) p(fim)", "```js\na\n  b\n```\n\nfim"],
+    [">  ```\n>  x\n>  ```", "blockquote[code(x)]", "> ```\n> x\n> ```"],
+    ["- a\n\n    ```\n    x\n    ```", "ul[li[p(a) code(x)]]", "- a\n  ```\n  x\n  ```"],
+    ["1. a\n\n   b\n   ```\n   x\n   ```", "ol[li[p(a) p(b) code(x)]]"],
+    // recuado com 4 espaços, sem cerca, já abria
+    ["a\n\n    x", "p(a) code(x)", "a\n\n```\nx\n```"],
+  ];
+
+  const NUMERADA_RECUADA: Caso[] = [
+    [" 1. a\n1. b", "ol[li[p(a)] li[p(b)]]", "1. a\n2. b"],
+    ["  1. a\n2. b\n3. c", "ol[li[p(a)] li[p(b)] li[p(c)]]", "1. a\n2. b\n3. c"],
+    ["   10. d\n1. x", "ol:10[li[p(d)] li[p(x)]]", "10. d\n11. x"],
+    ["  7. a\n 8. b\n9. c\n   - d", "ol:7[li[p(a)] li[p(b)] li[p(c) ul[li[p(d)]]]]", "7. a\n8. b\n9. c\n   - d"],
+    ["1. a\n      1. b\n   1. c", "ol[li[p(a) ol[li[p(b)] li[p(c)]]]]", "1. a\n   1. b\n   2. c"],
+    [">  1. a\n> 1. b", "blockquote[ol[li[p(a)] li[p(b)]]]", "> 1. a\n> 2. b"],
+    ["> [!nota] T\n>   1. a\n> 2. b", "destaque[ol[li[p(a)] li[p(b)]]]", "> [!nota] T\n> 1. a\n> 2. b"],
+    [" 1. a ![[A]]\n1. ![[B]]", "ol[li[p(a ![[A]])] li[p(![[B]])]]", "1. a ![[A]]\n2. ![[B]]"],
+  ];
+
+  const TEXTO_NO_ITEM_NUMERADO: Caso[] = [
+    ["- a\n  1. b\n\n     c **x** [[L]]", "ul[li[p(a) ol[li[p(b) p(c **x** [[L]])]]]]", "- a\n  1. b\n  \n     c **x** [[L]]"],
+    ["- a\n  1. b\n     ![[A]]\n\n     c **x**", "ul[li[p(a) ol[li[p(b) ![[A]] p(c **x**)]]]]", "- a\n  1. b\n     ![[A]]\n  \n     c **x**"],
+    // a linha solta depois da citação faz o marked reler a lista sozinho
+    ["> 1. a **x**\nb [[L]]", "blockquote[ol[li[p(a **x**↵b [[L]])]]]", "> 1. a **x**\n>   b [[L]]"],
+    ["1. a\n\n   b\n   c", "ol[li[p(a) p(b↵c)]]"],
+    ["1. a\n\n    b\n    c", "ol[li[p(a) p(b↵c)]]", "1. a\n\n   b\n   c"],
+    ["10. a\n\n    b\n    c", "ol:10[li[p(a) p(b↵c)]]"],
+    ["1. a\n   ![[A]]\n\n   b\n   c", "ol[li[p(a) ![[A]] p(b↵c)]]"],
+  ];
+
+  const EMBAIXO_DO_ITEM_NUMERADO: Caso[] = [
+    ["1. x\n   ```\n   a\n   ```", "ol[li[p(x) code(a)]]"],
+    ["1. x\n   ```ts\n   a\n     b\n\n    c\n   ```\n2. y", "ol[li[p(x) code:ts(a\n  b\n\n c)] li[p(y)]]", "1. x\n   ```ts\n   a\n     b\n   \n    c\n   ```\n2. y"],
+    ["1. x\n   ~~~\n   a\n   ~~~", "ol[li[p(x) code(a)]]", "1. x\n   ```\n   a\n   ```"],
+    ["100. x\n     ```\n     a\n     ```", "ol:100[li[p(x) code(a)]]"],
+    // recuos de quem escreve à mão: 2 e 4 espaços, tabulação, e 3 embaixo de "10."
+    ["1. x\n  ```\n  a\n    b\n  ```", "ol[li[p(x) code(a\n  b)]]", "1. x\n   ```\n   a\n     b\n   ```"],
+    ["1. x\n    ```\n    a\n      b\n    ```", "ol[li[p(x) code(a\n  b)]]", "1. x\n   ```\n   a\n     b\n   ```"],
+    ["1. x\n\t```\n\ta\n\t\tb\n\t```", "ol[li[p(x) code(a\n\tb)]]", "1. x\n   ```\n   a\n   \tb\n   ```"],
+    ["10. x\n   ```\n     a\n   ```", "ol:10[li[p(x) code(  a)]]", "10. x\n    ```\n      a\n    ```"],
+    // o código volta para a esquerda do que veio antes: o recuo de dentro é medido da cerca dele
+    ["1. x\n    - y\n   ```\n     a\n   ```", "ol[li[p(x) ul[li[p(y)]] code(  a)]]", "1. x\n   - y\n   ```\n     a\n   ```"],
+    ["1. a\n   - b\n     c\n   - d", "ol[li[p(a) ul[li[p(b↵c)] li[p(d)]]]]"],
+    ["1. a\n    - b\n    - c\n      - d", "ol[li[p(a) ul[li[p(b)] li[p(c) ul[li[p(d)]]]]]]", "1. a\n   - b\n   - c\n     - d"],
+    ["1. a\n\t- b\n\t\t- c\n\t- d", "ol[li[p(a) ul[li[p(b) ul[li[p(c)]]] li[p(d)]]]]", "1. a\n   - b\n     - c\n   - d"],
+    // tópico mais à esquerda que o primeiro: o que está embaixo dele continua dele
+    ["1. a\n   - b\n  - c\n    - d", "ol[li[p(a) ul[li[p(b)] li[p(c) ul[li[p(d)]]]]]]", "1. a\n   - b\n   - c\n     - d"],
+    ["1. x\n   | a |\n   |---|\n   | 1 |", "ol[li[p(x) cru(| a |\n|---|\n| 1 |)]]"],
+    ["1. x\n\n   | a |\n   |---|\n   | 1 |", "ol[li[p(x) cru(| a |\n|---|\n| 1 |)]]", "1. x\n   | a |\n   |---|\n   | 1 |"],
+    ["1. x\n  y\n   a | b\n   ---|---\n   1 | 2", "ol[li[p(x↵y) cru(a | b\n---|---\n1 | 2)]]"],
+    ["1. a\n   1. x\n      ```\n      b\n       c\n      ```\n   2. y", "ol[li[p(a) ol[li[p(x) code(b\n c)] li[p(y)]]]]"],
+    ["1. a\n   1. x\n      | t |\n      |---|\n2. b", "ol[li[p(a) ol[li[p(x) cru(| t |\n|---|)]]] li[p(b)]]"],
+    ["- a\n  1. x\n     ```\n     b\n     ```", "ul[li[p(a) ol[li[p(x) code(b)]]]]"],
+    ["> 1. x\n>    ```\n>    a\n>    ```", "blockquote[ol[li[p(x) code(a)]]]"],
+    ["1. x\n   > [!nota] T\n   > a\n   > b", "ol[li[p(x) destaque[p(a↵b)]]]"],
+    ["1. x\n   ![[A]]\n   ```\n   a\n   ```", "ol[li[p(x) ![[A]] code(a)]]"],
+    ["1. x\n   ```\n   a\n   ```\n   ![[A]]\n2. y", "ol[li[p(x) code(a) ![[A]]] li[p(y)]]"],
+  ];
+
+  const CHECKLIST_NO_ITEM_NUMERADO: Caso[] = [
+    ["1. t\n   - [ ] a\n   - [ ] b", "ol[li[p(t) tarefas[tarefa[p(a)] tarefa[p(b)]]]]"],
+    ["1. t\n   - [ ] a\n     - [x] b\n   - [ ] c\n2. u", "ol[li[p(t) tarefas[tarefa[p(a) tarefas[tarefa[p(b)]]] tarefa[p(c)]]] li[p(u)]]"],
+    ["1. t\n    - [ ] a\n    - [ ] b", "ol[li[p(t) tarefas[tarefa[p(a)] tarefa[p(b)]]]]", "1. t\n   - [ ] a\n   - [ ] b"],
+    // meio torto, mas nenhum está dentro do outro
+    ["1. t\n   - [ ] a\n    - [ ] b", "ol[li[p(t) tarefas[tarefa[p(a)] tarefa[p(b)]]]]", "1. t\n   - [ ] a\n   - [ ] b"],
+    ["1. t\n   - [ ] a\n\n   q **x**\n   r", "ol[li[p(t) tarefas[tarefa[p(a)]] p(q **x**↵r)]]"],
+    ["1. t\n   ![[A]]\n   - [ ] a\n   - [ ] b", "ol[li[p(t) ![[A]] tarefas[tarefa[p(a)] tarefa[p(b)]]]]"],
+    ["1. t\n   - [ ] a\n     ![[A]]\n   - [ ] b", "ol[li[p(t) tarefas[tarefa[p(a) ![[A]]] tarefa[p(b)]]]]"],
+  ];
+
+  it.each(CODIGO_RECUADO)("o código recuado não some: %j", confereCaso);
+  it.each(NUMERADA_RECUADA)("a numerada recuada mantém todos os itens: %j", confereCaso);
+  it.each(TEXTO_NO_ITEM_NUMERADO)("o texto do item numerado mantém as linhas, a marca e o link: %j", confereCaso);
+  it.each(EMBAIXO_DO_ITEM_NUMERADO)("o que fica embaixo do item numerado não anda: %j", confereCaso);
+  it.each(CHECKLIST_NO_ITEM_NUMERADO)("o checklist fica no nível dele: %j", confereCaso);
+
+  it("o que não é tabela continua sendo texto do item", () => {
+    confereCaso("1. x\n   a | b\n   - c", "ol[li[p(x↵ a | b) ul[li[p(c)]]]]");
+    confereCaso("1. x\n  | a |\n  |\\---|", "ol[li[p(x↵| a |↵|---|)]]");
+  });
+
+  it("nada disso muda nas letras e nos romanos, nem no aninhado com 2 espaços", () => {
+    confereCaso("a. x\nb. y", "ol[li[p(x)] li[p(y)]]");
+    expect(nos(deMarkdown("iv. x\nv. y"), "orderedList")[0].attrs).toEqual({ start: 4, type: "i" });
+    confereCaso("1. a\n  1. b\n    - c", "ol[li[p(a) ol[li[p(b) ul[li[p(c)]]]]]]", "1. a\n   1. b\n      - c");
+    confereCaso("1. a\nb\n\nc", "ol[li[p(a↵b)]] p(c)", "1. a\n  b\n\nc");
+    confereCaso("1. Fui\n   Dr. Fulano", "ol[li[p(Fui↵ Dr. Fulano)]]");
+    expect(esboco(deMarkdown("1. a\n   - - -"))).toBe("ol[li[p(a) horizontalRule[]]]");
+    expect(esboco(deMarkdown("1. a\n   ***\n- b"))).toBe("ol[li[p(a) horizontalRule[]]] ul[li[p(b)]]");
+  });
+
+  it("a citação recuada demais continua sendo texto do item", () => {
+    confereCaso("1. a\n      ![[A]]", "ol[li[p(a↵    ![[A]])]]");
+    confereCaso("1. a\n     ![[A]]", "ol[li[p(a) ![[A]]]]", "1. a\n   ![[A]]");
+  });
+
+  it("uma nota já estragada abre como está, e para de piorar", () => {
+    confereCaso("1. x\n   ```\n       a\n   ```", "ol[li[p(x) code(    a)]]");
+    confereCaso("- a\n  1. b\n  \n     \\*\\*x\\*\\*", "ul[li[p(a) ol[li[p(b) p(**x**)]]]]");
+  });
+});
+
 // O texto que a pessoa digita: o Markdown fica legível e só escapa o que mudaria de sentido ao ler de
 // novo. A busca, as menções e o Claude leem o Markdown guardado.
 const TEXTOS_DIGITADOS = [

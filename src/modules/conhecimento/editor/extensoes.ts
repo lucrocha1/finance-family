@@ -20,7 +20,8 @@ import { Markdown, type MarkdownExtensionOptions } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Lexer } from "marked";
 import { MARCA_DO_LINK, comEscapesDoFlow, escaparCitacao, escaparInicioDeLinha } from "./escapes";
-import { FraseCitada, LINHA_DE_CITACAO, atributosDoLink, escreverLink, lerLinhaDeCitacao } from "./FraseCitada";
+import { FraseCitada, atributosDoLink, escreverLink } from "./FraseCitada";
+import { LEITURA_DA_NUMERADA } from "./numerada";
 
 // O esquema do texto do Conhecimento e o seu Markdown (desenho, "O texto em Markdown"). É o mesmo no
 // editor e nos testes; o editor só acrescenta extensões de tela, que não mudam o esquema nem o Markdown.
@@ -301,34 +302,9 @@ function comCitacaoNoLugar(item: MarkdownToken, h: MarkdownParseHelpers): Markdo
   return { ...item, tokens: [tokenDeParagrafo(texto.trim(), h), ...resto] };
 }
 
-/**
- * Num item numerado é o contrário: o TipTap junta as linhas do texto num parágrafo antes de ler os blocos,
- * e a citação chega no meio dele. Da segunda linha em diante, ela sai do parágrafo.
- */
-function separarCitacoes(paragrafo: MarkdownToken, h: MarkdownParseHelpers): MarkdownToken[] {
-  const [primeira, ...linhas] = (paragrafo.raw ?? "").split("\n");
-  if (!linhas.some((linha) => LINHA_DE_CITACAO.test(linha))) return [paragrafo];
-  const partes: MarkdownToken[] = [];
-  let texto = [primeira];
-  const fecharTexto = () => {
-    const junto = texto.join("\n").trim();
-    if (junto) partes.push(tokenDeParagrafo(junto, h));
-    texto = [];
-  };
-  for (const linha of linhas) {
-    const citacao = lerLinhaDeCitacao(linha);
-    if (citacao) {
-      fecharTexto();
-      partes.push({ type: "fraseCitada", ...citacao });
-    } else texto.push(linha);
-  }
-  fecharTexto();
-  return partes;
-}
-
 /** Blocos que, sem uma linha em branco no meio, tomariam para si a citação da linha seguinte. */
 const TOMA_A_CITACAO = new Set(["blockquote", "destaque", "bulletList", "orderedList", "taskList", "markdownCru"]);
-/** E os que mudariam colados embaixo dela: `---` faria um título, e a tabela viraria texto na numerada. */
+/** E os que vão separados embaixo dela: colado, o `---` faria um título. A tabela já era gravada assim. */
 const MUDA_SOB_A_CITACAO = new Set(["horizontalRule", "markdownCru"]);
 
 /**
@@ -402,6 +378,15 @@ const Documento = Document.extend({
  * mínimo 3). Com a cerca fixa de 3 do TipTap, uma linha ``` no conteúdo fecharia o bloco no meio.
  */
 const BlocoDeCodigo = CodeBlock.extend({
+  // O TipTap descarta o bloco se a cerca não é o primeiro caractere, e ela pode ter até 3 espaços na frente.
+  // Esse recuo não é do código: das linhas de dentro o marked o tira na cerca de ```, mas não na de ~~~.
+  parseMarkdown(token, h) {
+    const raw = token.raw ?? "";
+    const sobra = /^ {1,3}(?=~~~)/.exec(raw)?.[0].length;
+    const text = sobra ? token.text?.replace(new RegExp(`^ {1,${sobra}}`, "gm"), "") : token.text;
+    return this.parent?.({ ...token, raw: raw.trimStart(), text }, h) ?? [];
+  },
+
   renderMarkdown: (node, h) => {
     const linguagem = node.attrs?.language || "";
     const conteudo = node.content ? h.renderChildren(node.content) : "";
@@ -418,8 +403,8 @@ const QuebraDeLinha = HardBreak.extend({
 
 /**
  * Item de tópico ou numerado: as linhas seguintes do texto do item (Shift+Enter) ganham 2 espaços, como
- * o item de tarefa já faz (`- a\n  b`, `1. a\n  b`). Na numerada são 2 e não 3 porque o leitor de
- * numeradas do TipTap só tira 2 (o resto ficaria no texto); continua sendo a mesma linha do parágrafo.
+ * o item de tarefa já faz (`- a\n  b`, `1. a\n  b`). Na numerada são 2 e não 3, como nas notas já gravadas:
+ * a leitura (numerada.ts) só tira 2 das linhas do texto, e o resto ficaria nele.
  */
 const ItemDeLista = ListItem.extend({
   parseMarkdown(token, h) {
@@ -440,17 +425,14 @@ const ItemDeLista = ListItem.extend({
   },
 });
 
-/** Na numerada quem lê os itens é a lista, sem passar pelo item. */
+/** Lista numerada: a leitura do texto fica em numerada.ts. */
 const ListaNumerada = OrderedList.extend({
+  markdownTokenizer: LEITURA_DA_NUMERADA,
+
+  // Aqui quem lê os itens é a lista, sem passar pelo item. O texto que chega sem parágrafo em volta (dentro
+  // de um tópico) perderia o negrito e os links.
   parseMarkdown(token, h) {
-    // O TipTap tira do recuo um espaço a menos: a cada gravação o parágrafo ganharia mais um por linha.
-    const semSobra = (t: MarkdownToken) =>
-      t.type === "text" || t.type === "paragraph" ? tokenDeParagrafo((t.raw ?? "").trim().replace(/\n /g, "\n"), h) : t;
-    const items = token.items?.map((item: MarkdownToken) => {
-      const tokens = (item.tokens ?? []).flatMap((t) => (t.type === "paragraph" ? separarCitacoes(t, h) : [t]));
-      if (!temCitacao(tokens)) return item;
-      return comCitacaoNoLugar({ ...item, tokens: tokens.map((t, i) => (i === 0 ? t : semSobra(t))) }, h);
-    });
+    const items = token.items?.map((item) => comCitacaoNoLugar({ ...item, tokens: emParagrafos(item.tokens ?? []) }, h));
     return this.parent?.({ ...token, items }, h) ?? [];
   },
 });

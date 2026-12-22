@@ -85,7 +85,7 @@ const INICIO_DE_BLOCO_DEPOIS_DA_PRIMEIRA = [
   /^( {0,3})([=-])(?=[=-]*[ \t]*$)/, // sublinhado de título (=== ou ---) da linha anterior
 ];
 /** Linha de alinhamento de tabela (|---|:--:|), que faria da linha anterior o cabeçalho. */
-const ALINHAMENTO_DE_TABELA = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+export const ALINHAMENTO_DE_TABELA = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 export function escaparInicioDeLinha(md: string): string {
   return md
