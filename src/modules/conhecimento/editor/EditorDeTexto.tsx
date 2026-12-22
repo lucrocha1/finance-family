@@ -15,6 +15,7 @@ import {
   type Ref,
 } from "react";
 import { TIPOS_DE_IMAGEM } from "../lib/arquivos";
+import { lerCitacao } from "../lib/frases";
 import { normalizarTitulo } from "../lib/links";
 import type { PaginaResumo, Previa } from "../lib/tipos";
 import { comVistas } from "./BlocosDoTexto";
@@ -111,6 +112,7 @@ export function EditorDeTexto(props: Props) {
   const alcaNaTela = useRef<HTMLButtonElement>(null);
   const [previa, setPrevia] = useState<EstadoDaPrevia | null>(null);
   const imagens = useRef(new Set<() => void>());
+  const citacoes = useRef(new Set<() => void>());
   const [ponteDosBlocos] = useState(() => new PonteDaSugestao<ItemDoMenu>());
   const [ponteDosLinks] = useState(() => new PonteDaSugestao<ItemDeLink>());
 
@@ -129,7 +131,13 @@ export function EditorDeTexto(props: Props) {
       }
     };
     return [
-      ...comVistas(extensoesDoTexto(), { urlDe: (src) => atual.current.urlDe(src), imagens: imagens.current }),
+      ...comVistas(extensoesDoTexto(), {
+        urlDe: (src) => atual.current.urlDe(src),
+        imagens: imagens.current,
+        citacao: (titulo) => lerCitacao(titulo, atual.current.paginas),
+        abrir: (titulo) => atual.current.onAbrirLink(titulo),
+        citacoes: citacoes.current,
+      }),
       RegrasDoTexto,
       Placeholder.configure({
         placeholder: ({ node }) =>
@@ -193,11 +201,13 @@ export function EditorDeTexto(props: Props) {
     [editor],
   );
 
-  // Páginas mudaram (uma nova, uma renomeada): os links se pintam de novo, sem mexer no texto.
+  // Páginas mudaram (uma nova, uma renomeada, uma frase corrigida): os links e as frases citadas se pintam
+  // de novo, sem mexer no texto.
   useEffect(() => {
     if (editor.isDestroyed) return;
     const tr = editor.state.tr.setMeta(chaveDosLinks, true).setMeta("addToHistory", false);
     editor.view.dispatch(tr.setMeta("skipTrailingNode", true));
+    citacoes.current.forEach((desenhar) => desenhar());
   }, [editor, destinos]);
 
   // A cada desenho da tela (um link assinado chegou, por exemplo), as imagens olham de novo o link.

@@ -4,6 +4,7 @@ import { NodeSelection } from "@tiptap/pm/state";
 import { createRef } from "react";
 import { EditorDeTexto, type ComandosDoEditor } from "@/modules/conhecimento/editor/EditorDeTexto";
 import { MENU_DE_BLOCOS } from "@/modules/conhecimento/editor/MenuDeBlocos";
+import { cabeFraseInteira, sugerirLinks } from "@/modules/conhecimento/editor/SugestaoDeLinks";
 import type { PaginaResumo, Previa } from "@/modules/conhecimento/lib/tipos";
 
 // O jsdom não tem layout: o ProseMirror mede a seleção com Range.getClientRects e acha posições com
@@ -502,5 +503,460 @@ describe("EditorDeTexto", () => {
     expect(oEditor().view.dragging?.move).toBe(true);
     expect(oEditor().view.dragging?.slice.content.firstChild?.textContent).toBe("segundo");
     expect(dados.get("text/plain")).toBe("segundo");
+  });
+});
+
+const NOME = "Conhece-te a ti mesmo";
+const FRASE: PaginaResumo = { id: "f1", title: NOME, kind: "frase", quote: "Conhece-te a ti mesmo.\nSempre.", author: "Sócrates" };
+const COM_FRASE = [...PAGINAS, FRASE];
+
+describe("a frase citada no editor", () => {
+  const montarCom = (markdown: string, mais: Partial<Props> = {}) => montar({ markdown, paginas: COM_FRASE, ...mais });
+  const oBloco = () => document.querySelector(".ProseMirror [data-frase-citada]") as HTMLElement;
+  const tipos = () => oEditor().getJSON().content?.map((n) => n.type);
+
+  /** Digita letra por letra, como a pessoa: cada uma passa pelas regras de digitação e pela busca do `[[`. */
+  const digitar = (texto: string) =>
+    act(() => {
+      const { view } = oEditor();
+      for (const letra of texto) {
+        const { from, to } = view.state.selection;
+        const padrao = () => view.state.tr.insertText(letra, from, to);
+        if (!view.someProp("handleTextInput", (f) => f(view, from, to, letra, padrao))) view.dispatch(padrao());
+      }
+    });
+  const cursorEm = (onde: number | "start" | "end") =>
+    act(() => {
+      oEditor().commands.focus(onde);
+    });
+  /** O fim do texto dado, para pôr o cursor ali. */
+  const depoisDe = (texto: string) => {
+    let pos = -1;
+    oEditor().state.doc.descendants((no, p) => {
+      if (no.isText && no.text?.includes(texto)) pos = p + no.text.indexOf(texto) + texto.length;
+    });
+    return pos;
+  };
+  const escolher = async (nome: RegExp) => fireEvent.mouseDown(await screen.findByRole("option", { name: nome }));
+  /** Em que bloco o cursor está (o caminho de tipos, de fora para dentro) e o texto dele. */
+  const cursor = () => {
+    const { $from, empty } = oEditor().state.selection;
+    const caminho = Array.from({ length: $from.depth }, (_, i) => $from.node(i + 1).type.name).join(" > ");
+    return { caminho, texto: $from.parent.textContent, offset: $from.parentOffset, empty };
+  };
+
+  describe("na tela", () => {
+    it("mostra a frase entre aspas, com a quebra de linha, e a origem; clicar abre", () => {
+      const { p } = montarCom(`![[${NOME}]]`);
+      const frase = within(oBloco()).getByText(/Conhece-te/);
+      expect(frase.textContent).toBe("“Conhece-te a ti mesmo.\nSempre.”");
+      expect(frase).toHaveClass("italic", "whitespace-pre-wrap");
+      expect(within(oBloco()).getByText("Sócrates")).toHaveClass("text-muted-foreground");
+      expect(oBloco()).toHaveClass("glass-inner");
+      fireEvent.click(frase);
+      expect(p.onAbrirLink).toHaveBeenCalledTimes(1);
+      expect(p.onAbrirLink).toHaveBeenCalledWith(NOME);
+    });
+
+    it("sem origem diz isso", () => {
+      montarCom(`![[${NOME}]]`, { paginas: [{ ...FRASE, author: null }] });
+      expect(within(oBloco()).getByText("Sem origem")).toHaveClass("text-faint");
+    });
+
+    it("a frase é texto, nunca HTML", () => {
+      montarCom(`![[${NOME}]]`, { paginas: [{ ...FRASE, quote: "<img src=x> & <b>y</b>", author: "<i>z</i>" }] });
+      expect(oBloco()).toHaveTextContent("“<img src=x> & <b>y</b>”");
+      expect(oBloco()).toHaveTextContent("<i>z</i>");
+      expect(oBloco().querySelector("img, b, i")).toBeNull();
+    });
+
+    it("o nome de outra página aparece como link e abre", () => {
+      const { p } = montarCom("![[discurso]]");
+      const link = within(oBloco()).getByText("Discurso");
+      expect(link).toHaveClass("text-data");
+      expect(oBloco()).not.toHaveTextContent("“");
+      expect(oBloco()).not.toHaveTextContent("Sem origem");
+      fireEvent.click(link);
+      expect(p.onAbrirLink).toHaveBeenCalledWith("discurso");
+    });
+
+    it("o nome que não existe fica pontilhado, e clicar não faz nada", () => {
+      const { p } = montarCom("![[Sumiu]]");
+      const nome = within(oBloco()).getByText("Sumiu");
+      expect(nome).toHaveClass("text-data/60", "decoration-dashed");
+      expect(oBloco()).not.toHaveClass("cursor-pointer");
+      fireEvent.click(nome);
+      expect(p.onAbrirLink).not.toHaveBeenCalled();
+    });
+
+    it("corrigir a frase muda o bloco sem mudar o texto da nota", () => {
+      const { p, rerender } = montarCom(`![[${NOME}]]`);
+      const mudar = (paginas: PaginaResumo[]) => rerender(<EditorDeTexto {...p} paginas={paginas} />);
+      mudar([...PAGINAS, { ...FRASE, quote: "Conhece a ti mesmo.", author: null }]);
+      expect(oBloco()).toHaveTextContent("“Conhece a ti mesmo.”Sem origem");
+      // Apagada, sobra o nome, que não abre; de volta, a frase reaparece.
+      mudar(PAGINAS);
+      expect(within(oBloco()).getByText(NOME)).toHaveClass("decoration-dashed");
+      expect(oBloco()).toHaveTextContent(new RegExp(`^${NOME}$`));
+      fireEvent.click(oBloco());
+      expect(p.onAbrirLink).not.toHaveBeenCalled();
+      mudar(COM_FRASE);
+      expect(oBloco()).toHaveTextContent("Sempre.”Sócrates");
+      expect(oBloco()).toHaveClass("cursor-pointer");
+      expect(p.onMudar).not.toHaveBeenCalled();
+    });
+
+    it("a frase corrigida numa seção fechada continua escondida", () => {
+      const { p, rerender } = montarCom(`# A\n\n![[${NOME}]]`);
+      fireEvent.click(screen.getByRole("button", { name: "Fechar seção" }));
+      expect(oBloco()).not.toBeVisible();
+      rerender(<EditorDeTexto {...p} paginas={[...PAGINAS, { ...FRASE, quote: "Outra." }]} />);
+      expect(oBloco()).toHaveTextContent("Outra.");
+      expect(oBloco()).not.toBeVisible();
+    });
+
+    it("abrir e fechar a nota não grava", async () => {
+      const { p, unmount } = montarCom(`antes\n![[${NOME}]]\n\n![[Sumiu]]`);
+      await act(async () => {
+        oEditor().commands.focus("end");
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      unmount();
+      expect(p.onMudar).not.toHaveBeenCalled();
+    });
+
+    it("seleciona, arrasta e apaga como a imagem", () => {
+      const { p } = montarCom(`antes\n\n![[${NOME}]]\n\nfim`);
+      expect(oBloco().draggable).toBe(true);
+      fireEvent.mouseMove(oBloco());
+      const alca = screen.getByRole("button", { name: "Arrastar bloco" });
+      fireEvent.mouseDown(alca);
+      expect((oEditor().state.selection as NodeSelection).node.type.name).toBe("fraseCitada");
+      expect(oBloco()).toHaveClass("ProseMirror-selectednode", "glass-inner");
+      fireEvent.keyDown(oTexto(), { key: "Backspace" });
+      expect(p.onMudar).toHaveBeenLastCalledWith("antes\n\nfim");
+    });
+  });
+
+  describe("na busca do [[", () => {
+    it("acha a frase pelo texto dela, depois das páginas achadas pelo título", () => {
+      const ids = (paginas: PaginaResumo[], q: string) =>
+        sugerirLinks(paginas, q).map((i) => (i.tipo === "pagina" ? i.pagina.id : i.tipo));
+      expect(ids(COM_FRASE, "sempre")).toEqual(["f1", "criar"]);
+      expect(ids(COM_FRASE, "SÉMPRE")).toEqual(["f1", "criar"]);
+      // A quebra de linha da frase vale como espaço.
+      expect(ids(COM_FRASE, "mesmo. sempre")).toEqual(["f1", "criar"]);
+      expect(ids([FRASE, { id: "s", title: "Para sempre", kind: "nota" }], "sempre")).toEqual(["s", "f1", "criar"]);
+      // Achada pelos dois, aparece uma vez.
+      expect(ids(COM_FRASE, "conhece-te")).toEqual(["f1", "criar"]);
+      const muitas = Array.from({ length: 7 }, (_, i): PaginaResumo => ({ id: `n${i}`, title: `Sempre ${i}`, kind: "nota" }));
+      expect(ids([FRASE, { ...FRASE, id: "f2", title: "Outra" }, ...muitas], "sempre")).toEqual([
+        ...muitas.map((n) => n.id), "f1", "criar",
+      ]);
+    });
+
+    it("o item da frase mostra o texto dela numa linha", async () => {
+      montarCom("");
+      cursorEm("end");
+      digitar("[[sempre");
+      const item = await screen.findByRole("option", { name: /Frase$/ });
+      expect(item.textContent).toBe("Conhece-te a ti mesmo. Sempre.Frase");
+    });
+
+    it("numa linha vazia entra a frase inteira, com um parágrafo embaixo", async () => {
+      const { p } = montarCom("");
+      cursorEm("end");
+      digitar("[[sempre");
+      await escolher(/Frase$/);
+      expect(p.onMudar).toHaveBeenLastCalledWith(`![[${NOME}]]`);
+      expect(tipos()).toEqual(["fraseCitada", "paragraph"]);
+      expect(cursor()).toEqual({ caminho: "paragraph", texto: "", offset: 0, empty: true });
+      digitar("É de Delfos.");
+      expect(p.onMudar).toHaveBeenLastCalledWith(`![[${NOME}]]\n\nÉ de Delfos.`);
+    });
+
+    it("no meio de um texto, parte o parágrafo", async () => {
+      const { p } = montarCom("Veja  agora **mesmo**");
+      cursorEm(6);
+      digitar("[[sempre");
+      await escolher(/Frase$/);
+      expect(p.onMudar).toHaveBeenLastCalledWith(`Veja\n\n![[${NOME}]]\n\nagora **mesmo**`);
+      expect(cursor()).toEqual({ caminho: "paragraph", texto: "agora mesmo", offset: 0, empty: true });
+    });
+
+    it("no fim de um texto, sobra um parágrafo vazio para continuar", async () => {
+      const { p } = montarCom("Veja\n\nfim");
+      cursorEm(5);
+      digitar(" [[sempre");
+      await escolher(/Frase$/);
+      expect(p.onMudar).toHaveBeenLastCalledWith(`Veja\n\n![[${NOME}]]\n\nfim`);
+      expect(oEditor().getJSON().content?.[0].content).toEqual([{ type: "text", text: "Veja" }]);
+      expect(tipos()).toEqual(["paragraph", "fraseCitada", "paragraph", "paragraph"]);
+      expect(cursor()).toMatchObject({ texto: "", offset: 0 });
+    });
+
+    it("o ! já digitado antes do [[ sai junto", async () => {
+      const { p } = montarCom("");
+      cursorEm("end");
+      digitar("![[sempre");
+      await escolher(/Frase$/);
+      expect(p.onMudar).toHaveBeenLastCalledWith(`![[${NOME}]]`);
+      expect(tipos()).toEqual(["fraseCitada", "paragraph"]);
+    });
+
+    it("no meio do texto, o ! solto sai e o da palavra fica", async () => {
+      const { p } = montarCom("Veja\n\nOlha!");
+      cursorEm(depoisDe("Veja"));
+      digitar(" ![[sempre");
+      await escolher(/Frase$/);
+      cursorEm("end");
+      digitar("[[sempre");
+      await escolher(/Frase$/);
+      expect(p.onMudar).toHaveBeenLastCalledWith(`Veja\n\n![[${NOME}]]\n\nOlha!\n\n![[${NOME}]]`);
+    });
+
+    it("numa linha vazia dentro de um parágrafo, a quebra de linha vira a separação", async () => {
+      const { p } = montarCom("antes\n\nfim");
+      cursorEm(6);
+      act(() => {
+        oEditor().commands.setHardBreak();
+      });
+      digitar("![[sempre");
+      await escolher(/Frase$/);
+      expect(p.onMudar).toHaveBeenLastCalledWith(`antes\n\n![[${NOME}]]\n\nfim`);
+    });
+
+    it("em item de lista com texto, entra abaixo do texto", async () => {
+      for (const [marcador, recuo, outro] of [
+        ["- ", "  ", "- outro"],
+        ["1. ", "   ", "2. outro"],
+        ["- [ ] ", "  ", "- [ ] outro"],
+      ]) {
+        const { p, unmount } = montarCom(`${marcador}texto\n${outro}`);
+        cursorEm(depoisDe("texto"));
+        digitar(" [[sempre");
+        await escolher(/Frase$/);
+        expect(p.onMudar).toHaveBeenLastCalledWith(`${marcador}texto\n${recuo}![[${NOME}]]\n${outro}`);
+        expect(cursor().caminho).toMatch(/Item > paragraph$/);
+        digitar("depois");
+        expect(p.onMudar).toHaveBeenLastCalledWith(
+          `${marcador}texto\n${recuo}![[${NOME}]]\n\n${recuo}depois\n${outro}`,
+        );
+        unmount();
+      }
+    });
+
+    it("em título e em item vazio, entra o link simples", async () => {
+      const casos = [
+        ["# Título", " [[sempre", `# Título [[${NOME}]]`],
+        ["- a\n- ", "[[sempre", `- a\n- [[${NOME}]]`],
+        ["- a\n- ", "![[sempre", `- a\n- ![[${NOME}]]`],
+        ["- [ ] a\n- [ ] ", "[[sempre", `- [ ] a\n- [ ] [[${NOME}]]`],
+      ];
+      for (const [md, texto, esperado] of casos) {
+        const { p, unmount } = montarCom(md);
+        // O item vazio, no fim da lista (depois dela vem o parágrafo que o editor acrescenta).
+        const itens = oTexto().querySelectorAll("li p, h1");
+        cursorEm(oEditor().view.posAtDOM(itens[itens.length - 1], itens[itens.length - 1].childNodes.length));
+        digitar(texto);
+        await escolher(/Frase$/);
+        expect(p.onMudar).toHaveBeenLastCalledWith(esperado);
+        unmount();
+      }
+    });
+
+    it("em citação e em destaque, entra a frase inteira dentro deles", async () => {
+      for (const [md, esperado] of [
+        ["> texto", `> texto\n>\n> ![[${NOME}]]`],
+        ["> [!nota]\n> texto", `> [!nota]\n> texto\n>\n> ![[${NOME}]]`],
+      ]) {
+        const { p, unmount } = montarCom(md);
+        cursorEm(depoisDe("texto"));
+        digitar(" [[sempre");
+        await escolher(/Frase$/);
+        expect(p.onMudar).toHaveBeenLastCalledWith(esperado);
+        await act(async () => unmount());
+      }
+    });
+
+    it("cabeFraseInteira", () => {
+      montarCom("# T\n\n- a\n\n  b\n- [[Discurso]]");
+      const cabe = (pos: number) => cabeFraseInteira(oEditor().state, pos);
+      expect(cabe(depoisDe("T"))).toBe(false);
+      expect(cabe(depoisDe("a"))).toBe(true);
+      // Antes do texto do item não há nada: a frase ficaria na linha do marcador.
+      expect(cabe(depoisDe("a") - 1)).toBe(false);
+      expect(cabe(depoisDe("b") - 1)).toBe(true);
+      const link = oEditor().view.posAtDOM(screen.getByText("Discurso").parentElement as HTMLElement, 0);
+      expect([cabe(link), cabe(link + 1)]).toEqual([false, true]);
+    });
+
+    it("escolher uma nota continua inserindo o link", async () => {
+      const { p } = montarCom("");
+      cursorEm("end");
+      digitar("[[discur");
+      await escolher(/^Discurso/);
+      expect(p.onMudar).toHaveBeenLastCalledWith("[[Discurso]]");
+      digitar(" e ![[discur");
+      await escolher(/^Discurso/);
+      expect(p.onMudar).toHaveBeenLastCalledWith("[[Discurso]] e ![[Discurso]]");
+    });
+
+    it("com o ! sozinho na linha, a nota ou o nome novo também entram como bloco", async () => {
+      const { p } = montarCom("");
+      cursorEm("end");
+      digitar("![[discur");
+      await escolher(/^Discurso/);
+      digitar("![[Nova");
+      await escolher(/^Criar/);
+      expect(p.onMudar).toHaveBeenLastCalledWith("![[Discurso]]\n\n![[Nova]]");
+      expect(tipos()).toEqual(["fraseCitada", "fraseCitada", "paragraph"]);
+    });
+
+    it("desfazer devolve o que estava escrito", async () => {
+      const { p } = montarCom("Veja agora");
+      cursorEm(depoisDe("Veja"));
+      digitar(" [[sempre");
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      await escolher(/Frase$/);
+      expect(tipos()).toEqual(["paragraph", "fraseCitada", "paragraph"]);
+      act(() => {
+        oEditor().commands.undo();
+      });
+      expect(tipos()).toEqual(["paragraph"]);
+      expect(oEditor().state.doc.textContent).toMatch(/^Veja( \[\[sempre)? agora$/);
+      act(() => {
+        oEditor().commands.redo();
+      });
+      expect(p.onMudar).toHaveBeenLastCalledWith(`Veja\n\n![[${NOME}]]\n\nagora`);
+    });
+  });
+
+  describe("digitada inteira", () => {
+    it("numa linha vazia vira o bloco, também com nome que não existe", () => {
+      const { p } = montarCom("");
+      cursorEm("end");
+      digitar(`![[${NOME}]]`);
+      expect(tipos()).toEqual(["fraseCitada", "paragraph"]);
+      expect(cursor()).toMatchObject({ caminho: "paragraph", texto: "" });
+      digitar("![[Sumiu#x|y]]");
+      expect(p.onMudar).toHaveBeenLastCalledWith(`![[${NOME}]]\n\n![[Sumiu#x|y]]`);
+      expect(tipos()).toEqual(["fraseCitada", "fraseCitada", "paragraph"]);
+    });
+
+    it("na linha vazia depois de uma quebra de linha também", () => {
+      const { p } = montarCom("antes");
+      cursorEm("end");
+      act(() => {
+        oEditor().commands.setHardBreak();
+      });
+      digitar("![[Sumiu]]");
+      expect(p.onMudar).toHaveBeenLastCalledWith("antes\n\n![[Sumiu]]");
+    });
+
+    it("no meio de um texto dá ! e link", () => {
+      const { p } = montarCom("Veja  agora");
+      cursorEm(6);
+      digitar("![[Discurso]]");
+      expect(p.onMudar).toHaveBeenLastCalledWith("Veja ![[Discurso]] agora");
+      expect(tipos()).toEqual(["paragraph"]);
+    });
+
+    it("com texto depois do cursor também dá ! e link", () => {
+      const { p } = montarCom("agora");
+      cursorEm("start");
+      digitar("![[Discurso]]");
+      expect(p.onMudar).toHaveBeenLastCalledWith("![[Discurso]]agora");
+    });
+
+    it("em título, em item vazio e em código não vira bloco", () => {
+      const { p, unmount } = montarCom("- a");
+      act(() => {
+        oEditor().commands.setTextSelection({ from: 3, to: 4 });
+      });
+      digitar("![[Discurso]]");
+      expect(p.onMudar).toHaveBeenLastCalledWith("- ![[Discurso]]");
+      unmount();
+      const codigo = montarCom("```\n\n```");
+      cursorEm(1);
+      digitar("![[Discurso]]");
+      expect(codigo.p.onMudar).toHaveBeenLastCalledWith("```\n![[Discurso]]\n```");
+      codigo.unmount();
+      const titulo = montarCom("# a");
+      act(() => {
+        oEditor().commands.setTextSelection({ from: 1, to: 2 });
+      });
+      digitar("![[Discurso]]");
+      expect(titulo.p.onMudar).toHaveBeenLastCalledWith("# ![[Discurso]]");
+    });
+
+    it("sem o ! continua dando link", () => {
+      const { p } = montarCom("");
+      cursorEm("end");
+      digitar(`[[${NOME}]]`);
+      expect(p.onMudar).toHaveBeenLastCalledWith(`[[${NOME}]]`);
+    });
+
+    it("o último ] pode substituir uma seleção", () => {
+      const { p } = montarCom("");
+      cursorEm("end");
+      digitar("![[Sumiu]xyz");
+      act(() => {
+        const { to } = oEditor().state.selection;
+        oEditor().commands.setTextSelection({ from: to - 3, to });
+      });
+      digitar("]");
+      expect(p.onMudar).toHaveBeenLastCalledWith("![[Sumiu]]");
+    });
+
+    it("Backspace logo depois e desfazer devolvem o texto digitado", () => {
+      const { p } = montarCom("antes");
+      cursorEm("end");
+      fireEvent.keyDown(oTexto(), { key: "Enter" });
+      digitar("![[Sumiu]]");
+      expect(tipos()).toEqual(["paragraph", "fraseCitada", "paragraph"]);
+      fireEvent.keyDown(oTexto(), { key: "Backspace" });
+      expect(tipos()).toEqual(["paragraph", "paragraph"]);
+      expect(cursor()).toMatchObject({ texto: "![[Sumiu]]", offset: 10 });
+      // Continuar escrevendo não volta a converter.
+      digitar(" ");
+      expect(tipos()).toEqual(["paragraph", "paragraph"]);
+      expect(p.onMudar).toHaveBeenLastCalledWith("antes\n\n!\\[\\[Sumiu\\]\\] ");
+    });
+  });
+
+  describe("na prévia do link", () => {
+    const parar = async (previa: Previa) => {
+      montarCom(`Veja [[${previa.title}]]`, { previa: vi.fn(async () => previa) });
+      fireEvent.mouseOver(screen.getByText(previa.title));
+      const cartao = await screen.findByRole("tooltip");
+      await waitFor(() => expect(cartao).toHaveTextContent("Citado em"));
+      return cartao;
+    };
+
+    it("a frase mostra o texto e a origem", async () => {
+      const cartao = await parar({ title: NOME, kind: "frase", trecho: FRASE.quote ?? "", citadoEm: 2, detalhe: "Sócrates" });
+      expect(within(cartao).getByText(/Sempre/).textContent).toBe("“Conhece-te a ti mesmo.\nSempre.”");
+      expect(within(cartao).getByText("Sócrates")).toHaveClass("text-muted-foreground");
+    });
+
+    it("a frase sem origem diz isso", async () => {
+      const cartao = await parar({ title: NOME, kind: "frase", trecho: "Sempre.", citadoEm: 0, detalhe: null });
+      expect(within(cartao).getByText("Sem origem")).toHaveClass("text-faint");
+    });
+
+    it("outra página mostra o autor, quando há", async () => {
+      const livro = await parar({ title: "Discurso", kind: "livro", trecho: "Notas.", citadoEm: 1, detalhe: "Platão" });
+      expect(within(livro).getByText("Platão")).toBeInTheDocument();
+      expect(livro).toHaveTextContent("Notas.");
+      expect(livro).not.toHaveTextContent("“");
+    });
+
+    it("sem autor não sobra nada no lugar", async () => {
+      const livro = await parar({ title: "Discurso", kind: "livro", trecho: "Notas.", citadoEm: 1, detalhe: null });
+      expect(livro.textContent).toBe("DiscursoLivroNotas.Citado em 1");
+    });
   });
 });

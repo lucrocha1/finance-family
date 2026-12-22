@@ -1,19 +1,21 @@
-import { Extension, InputRule } from "@tiptap/core";
+import { Extension, InputRule, type Range } from "@tiptap/core";
 import type { Node as NoDoTexto } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Suggestion } from "@tiptap/suggestion";
 import { FilePlus2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { filtrarPorTitulo, normalizarTitulo } from "../lib/links";
+import { filtrarPorTitulo, normalizarTitulo, semAcento } from "../lib/links";
 import { TIPO_LABEL } from "../lib/nomes";
 import type { PaginaResumo } from "../lib/tipos";
+import { lerLinhaDeCitacao } from "./FraseCitada";
 import type { PonteDaSugestao } from "./ponteDaSugestao";
 import { tituloDeLink } from "./RegrasDoTexto";
 
 // Links entre páginas (desenho, "A página" › Links): `[[` abre a busca por título; no texto, o link com
 // destino é ciano e o sem destino fica apagado e pontilhado (chamada 6); clicar abre; parar o mouse mostra
-// a prévia.
+// a prévia. Escolher uma frase na busca, ou digitar `![[Nome]]` numa linha vazia, põe a frase inteira
+// (desenho de Livros e Frases, chamadas 3 e 4).
 
 export type ItemDeLink = { tipo: "pagina"; pagina: PaginaResumo } | { tipo: "criar"; titulo: string };
 
@@ -30,12 +32,22 @@ export function consultaDeLink(consulta: string): boolean {
   return consulta.length <= CONSULTA_MAXIMA && !/[\r\n]/.test(consulta) && !consulta.includes("]]");
 }
 
-/** Até 8 páginas pelo título (sem acento) e, por último, "Criar «q»" quando nenhum título bate exato. */
+const numaLinha = (t: string) => t.replace(/\s+/g, " ").trim();
+
+/**
+ * Até 8 páginas pelo título (sem acento), as frases achadas pelo texto delas e, por último, "Criar «q»" quando
+ * nenhum título bate exato.
+ */
 export function sugerirLinks(paginas: PaginaResumo[], consulta: string): ItemDeLink[] {
   if (!consultaDeLink(consulta)) return [];
   // `]`, `|`, `#`, `^`: a pessoa está escrevendo o link à mão (texto mostrado, âncora); a busca sai.
   if (/[[\]|#^]/.test(consulta)) return [];
-  const achadas: ItemDeLink[] = filtrarPorTitulo(paginas, consulta)
+  const peloTitulo = filtrarPorTitulo(paginas, consulta);
+  const busca = semAcento(consulta.trim());
+  const pelaFrase = paginas.filter(
+    (p) => p.kind === "frase" && !peloTitulo.includes(p) && semAcento(numaLinha(p.quote ?? "")).includes(busca),
+  );
+  const achadas: ItemDeLink[] = [...peloTitulo, ...pelaFrase]
     .slice(0, LIMITE)
     .map((pagina) => ({ tipo: "pagina", pagina }));
   const titulo = tituloDeLink(consulta);
@@ -54,12 +66,76 @@ export function desenharLink(item: ItemDeLink): ReactNode {
       </>
     );
   }
+  const { kind, title, quote } = item.pagina;
   return (
     <>
-      <span className="flex-1 truncate">{item.pagina.title}</span>
-      <span className="shrink-0 text-[11px] text-muted-foreground">{TIPO_LABEL[item.pagina.kind]}</span>
+      <span className="flex-1 truncate">{kind === "frase" && quote ? numaLinha(quote) : title}</span>
+      <span className="shrink-0 text-[11px] text-muted-foreground">{TIPO_LABEL[kind]}</span>
     </>
   );
+}
+
+// --- A frase inteira: onde cabe e como entra ---
+
+/**
+ * O que há no parágrafo antes e depois de um trecho. Cada posição é um caractere (a quebra de linha é \n; um
+ * link, um sinal qualquer), então a conta no texto vale como posição.
+ */
+function emVolta(doc: NoDoTexto, { from, to }: Range) {
+  const $de = doc.resolve(from);
+  const texto = $de.parent.textBetween(0, $de.parent.content.size, null, (no) =>
+    no.type.name === "hardBreak" ? "\n" : "\uFFFC",
+  );
+  return { antes: texto.slice(0, $de.parentOffset), depois: texto.slice(to - $de.start()) };
+}
+
+/** O que fica em cima da frase. O "!" digitado para citar sai junto; o de uma palavra ("Olha!") fica. */
+const emCima = (antes: string) => antes.replace(/(^|\s)!$/, "$1").trimEnd();
+
+/** Na linha (um parágrafo tem várias, com Shift+Enter) só há o trecho e, antes dele, `exceto`. */
+function sozinhoNaLinha(doc: NoDoTexto, trecho: Range, exceto = ""): boolean {
+  const { antes, depois } = emVolta(doc, trecho);
+  return antes.slice(antes.lastIndexOf("\n") + 1).trim() === exceto && depois.split("\n", 1)[0].trim() === "";
+}
+
+/**
+ * A frase inteira é um bloco e parte o parágrafo onde entra. Não cabe em título nem na linha do marcador de um
+ * item de lista, onde o Markdown a leria como "!" e link: ali só abaixo do texto do item.
+ */
+export function cabeFraseInteira(state: EditorState, de: number): boolean {
+  const $de = state.doc.resolve(de);
+  if ($de.parent.type.name !== "paragraph") return false;
+  const naLinhaDoMarcador = ["listItem", "taskItem"].includes($de.node(-1).type.name) && $de.index(-1) === 0;
+  return !naLinhaDoMarcador || emCima(emVolta(state.doc, { from: de, to: de }).antes) !== "";
+}
+
+/** Troca o trecho pela frase inteira: o texto de antes em cima, e o de depois num parágrafo embaixo, com o cursor. */
+function inserirFraseInteira(tr: Transaction, trecho: Range, attrs: Record<string, unknown>): true {
+  const $de = tr.doc.resolve(trecho.from);
+  const paragrafo = $de.parent;
+  const { antes, depois } = emVolta(tr.doc, trecho);
+  const cima = paragrafo.cut(0, emCima(antes).length);
+  const baixo = paragrafo.cut(paragrafo.content.size - depois.trimStart().length);
+  const blocos = [tr.doc.type.schema.nodes.fraseCitada.create(attrs), baixo];
+  if (cima.content.size > 0) blocos.unshift(cima);
+  tr.replaceWith($de.before(), $de.after(), blocos);
+  const fim = $de.before() + blocos.reduce((soma, bloco) => soma + bloco.nodeSize, 0);
+  tr.setSelection(TextSelection.create(tr.doc, fim - baixo.nodeSize + 1)).scrollIntoView();
+  return true;
+}
+
+/** O link digitado com o nome que uma página pode ter, ou null se não sobra nome. */
+function atributosDigitados(titulo: string, ancora?: string | null, texto?: string | null) {
+  const limpo = tituloDeLink(titulo);
+  return limpo ? { titulo: limpo, ancora: ancora ?? null, texto: texto?.replace(/\|/g, "") ?? null } : null;
+}
+
+/** `![[Nome]]` ocupando a linha até o cursor (a mesma regra da leitura do Markdown), ao fechar os `]]`. */
+function citacaoDigitada(texto: string) {
+  const inicio = texto.lastIndexOf("\n") + 1;
+  const linha = texto.slice(inicio);
+  const lida = linha.endsWith("]]") ? lerLinhaDeCitacao(linha) : null;
+  return lida && { index: inicio, text: linha, data: lida.attrs };
 }
 
 /** `[[Título]]`, `[[Título#Seção]]`, `[[Título|texto]]` digitados inteiros viram link ao fechar os `]]`. */
@@ -77,14 +153,22 @@ export function sugestaoDeLinks({ ponte, paginas, paginaId }: OpcoesDaSugestao) 
 
     addInputRules() {
       return [
+        // Antes da regra do link, que também casaria com o fim de `![[Nome]]`.
+        new InputRule({
+          find: citacaoDigitada,
+          handler: ({ state, range, match }) => {
+            const { titulo, ancora, texto } = match.data ?? {};
+            const attrs = atributosDigitados(titulo, ancora, texto);
+            if (!attrs || !cabeFraseInteira(state, range.from) || !sozinhoNaLinha(state.doc, range)) return null;
+            inserirFraseInteira(state.tr, range, attrs);
+          },
+        }),
         new InputRule({
           find: LINK_DIGITADO,
           handler: ({ state, range, match }) => {
-            const titulo = tituloDeLink(match[1]);
-            if (!titulo) return null;
-            const texto = match[3] == null ? null : match[3].replace(/\|/g, "");
-            const link = state.schema.nodes.wikiLink.create({ titulo, ancora: match[2] ?? null, texto });
-            state.tr.replaceWith(range.from, range.to, link);
+            const attrs = atributosDigitados(match[1], match[2], match[3]);
+            if (!attrs) return null;
+            state.tr.replaceWith(range.from, range.to, state.schema.nodes.wikiLink.create(attrs));
           },
         }),
       ];
@@ -110,10 +194,19 @@ export function sugestaoDeLinks({ ponte, paginas, paginaId }: OpcoesDaSugestao) 
             ),
           command: ({ editor, range, props }) => {
             const titulo = props.tipo === "pagina" ? props.pagina.title : props.titulo;
+            const attrs = { titulo, ancora: null, texto: null };
+            const frase = props.tipo === "pagina" && props.pagina.kind === "frase";
+            // "!" e link sozinhos na linha são a citação: com o "!" já ali, qualquer página entra como bloco.
+            const citar = frase || sozinhoNaLinha(editor.state.doc, range, "!");
+            const inteira = citar && cabeFraseInteira(editor.state, range.from);
             editor
               .chain()
               .focus()
-              .insertContentAt(range, { type: "wikiLink", attrs: { titulo, ancora: null, texto: null } })
+              .command(({ tr, commands }) =>
+                inteira
+                  ? inserirFraseInteira(tr, range, attrs)
+                  : commands.insertContentAt(range, { type: "wikiLink", attrs }),
+              )
               .run();
           },
           render: ponte.render,
@@ -125,8 +218,8 @@ export function sugestaoDeLinks({ ponte, paginas, paginaId }: OpcoesDaSugestao) 
 
 // --- O link no texto: cor pelo destino, clique e prévia ---
 
-const COM_DESTINO = "cursor-pointer text-data underline-offset-2 hover:underline";
-const SEM_DESTINO = "cursor-pointer text-data/60 underline decoration-dashed underline-offset-2";
+export const COR_COM_DESTINO = "text-data underline-offset-2 hover:underline";
+export const COR_SEM_DESTINO = "text-data/60 underline decoration-dashed underline-offset-2";
 
 export const chaveDosLinks = new PluginKey<DecorationSet>("linksNoTexto");
 
@@ -137,7 +230,7 @@ function marcarLinks(doc: NoDoTexto, temDestino: (titulo: string) => boolean): D
     const destino = temDestino(no.attrs.titulo ?? "");
     marcas.push(
       Decoration.node(pos, pos + no.nodeSize, {
-        class: destino ? COM_DESTINO : SEM_DESTINO,
+        class: `cursor-pointer ${destino ? COR_COM_DESTINO : COR_SEM_DESTINO}`,
         "data-destino": destino ? "sim" : "nao",
       }),
     );

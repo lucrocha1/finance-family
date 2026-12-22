@@ -20,7 +20,7 @@ import { Markdown, type MarkdownExtensionOptions } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Lexer } from "marked";
 import { MARCA_DO_LINK, comEscapesDoFlow, escaparCitacao, escaparInicioDeLinha } from "./escapes";
-import { FraseCitada, LINHA_DE_CITACAO, atributosDoLink, escreverLink, lerCitacao } from "./FraseCitada";
+import { FraseCitada, LINHA_DE_CITACAO, atributosDoLink, escreverLink, lerLinhaDeCitacao } from "./FraseCitada";
 
 // O esquema do texto do Conhecimento e o seu Markdown (desenho, "O texto em Markdown"). É o mesmo no
 // editor e nos testes; o editor só acrescenta extensões de tela, que não mudam o esquema nem o Markdown.
@@ -316,7 +316,7 @@ function separarCitacoes(paragrafo: MarkdownToken, h: MarkdownParseHelpers): Mar
     texto = [];
   };
   for (const linha of linhas) {
-    const citacao = lerCitacao(linha);
+    const citacao = lerLinhaDeCitacao(linha);
     if (citacao) {
       fecharTexto();
       partes.push({ type: "fraseCitada", ...citacao });
@@ -333,11 +333,12 @@ const MUDA_SOB_A_CITACAO = new Set(["horizontalRule", "markdownCru"]);
 
 /**
  * O item com uma linha em branco onde a citação precisa. O TipTap só a põe antes de parágrafo, então o bloco
- * vai dentro de um marcado como `separado`, que o Paragrafo escreve sem mexer.
+ * vai dentro de um marcado como `separado`, que o Paragrafo escreve sem mexer. O parágrafo vazio que fica
+ * embaixo da frase, para a pessoa continuar, sai: não é conteúdo e deixaria uma linha só com o recuo.
  */
 function comCitacaoSeparada(item: JSONContent): JSONContent {
-  const filhos = item.content ?? [];
-  if (!filhos.some((filho) => filho.type === "fraseCitada")) return item;
+  if (!item.content?.some((filho) => filho.type === "fraseCitada")) return item;
+  const filhos = item.content.filter((filho, i) => i === 0 || !paragrafoVazio(filho));
   const content = filhos.map((filho, i) => {
     const [tipo, anterior] = [filho.type ?? "", filhos[i - 1]?.type ?? ""];
     const separar =

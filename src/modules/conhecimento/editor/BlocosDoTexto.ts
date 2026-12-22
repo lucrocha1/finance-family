@@ -1,6 +1,7 @@
 import type { AnyExtension, Extensions, Node as NoDoEsquema, NodeViewRenderer } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { DestaqueNaTela } from "./DestaqueNaTela";
+import { vistaDaFraseCitada, type OpcoesDaFraseCitada } from "./FraseCitadaNaTela";
 
 // Como os blocos aparecem na tela. Só o desenho: o esquema e o Markdown continuam os de extensoes.ts.
 
@@ -123,10 +124,11 @@ const vistaDoCru: NodeViewRenderer = ({ node: inicial, getPos, editor }) => {
 
 const vistaDoDestaque = ReactNodeViewRenderer(DestaqueNaTela);
 
-/** As extensões do texto com o desenho de tela da imagem, do Markdown cru e do destaque. */
-export function comVistas(extensoes: Extensions, opcoes: OpcoesDaImagem): Extensions {
+/** As extensões do texto com o desenho de tela da imagem, da frase citada, do Markdown cru e do destaque. */
+export function comVistas(extensoes: Extensions, opcoes: OpcoesDaImagem & OpcoesDaFraseCitada): Extensions {
   const vistas: Record<string, () => NodeViewRenderer> = {
     image: () => vistaDaImagem(opcoes),
+    fraseCitada: () => vistaDaFraseCitada(opcoes),
     markdownCru: () => vistaDoCru,
     destaque: () => vistaDoDestaque,
   };

@@ -32,7 +32,7 @@ export function escreverLink(attrs: Record<string, unknown> | undefined): string
 }
 
 /** A citação que ocupa a primeira linha inteira do texto, ou null se a linha é outra coisa. */
-export function lerCitacao(texto: string) {
+export function lerLinhaDeCitacao(texto: string) {
   const m = LINHA_DE_CITACAO.exec(texto);
   return m && { raw: m[0], attrs: { titulo: m[1], ancora: m[2] ?? null, texto: m[3] ?? null } };
 }
@@ -47,6 +47,8 @@ export const FraseCitada = Node.create({
   name: "fraseCitada",
   group: "block",
   atom: true,
+  // Como a imagem: arrasta direto, também dentro de lista e destaque, onde a alça não chega.
+  draggable: true,
 
   addAttributes: atributosDoLink,
 
@@ -70,7 +72,7 @@ export const FraseCitada = Node.create({
       return i === -1 ? -1 : i + 1;
     },
     tokenize(src) {
-      const citacao = lerCitacao(src);
+      const citacao = lerLinhaDeCitacao(src);
       return citacao ? { type: "fraseCitada", ...citacao } : undefined;
     },
   },
