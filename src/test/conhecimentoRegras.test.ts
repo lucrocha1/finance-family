@@ -106,6 +106,24 @@ describe("textos", () => {
     expect(ligarPrimeiraMencao("só [[Discurso]]", "Discurso")).toBeNull();
     expect(ligarPrimeiraMencao("comunicacao boa", "Comunicação")).toBe("[[Comunicação|comunicacao]] boa");
   });
+  it("ligarPrimeiraMencao não mexe em endereços nem em links do Markdown", () => {
+    // O título dentro do endereço de um link, de um endereço solto ou de um <endereço>: nada muda.
+    expect(ligarPrimeiraMencao("Veja [o vídeo](https://www.youtube.com/watch?v=abc)", "YouTube")).toBeNull();
+    expect(ligarPrimeiraMencao("Anotei em https://notion.so/Minha-pagina-123", "Notion")).toBeNull();
+    expect(ligarPrimeiraMencao("Leia <https://medium.com/post>", "Medium")).toBeNull();
+    expect(ligarPrimeiraMencao("Leia www.medium.com/post hoje", "Medium")).toBeNull();
+    expect(ligarPrimeiraMencao("Escreva para <mailto:oi@medium.com>", "Medium")).toBeNull();
+    expect(ligarPrimeiraMencao("![capa do YouTube](https://i.ytimg.com/vi/x/hq.jpg)", "YouTube")).toBeNull();
+    // No texto de um link também não: seria um link dentro do outro.
+    expect(ligarPrimeiraMencao("Veja [o YouTube](https://exemplo.com)", "YouTube")).toBeNull();
+    // A menção de verdade ao lado de um endereço continua sendo ligada (e o endereço fica igual).
+    expect(ligarPrimeiraMencao("O YouTube: https://www.youtube.com/watch?v=abc", "YouTube")).toBe(
+      "O [[YouTube]]: https://www.youtube.com/watch?v=abc",
+    );
+    expect(ligarPrimeiraMencao("[o vídeo](https://youtube.com/x) e o youtube", "YouTube")).toBe(
+      "[o vídeo](https://youtube.com/x) e o [[YouTube|youtube]]",
+    );
+  });
   it("trechoEmVolta", () => {
     expect(trechoEmVolta("…muito texto… ver [[Discurso]] agora", "discurso")).toContain("ver Discurso agora");
     expect(trechoEmVolta("nada", "discurso")).toBeNull();

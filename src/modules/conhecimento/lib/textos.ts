@@ -50,11 +50,22 @@ function dobrar(s: string): string {
 
 const ehPalavra = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}_]/u.test(c);
 
-// Trechos onde não se liga nada: blocos e código em linha, e links [[ ]] que já existem.
+// Trechos onde não se liga nada: blocos e código em linha, links [[ ]] que já existem, links e imagens do
+// Markdown inteiros (no texto, um link ficaria dentro do outro; no endereço, o link quebraria), endereços
+// entre < > e endereços soltos. O banco deixa de fora os mesmos trechos (note_unlinked_mentions).
+const PROTEGIDOS = [
+  /```[\s\S]*?(```|$)/g,
+  /`[^`\n]*`/g,
+  /\[\[[^\]]*\]\]/g,
+  /!?\[[^\]]*\]\([^)]*\)/g,
+  /<[a-z][a-z0-9+.-]*:[^>\s]*>/gi,
+  /https?:\/\/\S+/gi,
+  /www\.\S+/gi,
+];
+
 function trechosProtegidos(md: string): [number, number][] {
   const r: [number, number][] = [];
-  for (const re of [/```[\s\S]*?(```|$)/g, /`[^`\n]*`/g, /\[\[[^\]]*\]\]/g])
-    for (const m of md.matchAll(re)) r.push([m.index, m.index + m[0].length]);
+  for (const re of PROTEGIDOS) for (const m of md.matchAll(re)) r.push([m.index, m.index + m[0].length]);
   return r;
 }
 

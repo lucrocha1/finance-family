@@ -13,7 +13,9 @@ begin;
 create extension if not exists unaccent with schema extensions;
 
 -- Português sem acento, para a busca e o trecho dela: as palavras com letra fora do ASCII passam pelo
--- unaccent antes do radical, então "comunicacao" acha "Comunicação" e o trecho sai em volta dela.
+-- unaccent antes do radical, então "comunicacao" acha "Comunicação" e o trecho sai em volta dela. As
+-- palavras com letra e número ficam sem radical, como no português, mas também sem acento: "acao2026"
+-- acha "Ação2026".
 do $$
 begin
   if not exists (
@@ -25,6 +27,8 @@ begin
 end $$;
 alter text search configuration public.portuguese_unaccent
   alter mapping for hword, hword_part, word with extensions.unaccent, pg_catalog.portuguese_stem;
+alter text search configuration public.portuguese_unaccent
+  alter mapping for numword, numhword, hword_numpart with extensions.unaccent, pg_catalog.simple;
 
 -- A unaccent com o dicionário fixo, imutável: as menções sem link e as palavras buscadas.
 create function public.f_unaccent(text) returns text
@@ -228,8 +232,10 @@ end $$;
 grant execute on function public.rename_note(uuid, text) to authenticated;
 
 -- As páginas que mencionam o título desta como palavra inteira, sem acento e sem diferença de maiúscula,
--- e não a citam com [[ ]]. O trecho tem até 160 caracteres em volta da primeira menção, no texto
--- original. No máximo 20, as mais recentes primeiro.
+-- e não a citam com [[ ]]. Não contam os trechos onde o botão Ligar não liga (o app pula os mesmos, em
+-- lib/textos.ts): código, links [[ ]], links e imagens do Markdown inteiros, endereços entre < > e
+-- endereços soltos. O trecho tem até 160 caracteres em volta da primeira menção, no texto original sem
+-- esses trechos. No máximo 20, as mais recentes primeiro.
 create function public.note_unlinked_mentions(p_note_id uuid)
 returns table (id uuid, title text, kind text, trecho text)
 language sql stable set search_path = public, extensions as $$
@@ -239,17 +245,31 @@ language sql stable set search_path = public, extensions as $$
              as padrao
       from public.notes a
      where a.id = p_note_id
+  ),
+  candidatas as (
+    select n.id, n.title, n.kind, n.updated_at,
+           regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+             n.content,
+             '```.*?(```|$)', ' ', 'g'),
+             '`[^`\n]*`', ' ', 'g'),
+             '\[\[[^\]]*\]\]', ' ', 'g'),
+             '!?\[[^\]]*\]\([^)]*\)', ' ', 'g'),
+             '<[a-z][a-z0-9+.-]*:[^>[:space:]]*>', ' ', 'gi'),
+             'https?://[^[:space:]]+', ' ', 'gi'),
+             'www\.[^[:space:]]+', ' ', 'gi') as texto
+      from alvo
+      join public.notes n on n.user_id = alvo.user_id and n.id <> alvo.id
+     where lower(public.f_unaccent(n.content)) ~ alvo.padrao
+       and not exists (select 1 from public.note_links l where l.from_note_id = n.id and l.to_title = alvo.titulo)
   )
-  select n.id, n.title, n.kind,
+  select c.id, c.title, c.kind,
          substr(
-           n.content,
-           greatest(1, char_length((regexp_split_to_array(lower(public.f_unaccent(n.content)), alvo.padrao))[1]) - 59),
+           c.texto,
+           greatest(1, char_length((regexp_split_to_array(lower(public.f_unaccent(c.texto)), alvo.padrao))[1]) - 59),
            160)
     from alvo
-    join public.notes n on n.user_id = alvo.user_id and n.id <> alvo.id
-   where lower(public.f_unaccent(n.content)) ~ alvo.padrao
-     and not exists (select 1 from public.note_links l where l.from_note_id = n.id and l.to_title = alvo.titulo)
-   order by n.updated_at desc
+    join candidatas c on lower(public.f_unaccent(c.texto)) ~ alvo.padrao
+   order by c.updated_at desc
    limit 20
 $$;
 grant execute on function public.note_unlinked_mentions(uuid) to authenticated;
@@ -266,7 +286,7 @@ language sql stable set search_path = public, extensions as $$
      where palavra <> ''
   )
   select n.id,
-         ts_headline('public.portuguese_unaccent'::regconfig, n.content, busca.q,
+         ts_headline('public.portuguese_unaccent'::regconfig, left(n.content, 200000), busca.q,
                      'MaxWords=24, MinWords=8, StartSel="", StopSel=""')
     from busca
     join public.notes n on n.search @@ busca.q

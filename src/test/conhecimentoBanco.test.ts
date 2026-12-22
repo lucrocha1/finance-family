@@ -158,6 +158,21 @@ it("menções sem link", async () => {
   expect(rows[0].trecho).toContain("comunicacao eficaz");
 });
 
+it("menção só dentro de endereço, link ou código não conta", async () => {
+  const p = await nova({ title: "YouTube" });
+  await nova({ title: "Endereço no link", content: "Veja [o vídeo](https://www.youtube.com/watch?v=abc)" });
+  await nova({ title: "Texto do link", content: "Veja [o YouTube](https://exemplo.com)" });
+  await nova({ title: "Endereço solto", content: "Anotei em https://youtube.com/x e www.youtube.com/y" });
+  await nova({ title: "Endereço entre sinais", content: "Leia <https://youtube.com/post>" });
+  await nova({ title: "Código", content: "rode `youtube-dl` e\n\n```\nyoutube\n```" });
+  await nova({ title: "Outro link", content: "ver [[YouTube Music]]" });
+  const real = await nova({ title: "De verdade", content: "O YouTube mudou: https://youtube.com/novo" });
+
+  const rows = await linhas<{ id: string; trecho: string }>(U1, "select * from public.note_unlinked_mentions($1)", [p]);
+  expect(rows.map((r) => r.id)).toEqual([real]);
+  expect(rows[0].trecho).toContain("O YouTube mudou");
+});
+
 it("o trecho da menção fica em volta dela, no texto original", async () => {
   const p = await nova({ title: "Comunicação" });
   await nova({ title: "Longa", content: `${"antes ".repeat(100)}A COMUNICAÇÃO clara${" depois".repeat(100)}` });
@@ -179,6 +194,14 @@ it("busca em português sem acento", async () => {
   expect(achado.trecho).toContain("discurso");
   expect(await busca("")).toEqual([]);
   expect(await busca(" & ! ")).toEqual([]);
+});
+
+it("busca sem acento acha palavra com letra e número", async () => {
+  const id = await nova({ title: "Planos", content: "O projeto Ação2026 começa em março." });
+  const [achado, ...resto] = await linhas<{ id: string; trecho: string }>(U1, "select * from public.search_notes('acao2026')");
+  expect(resto).toEqual([]);
+  expect(achado.id).toBe(id);
+  expect(achado.trecho).toContain("Ação2026");
 });
 
 it("o trecho da busca fica em volta da palavra achada, mesmo com acento", async () => {

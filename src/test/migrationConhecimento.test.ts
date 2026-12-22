@@ -44,6 +44,9 @@ it("busca em português sem acento", () => {
   expect(sql()).toMatch(
     /alter text search configuration public\.portuguese_unaccent\s+alter mapping for hword, hword_part, word with extensions\.unaccent, pg_catalog\.portuguese_stem/i,
   );
+  expect(sql()).toMatch(
+    /alter text search configuration public\.portuguese_unaccent\s+alter mapping for numword, numhword, hword_numpart with extensions\.unaccent, pg_catalog\.simple/i,
+  );
   const search = sql().match(/search tsvector generated always as([\s\S]*?) stored/i);
   expect(search).not.toBeNull();
   expect(search![1]).toContain("'public.portuguese_unaccent'");
@@ -51,6 +54,8 @@ it("busca em português sem acento", () => {
   const busca = sql().match(/create function public\.search_notes[\s\S]*?\$\$;/i);
   expect(busca).not.toBeNull();
   expect(busca![0].match(/'public\.portuguese_unaccent'/g)?.length).toBe(2);
+  // O trecho sai do mesmo pedaço do texto que entra na busca.
+  expect(busca![0]).toMatch(/ts_headline\('public\.portuguese_unaccent'::regconfig, left\(n\.content, 200000\)/);
 });
 
 it("bucket privado das capas, cada usuário na sua pasta", () => {
