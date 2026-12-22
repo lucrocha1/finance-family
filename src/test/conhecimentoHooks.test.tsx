@@ -53,7 +53,8 @@ import { PAGINA_COLUNAS, usePaginas } from "@/modules/conhecimento/hooks/usePagi
 
 const pagina = (extra: Record<string, unknown> = {}) => ({
   id: "p1", kind: "conteudo", title: "Sem título", subject_id: null, tags: [], cover: null, source: null, status: "quero",
-  url: null, completed_at: null, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", ...extra,
+  url: null, author: null, quote: null, place: null, source_note_id: null, started_on: null, finished_on: null, pages: null, rating: null,
+  completed_at: null, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", ...extra,
 });
 const ERRO = "Não deu para salvar. Tente de novo.";
 

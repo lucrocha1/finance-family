@@ -54,7 +54,9 @@ describe("links", () => {
   });
 });
 
-const pg = (id: string, title: string, kind: "nota" | "conteudo" = "nota"): PaginaResumo => ({ id, title, kind });
+const pg = (id: string, title: string, kind: PaginaResumo["kind"] = "nota", source_note_id: string | null = null): PaginaResumo => ({
+  id, title, kind, source_note_id,
+});
 
 describe("rede", () => {
   const paginas = [pg("n1", "Discurso"), pg("c1", "Curso", "conteudo")];
@@ -68,6 +70,12 @@ describe("rede", () => {
     const r = montarRede(paginas, links);
     expect(r.arestas).toEqual([{ de: "c1", para: "n1" }]);
     expect(r.nos.map((n) => [n.id, n.ligacoes])).toEqual([["n1", 1], ["c1", 1]]);
+  });
+  it("montarRede liga a frase à origem, uma aresta só", () => {
+    const ps = [pg("l", "Livro", "livro"), pg("f", "Frase", "frase", "l")];
+    expect(montarRede(ps, []).arestas).toEqual([{ de: "f", para: "l" }]);
+    expect(montarRede(ps, [{ from_note_id: "f", to_title: "livro" }]).arestas).toEqual([{ de: "f", para: "l" }]);
+    expect(montarRede([ps[1]], []).arestas).toEqual([]);
   });
   it("filtrarRede", () => {
     const r = filtrarRede(montarRede(paginas, links), new Set(["nota"] as const));
@@ -87,6 +95,13 @@ describe("rede", () => {
     expect(ids(1)).toEqual(["a", "b", "c"]);
     expect(ids(2)).toEqual(["a", "b", "c", "d"]);
     expect(ligacoesDe(rede, "b")).toEqual({ ligaPara: ["c"], citadoEm: ["a"] });
+  });
+  it("linksSemDestino não conta a linha que é só uma citação", () => {
+    expect(linksSemDestino("![[Sumiu]]\n\n[[Outra]]", [])).toEqual(["Outra"]);
+    expect(linksSemDestino("veja ![[Sumiu]] aqui", [])).toEqual(["Sumiu"]);
+    expect(linksSemDestino("> ![[Sumiu]]\r\n\n- texto\n  ![[Outra]]", [])).toEqual([]);
+    expect(linksSemDestino("- ![[Sumiu]]", [])).toEqual(["Sumiu"]);
+    expect(linksSemDestino("![[Sumiu]]\n\nver [[Sumiu]]", [])).toEqual(["Sumiu"]);
   });
   it("linksSemDestino", () => {
     expect(linksSemDestino("[[Discurso]] [[Nova Ideia]] [[nova ideia|x]]", paginas)).toEqual(["Nova Ideia"]);
@@ -127,6 +142,14 @@ describe("textos", () => {
   it("trechoEmVolta", () => {
     expect(trechoEmVolta("…muito texto… ver [[Discurso]] agora", "discurso")).toContain("ver Discurso agora");
     expect(trechoEmVolta("nada", "discurso")).toBeNull();
+  });
+  it("a citação não mostra o ! e sai do trecho", () => {
+    expect(textoSimples("a\n\n![[Frase]]")).toBe("a Frase");
+    expect(textoSimples("![[Frase|outra]]")).toBe("outra");
+    expect(trechoEmVolta("antes ![[F]] depois", "F")).toBe("antes depois");
+    expect(trechoEmVolta("antes [[F]] depois", "F")).toBe("antes F depois");
+    expect(trechoEmVolta("![[F]]", "F")).toBe("");
+    expect(trechoEmVolta("> ![[F#a|b]]\n\ndepois", "F")).toBe("depois");
   });
   it("textoSimples", () => {
     expect(textoSimples("## Título\n- **um** [[A|b]]")).toBe("Título um b");

@@ -9,14 +9,12 @@ import { fetchAllRows } from "@/lib/fetchAllRows";
 import { MODELO } from "../editor/modelos";
 import { montarRede, ligacoesDe } from "../lib/rede";
 import { proximoSemTitulo, textoSimples } from "../lib/textos";
-import type { CamposDaPagina, Link, Pagina, Previa, TipoDePagina } from "../lib/tipos";
+import type { CamposDaPagina, Link, NovaPagina, Pagina, Previa } from "../lib/tipos";
 import { capaDoYoutube } from "../lib/youtube";
 
 type Pagina_<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
 const ERRO = "Não deu para salvar. Tente de novo.";
 export const PAGINA_COLUNAS = "id, kind, title, subject_id, tags, cover, source, status, url, completed_at, created_at, updated_at";
-
-export type NovaPagina = { kind: TipoDePagina; title?: string; subject_id?: string | null };
 
 export function usePaginas() {
   const { user } = useAuth();
@@ -63,9 +61,10 @@ export function usePaginas() {
 
   const criar = useCallback(async (n: NovaPagina): Promise<Pagina | null> => {
     if (!requireUser(user?.id)) return null;
+    const titulos = ref.current.map((p) => p.title);
     const linha = {
       kind: n.kind,
-      title: n.title ?? proximoSemTitulo(ref.current.map((p) => p.title)),
+      title: (typeof n.title === "function" ? n.title(titulos) : n.title) ?? proximoSemTitulo(titulos),
       content: MODELO[n.kind],
       ...(n.kind === "conteudo" ? { status: "quero" } : {}),
       ...(n.subject_id !== undefined ? { subject_id: n.subject_id } : {}),

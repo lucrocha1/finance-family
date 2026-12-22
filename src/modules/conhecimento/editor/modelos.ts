@@ -4,4 +4,6 @@ import type { TipoDePagina } from "../lib/tipos";
 export const MODELO: Record<TipoDePagina, string> = {
   nota: "",
   conteudo: "> [!resumo]\n\n## O que ficou\n\n## Anotações",
+  livro: "",
+  frase: "",
 };

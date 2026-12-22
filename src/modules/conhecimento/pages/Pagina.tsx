@@ -37,7 +37,7 @@ import { usePagina, type EstadoDaGravacao } from "../hooks/usePagina";
 import { usePaginas } from "../hooks/usePaginas";
 import { ehArquivo, TIPOS_DE_IMAGEM } from "../lib/arquivos";
 import { erroNoTitulo, extrairLinks, normalizarTitulo } from "../lib/links";
-import { caminhoDaPagina, TELA_DO_TIPO } from "../lib/nomes";
+import { caminhoDaPagina, TELA_DO_TIPO, tipoDoEndereco } from "../lib/nomes";
 import { ligacoesDe, linksSemDestino, montarRede, vizinhanca } from "../lib/rede";
 import { titulosDoTexto } from "../lib/textos";
 import type { PaginaResumo, TipoDePagina } from "../lib/tipos";
@@ -294,7 +294,7 @@ const PaginaPage = () => {
   };
 
   if (naoExiste) {
-    const tipo: TipoDePagina = pagina?.kind ?? (location.pathname.startsWith(TELA_DO_TIPO.conteudo.path) ? "conteudo" : "nota");
+    const tipo: TipoDePagina = pagina?.kind ?? tipoDoEndereco(location.pathname);
     const tela = TELA_DO_TIPO[tipo];
     return (
       <EmptyState
@@ -399,10 +399,15 @@ const PaginaPage = () => {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => void mudarTipo(pagina.kind === "nota" ? "conteudo" : "nota")}>
-                    {pagina.kind === "nota" ? "Mudar para conteúdo" : "Mudar para nota"}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
+                  {/* Livro e frase não mudam de tipo. */}
+                  {(pagina.kind === "nota" || pagina.kind === "conteudo") && (
+                    <>
+                      <DropdownMenuItem onSelect={() => void mudarTipo(pagina.kind === "nota" ? "conteudo" : "nota")}>
+                        {pagina.kind === "nota" ? "Mudar para conteúdo" : "Mudar para nota"}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirmando(true)}>
                     Excluir
                   </DropdownMenuItem>

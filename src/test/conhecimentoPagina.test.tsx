@@ -77,6 +77,7 @@ import { guardarRascunho, lerRascunho } from "@/modules/conhecimento/lib/rascunh
 const ERRO = "Não deu para salvar. Tente de novo.";
 const PAGINA = {
   id: "p1", kind: "nota", title: "Discurso", subject_id: null, tags: [], cover: null, source: null, status: null, url: null,
+  author: null, quote: null, place: null, source_note_id: null, started_on: null, finished_on: null, pages: null, rating: null,
   completed_at: null, created_at: "2026-12-01T00:00:00Z", updated_at: "t1", content: "Texto do banco",
 };
 

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { BarChart3, GraduationCap, Lightbulb, Mic, Newspaper, NotebookPen, PlayCircle, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, GraduationCap, Lightbulb, Mic, Newspaper, NotebookPen, PlayCircle, Quote, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { FONTE_LABEL } from "../lib/nomes";
+import { FONTE_LABEL, TIPO_LABEL } from "../lib/nomes";
 import type { Fonte, Pagina } from "../lib/tipos";
 
 // A capa de um conteúdo: a imagem cortada no centro ou, sem imagem, a capa tipográfica (vidro cinza,
@@ -19,6 +19,8 @@ const ICONE_DA_FONTE: Record<Fonte, LucideIcon> = {
   outro: Lightbulb,
 };
 
+const ICONE_DO_TIPO = { nota: NotebookPen, livro: BookOpen, frase: Quote };
+
 type CapaProps = {
   pagina: Pick<Pagina, "title" | "kind" | "source" | "cover">;
   urlDe: (src: string | null) => string | undefined;
@@ -29,8 +31,8 @@ export const Capa = ({ pagina, urlDe, tamanho }: CapaProps) => {
   const [quebrada, setQuebrada] = useState<string | null>(null);
   const url = pagina.cover ? urlDe(pagina.cover) : undefined;
   const imagem = url && url !== quebrada ? url : undefined;
-  const Icone = pagina.kind === "nota" ? NotebookPen : ICONE_DA_FONTE[pagina.source ?? "outro"];
-  const rotulo = pagina.kind === "nota" ? "Nota" : FONTE_LABEL[pagina.source ?? "outro"];
+  const Icone = pagina.kind === "conteudo" ? ICONE_DA_FONTE[pagina.source ?? "outro"] : ICONE_DO_TIPO[pagina.kind];
+  const rotulo = pagina.kind === "conteudo" ? FONTE_LABEL[pagina.source ?? "outro"] : TIPO_LABEL[pagina.kind];
 
   return (
     <div

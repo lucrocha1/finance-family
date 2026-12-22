@@ -11,8 +11,9 @@ export function proximoSemTitulo(titulos: string[]): string {
 function limpar(md: string): string {
   return md
     .replace(/```[\s\S]*?(```|$)/g, " ")
-    .replace(/\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\|([^[\]]*)\]\]/g, "$2")
-    .replace(/\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\]\]/g, "$1")
+    // O ! da frase citada sai junto: prévias e trechos mostram só o nome.
+    .replace(/!?\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\|([^[\]]*)\]\]/g, "$2")
+    .replace(/!?\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\]\]/g, "$1")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[\[|\]\]/g, "")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
@@ -34,7 +35,10 @@ export function trechoEmVolta(md: string, titulo: string, raio = 80): string | n
   const depoisDoLink = fim === -1 ? m.index + m[0].length : fim + 2;
   const ini = Math.max(0, m.index - raio);
   const fimJanela = Math.min(md.length, depoisDoLink + raio);
-  const texto = limpar(md.slice(ini, fimJanela));
+  // A citação da própria frase sai do trecho: quem lê já está vendo a frase.
+  const citacao = new RegExp(`!\\[\\[\\s*${especiais(titulo.trim())}\\s*(?:[#^|][^[\\]]*)?\\]\\]`, "gi");
+  const texto = limpar(md.slice(ini, fimJanela).replace(citacao, ""));
+  if (texto === "") return "";
   return `${ini > 0 ? "…" : ""}${texto}${fimJanela < md.length ? "…" : ""}`;
 }
 
