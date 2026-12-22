@@ -38,6 +38,8 @@ export function NovaFraseDialog({ aberto, botao, paginas, onGuardar, onFechar }:
     <Dialog open={aberto} onOpenChange={(o) => !o && fechar()}>
       <DialogContent
         className="max-h-[90dvh] max-w-xl overflow-y-auto [&>*]:min-w-0"
+        // Um toque fora sem querer levaria a frase: a janela só fecha no X, no Esc e no Cancelar.
+        onInteractOutside={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           botao.current?.focus();

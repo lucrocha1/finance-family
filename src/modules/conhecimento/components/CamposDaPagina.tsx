@@ -33,26 +33,29 @@ type Props = {
 };
 
 // O que só o livro tem. Começou aparece em Lendo e Lido, e Terminou em Lido: a data que o status esconde
-// continua guardada. Uma data se confere com a outra: a recusada volta a ser conferida quando a outra muda.
+// continua guardada. Uma data se confere com a outra: a recusada volta a ser conferida quando a outra muda, e
+// Começou também quando o status esconde Terminou.
 function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtualizar">) {
   const hoje = diaDeSaoPaulo();
   const { started_on, finished_on } = pagina;
   const status = pagina.status ?? "quero";
   const validar = (data: Partial<Pick<Pagina, "started_on" | "finished_on">>) =>
     erroNasDatas({ status, started_on, finished_on, ...data }, hoje)?.erro ?? null;
-  const [datasGravando, setDatasGravando] = useState(0);
-  const gravarData = async (data: Partial<Pick<Pagina, "started_on" | "finished_on">>) => {
-    setDatasGravando((n) => n + 1);
+  // O status e as datas a caminho: o valor na tela ainda pode voltar.
+  const [aCaminho, setACaminho] = useState(0);
+  const gravar = async (campos: Partial<Pick<Pagina, "status" | "started_on" | "finished_on">>) => {
+    setACaminho((n) => n + 1);
     try {
-      return await onAtualizar(data);
+      return await onAtualizar(campos);
     } finally {
-      setDatasGravando((n) => n - 1);
+      setACaminho((n) => n - 1);
     }
   };
+  const gravando = aCaminho > 0;
   return (
     <>
       <Linha rotulo="Status">
-        <CampoStatus kind={pagina.kind} valor={pagina.status} onEscolher={(s) => void onAtualizar({ status: s })} />
+        <CampoStatus kind={pagina.kind} valor={pagina.status} onEscolher={(s) => void gravar({ status: s })} />
       </Linha>
       <Linha rotulo="Sua nota">
         <Estrelas valor={pagina.rating} onMudar={(rating) => void onAtualizar({ rating })} />
@@ -67,8 +70,8 @@ function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtuali
             valor={started_on}
             max={hoje}
             validar={(dia) => validar({ started_on: dia })}
-            onGravar={(dia) => gravarData({ started_on: dia })}
-            outro={{ valor: finished_on, gravando: datasGravando > 0 }}
+            onGravar={(dia) => gravar({ started_on: dia })}
+            outro={{ valor: status === "concluido" ? finished_on : null, gravando }}
           />
         </Linha>
       )}
@@ -79,8 +82,8 @@ function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtuali
             valor={finished_on}
             max={hoje}
             validar={(dia) => validar({ finished_on: dia })}
-            onGravar={(dia) => gravarData({ finished_on: dia })}
-            outro={{ valor: started_on, gravando: datasGravando > 0 }}
+            onGravar={(dia) => gravar({ finished_on: dia })}
+            outro={{ valor: started_on, gravando }}
           />
         </Linha>
       )}

@@ -164,6 +164,15 @@ const clicar = async (el: HTMLElement) => {
     fireEvent.click(el);
   });
 };
+/** O app sai da frente (outra aba, ou o telefone), sem o campo perder o foco. */
+const esconder = async () => {
+  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+  try {
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  } finally {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+  }
+};
 const abrirExcluir = async () => {
   fireEvent.keyDown(screen.getByRole("button", { name: "Mais opções" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Excluir" }));
@@ -497,6 +506,172 @@ describe("Página do livro", () => {
       expect(campo("Título da página")).toHaveValue("Cartas");
       expect(atualizar.mock.calls).toEqual([[{ started_on: "2020-02-01" }]]);
     });
+
+    it("sair do Lido tira a conferência com Terminou: Começou grava, depois do status", async () => {
+      const api = mockPagina(inteira(LIVRO));
+      const { promessa, resolver } = adiado<boolean>();
+      renderizar();
+      await preencher(campo("Começou"), "2026-12-10");
+      expect(screen.getByRole("alert")).toHaveTextContent(ORDEM);
+      api.atualizar.mockReturnValueOnce(promessa);
+      await clicar(screen.getByRole("button", { name: "Lendo" }));
+      // Com o status ainda a caminho, ele pode voltar a Lido, onde a data não vale.
+      expect(api.atualizar.mock.calls).toEqual([[{ status: "em_andamento" }]]);
+      await act(async () => {
+        resolver(true);
+        await promessa;
+      });
+      expect(api.atualizar.mock.calls).toEqual([[{ status: "em_andamento" }], [{ started_on: "2026-12-10" }]]);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(campo("Começou")).toHaveValue("2026-12-10");
+    });
+
+    it("se o status não grava e volta a Lido, a recusa fica", async () => {
+      const api = mockPagina(inteira(LIVRO));
+      api.atualizar.mockResolvedValue(false);
+      renderizar();
+      await preencher(campo("Começou"), "2026-12-10");
+      await clicar(screen.getByRole("button", { name: "Lendo" }));
+      expect(screen.getByRole("button", { name: "Lido" })).toHaveAttribute("aria-pressed", "true");
+      expect(api.atualizar.mock.calls).toEqual([[{ status: "em_andamento" }]]);
+      expect(screen.getByRole("alert")).toHaveTextContent(ORDEM);
+      expect(campo("Começou")).toHaveValue("2026-12-10");
+    });
+  });
+
+  describe("o app escondido com um campo em foco", () => {
+    const escrever = (el: HTMLElement, valor: string) => {
+      act(() => el.focus());
+      fireEvent.change(el, { target: { value: valor } });
+    };
+
+    it("grava o que já vale sem mexer no campo, e terminar e sair grava o resto uma vez", async () => {
+      const api = mockPagina(inteira({ ...LIVRO, author: null }));
+      renderizar();
+      const autor = campo("Autor");
+      escrever(autor, "Marco ");
+      await esconder();
+      expect(api.atualizar.mock.calls).toEqual([[{ author: "Marco" }]]);
+      expect(autor).toHaveValue("Marco ");
+      expect(autor).toHaveFocus();
+      // Esconder de novo, sem ter escrito mais nada, não grava de novo.
+      await esconder();
+      fireEvent.change(autor, { target: { value: "Marco Aurélio" } });
+      await act(async () => autor.blur());
+      expect(api.atualizar.mock.calls).toEqual([[{ author: "Marco" }], [{ author: "Marco Aurélio" }]]);
+      expect(autor).toHaveValue("Marco Aurélio");
+    });
+
+    it("com o app na frente, ou sem ter escrito nada, não grava", async () => {
+      const api = mockPagina(inteira({ ...LIVRO, author: " Marco Aurélio" }));
+      renderizar();
+      act(() => campo("Autor").focus());
+      await esconder();
+      fireEvent.change(campo("Autor"), { target: { value: "Marco" } });
+      await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(api.atualizar).not.toHaveBeenCalled();
+    });
+
+    it("esconder e perder o foco junto, com a gravação a caminho, grava uma vez", async () => {
+      const api = mockPagina(inteira({ ...LIVRO, author: null }));
+      const { promessa, resolver } = adiado<boolean>();
+      api.atualizar.mockReturnValueOnce(promessa);
+      renderizar();
+      const autor = campo("Autor");
+      escrever(autor, "Marco ");
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      try {
+        // Os dois na mesma volta: a tela ainda não foi desenhada com o que o primeiro gravou.
+        await act(async () => {
+          document.dispatchEvent(new Event("visibilitychange"));
+          autor.blur();
+        });
+      } finally {
+        delete (document as unknown as Record<string, unknown>).visibilityState;
+      }
+      await act(async () => {
+        resolver(true);
+        await promessa;
+      });
+      expect(api.atualizar.mock.calls).toEqual([[{ author: "Marco" }]]);
+      expect(autor).toHaveValue("Marco");
+    });
+
+    it("se a gravação falha, o que foi escrito fica no campo, e sair tenta de novo", async () => {
+      const api = mockPagina(inteira({ ...LIVRO, author: null }));
+      api.atualizar.mockResolvedValueOnce(false);
+      renderizar();
+      const autor = campo("Autor");
+      escrever(autor, "Marco");
+      await esconder();
+      expect(autor).toHaveValue("Marco");
+      await act(async () => autor.blur());
+      expect(api.atualizar.mock.calls).toEqual([[{ author: "Marco" }], [{ author: "Marco" }]]);
+      expect(autor).toHaveValue("Marco");
+    });
+
+    it("o que o campo recusaria não grava, e o erro só aparece ao sair", async () => {
+      const api = mockPagina(inteira(LIVRO));
+      renderizar();
+      const terminou = campo("Terminou");
+      const paginas = campo("Páginas");
+      const casos: [HTMLInputElement, string, string][] = [
+        [paginas, "20001", "As páginas vão de 1 a 20.000."],
+        [terminou, "0202-12-05", "Complete a data."],
+        [terminou, "2026-12-23", "A data não pode ser depois de hoje."],
+        [terminou, "2026-11-02", "Terminou não pode ser antes de Começou."],
+      ];
+      for (const [el, valor, erro] of casos) {
+        escrever(el, valor);
+        await esconder();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(el).toHaveValue(valor);
+        await act(async () => el.blur());
+        expect(screen.getByRole("alert")).toHaveTextContent(erro);
+        fireEvent.keyDown(el, { key: "Escape" });
+      }
+      // Pela metade, o navegador diz que o valor é vazio: não é apagar a data.
+      Object.defineProperty(terminou, "validity", { configurable: true, value: { badInput: true } });
+      escrever(terminou, "");
+      await esconder();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(api.atualizar).not.toHaveBeenCalled();
+    });
+
+    it("a data inteira grava, e a recusada pela outra ainda espera a outra", async () => {
+      const api = mockPagina(inteira(LIVRO));
+      const { promessa, resolver } = adiado<boolean>();
+      renderizar();
+      await preencher(campo("Terminou"), "2020-03-10");
+      api.atualizar.mockReturnValueOnce(promessa);
+      escrever(campo("Começou"), "2020-02-01");
+      await esconder();
+      expect(api.atualizar.mock.calls).toEqual([[{ started_on: "2020-02-01" }]]);
+      act(() => campo("Terminou").focus());
+      await esconder();
+      expect(api.atualizar).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        resolver(true);
+        await promessa;
+      });
+      await esconder();
+      expect(api.atualizar.mock.calls).toEqual([[{ started_on: "2020-02-01" }], [{ finished_on: "2020-03-10" }]]);
+    });
+
+    it("sair da página com o campo aberto não grava: o valor poderia cair na seguinte", async () => {
+      const atualizar = vi.fn(async () => true);
+      abrirParada(inteira(LIVRO), { atualizar });
+      const { rerender, unmount } = render(arvore());
+      escrever(campo("Páginas"), "300");
+      abrirParada(inteira({ ...LIVRO, id: "l2", title: "Cartas" }), { atualizar });
+      rerender(arvore());
+      expect(campo("Título da página")).toHaveValue("Cartas");
+      expect(campo("Páginas")).toHaveValue("256");
+      await esconder();
+      unmount();
+      await esconder();
+      expect(atualizar).not.toHaveBeenCalled();
+    });
   });
 
   it("uma data escondida pelo status não trava Começou", async () => {
@@ -733,6 +908,25 @@ describe("Frases da origem", () => {
     expect(texto).toHaveValue("Uma frase");
     expect(screen.getByLabelText("Página (opcional)")).toHaveValue("7");
     expect(screen.getByRole("button", { name: "Guardar frase" })).toBeEnabled();
+  });
+
+  it("Cancelar espera a gravação: se ela falha, o que foi digitado continua aqui", async () => {
+    const { criar } = mockPaginas([LIVRO]);
+    const { promessa, resolver } = adiado<Pagina | null>();
+    criar.mockReturnValue(promessa);
+    mockPagina(inteira(LIVRO));
+    renderizar();
+    await clicar(screen.getByRole("button", { name: "Frase" }));
+    fireEvent.change(screen.getByLabelText("A frase"), { target: { value: "Uma frase" } });
+    await clicar(screen.getByRole("button", { name: "Guardar frase" }));
+    await clicar(screen.getByRole("button", { name: "Cancelar" }));
+    await act(async () => {
+      resolver(null);
+      await promessa;
+    });
+    expect(screen.getByLabelText("A frase")).toHaveValue("Uma frase");
+    await clicar(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
   });
 
   it("clique duplo guarda uma, e o que se escreve enquanto guarda fica", async () => {

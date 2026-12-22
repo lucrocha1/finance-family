@@ -18,6 +18,7 @@ type Opcoes<T> = {
 
 // A edição no lugar de um campo da página: Enter ou sair grava, Esc desiste. O que não vale não é gravado e
 // fica na tela com o erro. Com uma falha ao gravar, quem desfaz é a página: o campo só mostra o valor dela.
+// Com o app escondido, o que já vale é gravado com a edição aberta: ele pode ser fechado sem o campo perder o foco.
 export function useEdicaoNoLugar<T extends string | number>({ valor, ler, onGravar, outro }: Opcoes<T>) {
   // null = mostra o valor da página; um texto = o que a pessoa está escrevendo e ainda não gravou.
   const [rascunho, setRascunho] = useState<string | null>(null);
@@ -27,12 +28,16 @@ export function useEdicaoNoLugar<T extends string | number>({ valor, ler, onGrav
   const aberta = useRef(false);
   /** O campo, enquanto o que está escrito nele é o que foi recusado. */
   const recusado = useRef<HTMLInputElement | null>(null);
+  const emFoco = useRef<HTMLInputElement | null>(null);
+  /** O que foi gravado com o app escondido e ainda não voltou: sair do campo não manda de novo. */
+  const aCaminho = useRef<{ valor: T | null } | null>(null);
   const gravado = valor === null ? "" : String(valor);
   const esperar = outro?.gravando ?? false;
 
   const abrir = () => {
     aberta.current = true;
   };
+  const mudou = (novo: T | null) => novo !== (aCaminho.current ? aCaminho.current.valor : valor);
   const fechar = () => {
     aberta.current = false;
     recusado.current = null;
@@ -53,11 +58,33 @@ export function useEdicaoNoLugar<T extends string | number>({ valor, ler, onGrav
       return;
     }
     fechar();
-    if (lido.valor !== valor) void onGravar(lido.valor);
+    if (mudou(lido.valor)) void onGravar(lido.valor);
+  };
+  // Não fecha a edição nem mostra o erro: quem só trocou de aba volta e termina de escrever.
+  const gravarEscondido = () => {
+    const campo = emFoco.current;
+    if (!campo || !aberta.current || campo.value === gravado || (esperar && recusado.current)) return;
+    const lido = ler(campo);
+    if ("erro" in lido || !mudou(lido.valor)) return;
+    const envio = { valor: lido.valor };
+    aCaminho.current = envio;
+    void onGravar(envio.valor).finally(() => {
+      if (aCaminho.current === envio) aCaminho.current = null;
+    });
   };
 
   const gravarAgora = useRef(gravar);
   gravarAgora.current = gravar;
+  const gravarEscondidoAgora = useRef(gravarEscondido);
+  gravarEscondidoAgora.current = gravarEscondido;
+  // Ao sair da tela não grava: a página aberta já pode ser outra, e o valor cairia nela.
+  useEffect(() => {
+    const aoEsconder = () => {
+      if (document.visibilityState === "hidden") gravarEscondidoAgora.current();
+    };
+    document.addEventListener("visibilitychange", aoEsconder);
+    return () => document.removeEventListener("visibilitychange", aoEsconder);
+  }, []);
   // O outro campo mudou, e o banco já o tem: o recusado pode ter passado a valer. Com o foco nele, quem confere
   // é a saída do campo.
   useEffect(() => {
@@ -72,7 +99,10 @@ export function useEdicaoNoLugar<T extends string | number>({ valor, ler, onGrav
       value: rascunho ?? gravado,
       "aria-invalid": erro !== null,
       "aria-describedby": erro ? idDoErro : undefined,
-      onFocus: abrir,
+      onFocus: (e: FocusEvent<HTMLInputElement>) => {
+        emFoco.current = e.currentTarget;
+        abrir();
+      },
       onChange: (e: ChangeEvent<HTMLInputElement>) => {
         abrir();
         recusado.current = null;
@@ -92,7 +122,10 @@ export function useEdicaoNoLugar<T extends string | number>({ valor, ler, onGrav
           e.currentTarget.blur();
         }
       },
-      onBlur: (e: FocusEvent<HTMLInputElement>) => gravar(e.currentTarget),
+      onBlur: (e: FocusEvent<HTMLInputElement>) => {
+        emFoco.current = null;
+        gravar(e.currentTarget);
+      },
     },
   };
 }

@@ -527,6 +527,22 @@ describe("Nova frase", () => {
     await waitFor(() => expect(botao).toHaveFocus());
   });
 
+  it("clicar fora não fecha, para um toque sem querer não levar o texto; o X fecha", async () => {
+    await abrir();
+    fireEvent.change(texto(), { target: { value: "Uma frase" } });
+    // A janela só passa a ouvir o clique fora na volta seguinte.
+    await act(async () => void (await new Promise((ok) => setTimeout(ok, 0))));
+    const fundo = janela().previousElementSibling as HTMLElement;
+    expect(fundo).toHaveClass("fixed", "inset-0");
+    await act(async () => {
+      fireEvent.pointerDown(fundo, { button: 0, pointerType: "mouse" });
+      fireEvent.click(fundo);
+    });
+    expect(texto()).toHaveValue("Uma frase");
+    await clicar(within(janela()).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   describe("a lista de origens dentro da janela", () => {
     const abrirLista = async () => {
       const botao = within(janela()).getByRole("button", { name: "De onde veio" });

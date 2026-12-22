@@ -114,7 +114,8 @@ export function FormularioDaFrase({ origem, fixa, emJanela = false, paginas, onG
             Vira uma página própria{fixa && `, ligada a este ${origem?.kind === "livro" ? "livro" : "conteúdo"}`}. Dá para citar em qualquer nota.
           </p>
         )}
-        <Button type="button" variant="outline" size="sm" onClick={onFechar}>
+        {/* Fechar no meio da gravação levaria o que foi digitado, se ela falhasse. */}
+        <Button type="button" variant="outline" size="sm" disabled={guardando} onClick={onFechar}>
           Cancelar
         </Button>
         <Button type="submit" size="sm" disabled={vazia || guardando}>
