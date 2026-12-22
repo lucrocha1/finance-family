@@ -56,7 +56,7 @@ export const paraMovimento = (r: Linha): Movimento => ({
   descricao: descricaoDa(r.transactions),
 });
 
-const paraPonto = (r: Linha): PontoValor => ({
+export const paraPonto = (r: Linha): PontoValor => ({
   id: String(r.id ?? ""),
   investment_id: String(r.investment_id ?? ""),
   valor_em: String(r.valor_em ?? ""),
@@ -64,6 +64,12 @@ const paraPonto = (r: Linha): PontoValor => ({
   origem: r.origem === "abertura" || r.origem === "resgate" ? r.origem : "manual",
   updated_at: String(r.updated_at ?? ""),
   transaction_id: texto(r.transaction_id),
+});
+
+export const paraFoto = (r: Linha): FotoValor => ({
+  investment_id: String(r.investment_id ?? ""),
+  snapshot_date: String(r.snapshot_date ?? ""),
+  value: num(r.value),
 });
 
 const paraRecorrencia = (r: Linha): Recorrencia => ({
@@ -127,11 +133,7 @@ export const useInvestimentos = (userId: string | undefined) => {
     setMovimentos(movRes.data.map(paraMovimento));
     setSemPontos(Boolean(pontosRes.error));
     setPontos(pontosRes.error ? [] : pontosRes.data.map(paraPonto));
-    setFotos(
-      fotosRes.error
-        ? []
-        : fotosRes.data.map((r) => ({ investment_id: String(r.investment_id ?? ""), snapshot_date: String(r.snapshot_date ?? ""), value: num(r.value) })),
-    );
+    setFotos(fotosRes.error ? [] : fotosRes.data.map(paraFoto));
     setRecorrencias(((recRes.data as Linha[] | null) ?? []).map(paraRecorrencia));
     setContas((contasRes.data as { id: string; name: string }[] | null) ?? []);
     setPlanejados((planRes.data as PlannedItemRow[] | null) ?? []);

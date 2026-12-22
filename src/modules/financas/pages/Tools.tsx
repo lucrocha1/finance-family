@@ -1,169 +1,97 @@
 import { useMemo, useState } from "react";
-import { Calculator, Coins, Percent, TrendingUp } from "lucide-react";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/base/PageHeader";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ptCurrency } from "@/lib/formatting";
+import { PageSkeleton } from "@/components/base/PageSkeleton";
+import { SegmentedControl } from "@/components/base/SegmentedControl";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/AuthContext";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { usePreferencia } from "@/hooks/usePreferencia";
+import { AVistaOuParcelado } from "@/modules/financas/components/ferramentas/AVistaOuParcelado";
+import { FaixaTaxa } from "@/modules/financas/components/ferramentas/FaixaTaxa";
+import { hojeLocalIso, numeroTaxa } from "@/modules/financas/components/ferramentas/formato";
+import { QuantoVaiRender } from "@/modules/financas/components/ferramentas/QuantoVaiRender";
+import { QuitarOuInvestir } from "@/modules/financas/components/ferramentas/QuitarOuInvestir";
+import { useFerramentas } from "@/modules/financas/hooks/useFerramentas";
+import { lerTaxa } from "@/modules/financas/lib/ferramentas";
+import { aporteMedio, rendimentoCarteira } from "@/modules/financas/lib/ferramentasCarteira";
 
-// Parse de número no formato brasileiro, desambiguando o ponto:
-//  - com vírgula presente: ponto = milhar, vírgula = decimal ("10.000,50").
-//  - só com ponto seguido de 1-2 casas: decimal ("1.5" = taxa 1,5%).
-//  - demais (ponto com 3 casas ou vários pontos): milhar ("10.000" = dez mil).
-// Antes, todo ponto virava milhar, então "1.5" no campo de taxa virava 15%.
-const parseBRNumber = (v: string) => {
-  const s = String(v).trim();
-  if (!s) return 0;
-  const normalized = s.includes(",")
-    ? s.replace(/\./g, "").replace(",", ".")
-    : /^-?\d+\.\d{1,2}$/.test(s)
-      ? s
-      : s.replace(/\./g, "");
-  return Number(normalized.replace(/[^0-9.-]/g, "")) || 0;
+// Ferramentas: três contas para decidir antes de gastar, com a mesma taxa ("Seu dinheiro rende").
+// Desenho: docs/superpowers/specs/2026-12-22-flow-financas-ferramentas-design.md.
+
+const ABAS = ["avista", "quitar", "render"] as const;
+type Aba = (typeof ABAS)[number];
+
+const NOMES: Record<Aba, { longo: string; curto: string }> = {
+  avista: { longo: "À vista ou parcelado", curto: "À vista?" },
+  quitar: { longo: "Quitar ou investir", curto: "Quitar?" },
+  render: { longo: "Quanto vai render", curto: "Render" },
 };
-const parseMonths = (v: string) => Math.min(Math.max(0, Math.floor(parseBRNumber(v))), 1200);
+const TAXA_INICIAL = "10";
 
 const ToolsPage = () => {
-  return (
-    <div className="space-y-5">
-      <PageHeader description="Calculadoras financeiras pra simular cenários antes de decidir." />
+  const { user } = useAuth();
+  const celular = useIsMobile();
+  const hojeIso = hojeLocalIso();
+  const { carregando, erro, dividas, investimentos, movimentos, pontos, fotos, recarregar } = useFerramentas(user?.id);
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <CompoundInterest />
-        <LoanSimulator />
+  const [abaGuardada, guardarAba] = usePreferencia<string>("flow.ferramentas.aba", "avista");
+  const aba: Aba = ABAS.find((a) => a === abaGuardada) ?? "avista";
+
+  const [taxaGuardada, guardarTaxa] = usePreferencia<string>("flow.ferramentas.taxa", TAXA_INICIAL);
+  const [textoTaxa, setTextoTaxa] = useState(() => numeroTaxa(lerTaxa(taxaGuardada) ?? Number(TAXA_INICIAL)));
+  const anoPct = lerTaxa(textoTaxa);
+  const mudarTaxa = (texto: string) => {
+    setTextoTaxa(texto);
+    const n = lerTaxa(texto);
+    if (n !== null) guardarTaxa(String(n));
+  };
+
+  const sugestao = useMemo(
+    () => (pontos && fotos ? rendimentoCarteira(investimentos, movimentos, pontos, fotos, hojeIso) : null),
+    [investimentos, movimentos, pontos, fotos, hojeIso],
+  );
+  const valorCarteira = useMemo(() => investimentos.reduce((soma, i) => soma + Math.round(i.current_value * 100), 0) / 100, [investimentos]);
+  const media = useMemo(() => aporteMedio(movimentos, hojeIso), [movimentos, hojeIso]);
+
+  if (carregando) return <PageSkeleton />;
+
+  // Quando a leitura volta depois de um erro, as contas que partem dos dados recomeçam com eles.
+  const leitura = erro ? "erro" : "ok";
+
+  return (
+    <div className="space-y-4">
+      <PageHeader description="Contas para decidir antes de gastar, partindo dos seus números.">
+        <SegmentedControl
+          aria-label="Conta"
+          value={aba}
+          onChange={guardarAba}
+          options={ABAS.map((a) => ({ value: a, label: celular ? NOMES[a].curto : NOMES[a].longo }))}
+        />
+      </PageHeader>
+
+      <FaixaTaxa texto={textoTaxa} onTexto={mudarTaxa} sugestao={sugestao} />
+
+      {erro && (
+        <div role="alert" className="glass flex flex-wrap items-center justify-between gap-3 rounded-xl px-4.5 py-3">
+          <p className="text-sm text-muted-foreground">Não deu para ler seus investimentos e dívidas. As contas funcionam com o que você digitar.</p>
+          <Button variant="outline" className="h-10 rounded-full px-4" onClick={() => void recarregar()}>
+            Tentar de novo
+          </Button>
+        </div>
+      )}
+
+      {/* As três ficam montadas: trocar de aba não apaga o que foi digitado. */}
+      <div hidden={aba !== "avista"}>
+        <AVistaOuParcelado anoPct={anoPct} />
+      </div>
+      <div hidden={aba !== "quitar"}>
+        <QuitarOuInvestir key={leitura} anoPct={anoPct} dividas={dividas} hojeIso={hojeIso} semLeitura={erro} />
+      </div>
+      <div hidden={aba !== "render"}>
+        <QuantoVaiRender key={leitura} anoPct={anoPct} valorCarteira={valorCarteira} aporteMedio={media} hojeIso={hojeIso} />
       </div>
     </div>
-  );
-};
-
-// Juros compostos: aporte inicial + aporte mensal + taxa + período
-const CompoundInterest = () => {
-  const [initial, setInitial] = useState("1000");
-  const [monthly, setMonthly] = useState("500");
-  const [rate, setRate] = useState("1");
-  const [months, setMonths] = useState("12");
-
-  const result = useMemo(() => {
-    const P = parseBRNumber(initial);
-    const PMT = parseBRNumber(monthly);
-    const i = parseBRNumber(rate) / 100;
-    const n = parseMonths(months); // limitado a 1200 meses (100 anos) p/ não travar a UI
-
-    let total = P;
-    let invested = P;
-    for (let m = 0; m < n; m++) {
-      total = total * (1 + i) + PMT;
-      invested += PMT;
-    }
-    const earnings = total - invested;
-    return { total, invested, earnings };
-  }, [initial, monthly, rate, months]);
-
-  return (
-    <Card className="rounded-xl border-border bg-card">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <TrendingUp className="h-4 w-4 text-primary" />
-          Juros Compostos
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">Quanto rende um aporte mensal por X meses a Y% ao mês.</p>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1.5">
-            <Label className="text-xs">Aporte inicial (R$)</Label>
-            <Input value={initial} onChange={(e) => setInitial(e.target.value)} inputMode="decimal" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Aporte mensal (R$)</Label>
-            <Input value={monthly} onChange={(e) => setMonthly(e.target.value)} inputMode="decimal" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Taxa (% ao mês)</Label>
-            <Input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Período (meses)</Label>
-            <Input value={months} onChange={(e) => setMonths(e.target.value)} inputMode="numeric" />
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2 pt-2">
-          <div className="rounded-lg border border-border bg-secondary/30 p-3">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Investido</p>
-            <p className="text-sm font-bold tabular-nums">{ptCurrency.format(result.invested)}</p>
-          </div>
-          <div className="rounded-lg border border-border bg-secondary/30 p-3">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Juros</p>
-            <p className="text-sm font-bold tabular-nums text-success">{ptCurrency.format(result.earnings)}</p>
-          </div>
-          <div className="rounded-lg border border-border bg-primary/10 p-3">
-            <p className="text-[10px] uppercase tracking-wide text-primary">Total</p>
-            <p className="text-sm font-bold tabular-nums text-primary">{ptCurrency.format(result.total)}</p>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
-
-// Simulador de empréstimo (Tabela Price simplificada)
-const LoanSimulator = () => {
-  const [principal, setPrincipal] = useState("10000");
-  const [rate, setRate] = useState("2");
-  const [months, setMonths] = useState("12");
-
-  const result = useMemo(() => {
-    const P = parseBRNumber(principal);
-    const i = parseBRNumber(rate) / 100;
-    const n = parseMonths(months);
-    if (P <= 0 || n <= 0) return { installment: 0, total: 0, interest: 0 };
-    if (i === 0) return { installment: P / n, total: P, interest: 0 };
-    const installment = (P * i * Math.pow(1 + i, n)) / (Math.pow(1 + i, n) - 1);
-    const total = installment * n;
-    return { installment, total, interest: total - P };
-  }, [principal, rate, months]);
-
-  return (
-    <Card className="rounded-xl border-border bg-card">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Coins className="h-4 w-4 text-warning" />
-          Simulador de Empréstimo
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">Tabela Price: parcela fixa por N meses a taxa Y% a.m.</p>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="space-y-1.5">
-            <Label className="text-xs">Valor (R$)</Label>
-            <Input value={principal} onChange={(e) => setPrincipal(e.target.value)} inputMode="decimal" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Taxa (% a.m.)</Label>
-            <Input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Parcelas</Label>
-            <Input value={months} onChange={(e) => setMonths(e.target.value)} inputMode="numeric" />
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2 pt-2">
-          <div className="rounded-lg border border-border bg-secondary/30 p-3">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Parcela</p>
-            <p className="text-sm font-bold tabular-nums">{ptCurrency.format(result.installment)}</p>
-          </div>
-          <div className="rounded-lg border border-border bg-secondary/30 p-3">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Juros total</p>
-            <p className="text-sm font-bold tabular-nums text-destructive">{ptCurrency.format(result.interest)}</p>
-          </div>
-          <div className="rounded-lg border border-border bg-primary/10 p-3">
-            <p className="text-[10px] uppercase tracking-wide text-primary">Total</p>
-            <p className="text-sm font-bold tabular-nums text-primary">{ptCurrency.format(result.total)}</p>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
   );
 };
 
