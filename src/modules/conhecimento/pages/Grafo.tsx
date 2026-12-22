@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePreferencia } from "@/hooks/usePreferencia";
 import { cn } from "@/lib/utils";
+import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
 import { FormaDoTipo } from "../components/FormaDoTipo";
 import { Grafo, type ControlesDoGrafo } from "../components/grafo/Grafo";
 import { LateralDoGrafo } from "../components/LateralDoGrafo";
@@ -40,7 +41,7 @@ const tiposVisiveis = (escondidos: string): Set<TipoDePagina> => {
 
 const GrafoPage = () => {
   const navigate = useNavigate();
-  const { paginas, links, loading, criar, previa } = usePaginas();
+  const { paginas, links, loading, erro, criar, previa, recarregar } = usePaginas();
   const [modoSalvo, salvarModo] = usePreferencia<string>("flow.conhecimento.grafo.modo", "tudo");
   const [escondidos, salvarEscondidos] = usePreferencia<string>("flow.conhecimento.grafo.escondidos", "");
   const [niveis, setNiveis] = useState<1 | 2>(1);
@@ -119,6 +120,7 @@ const GrafoPage = () => {
   };
 
   if (loading) return <PageSkeleton />;
+  if (erro) return <FalhaAoCarregar onTentar={recarregar} />;
 
   if (paginas.length === 0) {
     return (

@@ -101,6 +101,22 @@ const Endereco = () => {
 
 const no = (titulo: string) => screen.queryByRole("button", { name: new RegExp(`^${titulo},`) });
 
+/** A leitura das páginas falhou: a tela diz isso, sem o vazio dela, e "Tentar de novo" lê outra vez. */
+async function confereFalhaAoLer(renderizar: () => unknown, vazio: string) {
+  let terminar!: () => void;
+  const api = mockPaginas({ paginas: [], links: [], erro: true, recarregar: vi.fn(() => new Promise<void>((ok) => (terminar = ok))) });
+  renderizar();
+  expect(screen.getByText("Não deu para carregar")).toBeInTheDocument();
+  expect(screen.queryByText(vazio)).not.toBeInTheDocument();
+  expect(api.recarregar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+  expect(api.recarregar).toHaveBeenCalledTimes(1);
+  // Enquanto lê, o botão espera; se falhar de novo, volta.
+  expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
+  await act(async () => terminar());
+  expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+}
+
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
@@ -351,6 +367,8 @@ describe("Grafo", () => {
     expect(screen.getByRole("complementary")).not.toHaveTextContent("Curso X");
   });
 
+  it("falha ao ler não parece um grafo vazio", () => confereFalhaAoLer(renderizar, "Nada no grafo ainda"));
+
   it("carregando mostra o esqueleto", () => {
     mockPaginas({ loading: true });
     const { container } = renderizar();
@@ -468,6 +486,8 @@ describe("Notas", () => {
     expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
     expect(screen.queryByText("Nenhuma página com esses filtros.")).not.toBeInTheDocument();
   });
+
+  it("falha ao ler não diz que não há notas", () => confereFalhaAoLer(renderizar, "Nenhuma nota ainda"));
 
   it("busca sem resultado diz que nada foi encontrado", async () => {
     vi.useFakeTimers();
@@ -662,6 +682,8 @@ describe("Aprendizado", () => {
     await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/aprendizado/novo"));
     expect(screen.getByTestId("estado")).toHaveTextContent('{"focoNoTitulo":true}');
   });
+
+  it("falha ao ler não diz que não há conteúdos", () => confereFalhaAoLer(renderizar, "Nenhum conteúdo ainda"));
 
   it("sem conteúdos mostra o vazio", () => {
     mockPaginas({ paginas: [NOTA], links: [] });
@@ -1069,6 +1091,20 @@ describe("Página", () => {
     fireEvent.click(secao);
     expect(secao).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Beta cita a Alfa aqui")).toBeInTheDocument();
+  });
+
+  it("sem as citações, a lateral diz que não deu para carregar em vez de dizer que ninguém cita", () => {
+    mockCitacoes({ erro: true });
+    mockPagina();
+    const { unmount } = renderizar();
+    const secao = within(lateral()).getByRole("region", { name: "Citado em" });
+    expect(secao).toHaveTextContent("Não deu para carregar as citações.");
+    expect(lateral()).not.toHaveTextContent("Citado em · 0");
+    expect(lateral()).not.toHaveTextContent("Nenhuma página cita esta ainda.");
+    unmount();
+    mockCitacoes();
+    renderizar();
+    expect(within(lateral()).getByRole("region", { name: "Citado em · 0" })).toHaveTextContent("Nenhuma página cita esta ainda.");
   });
 
   it("excluir avisa quantas citam", async () => {

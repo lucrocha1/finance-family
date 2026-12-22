@@ -55,14 +55,15 @@ import type { Pagina, PaginaResumo, TipoDePagina } from "../lib/tipos";
 const BOTAO_NA_CAPA =
   "h-8 rounded-full border border-white/10 bg-background/70 px-3 text-xs font-medium text-foreground backdrop-blur-sm transition-colors hover:bg-background/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
-/** `frases`: as que vieram desta página. */
-function avisoDeExclusao(kind: TipoDePagina, citam: number, frases: number): string {
+/** `frases`: as que vieram desta página. `conferido`: a lista e as citações foram lidas, e um zero é zero. */
+function avisoDeExclusao(kind: TipoDePagina, citam: number, frases: number, conferido: boolean): string {
   if (kind === "frase" && citam > 0) {
     return citam === 1
       ? "1 página cita esta frase. Nela fica só o nome, sem o texto."
       : `${citam} páginas citam esta frase. Nelas fica só o nome, sem o texto.`;
   }
   const avisos: string[] = [];
+  if (citam === 0 && !conferido) avisos.push(`Não deu para conferir quem cita esta ${kind === "frase" ? "frase" : "página"}.`);
   if (citam === 1) avisos.push("1 página cita esta. Os links dela ficam sem destino.");
   if (citam > 1) avisos.push(`${citam} páginas citam esta. Os links delas ficam sem destino.`);
   if (frases === 1) avisos.push("1 frase fica sem a origem e guarda o autor.");
@@ -118,7 +119,9 @@ const PaginaPage = () => {
     pagina, naoExiste, erroAoCarregar, estado, versaoDoTexto, conflito,
     mudarTexto, mudarFrase, sairDaFrase, salvarAgora, renomear, atualizar, mudarTipo, excluir, resolverConflito, recarregar,
   } = usePagina(id);
-  const { paginas, links, loading: carregandoPaginas, criar, previa, recarregar: recarregarPaginas } = usePaginas();
+  const {
+    paginas, links, loading: carregandoPaginas, erro: erroNasPaginas, criar, previa, recarregar: recarregarPaginas,
+  } = usePaginas();
   const { assuntos, criar: criarAssunto } = useAssuntos();
   const { urlDe, enviar, apagar } = useArquivos();
   const citacoes = useCitacoes(pagina ? { id: pagina.id, title: pagina.title } : null);
@@ -359,8 +362,10 @@ const PaginaPage = () => {
   const frase = pagina.kind === "frase";
   // A capa do livro fica no cabeçalho dele, e a frase não tem capa (o banco recusa).
   const capaNoTopo = !livro && !frase;
-  // Enquanto as citações carregam, conta pelos links já lidos (as frases que vieram daqui não são citações).
-  const citam = citacoes.loading ? (citacoesPorTitulo.get(normalizarTitulo(titulo)) ?? 0) : citacoes.citadoEm.length;
+  // Sem as citações, conta pelos links já lidos (as frases que vieram daqui não são citações).
+  const leuCitacoes = !citacoes.loading && !citacoes.erro;
+  const citam = leuCitacoes ? citacoes.citadoEm.length : (citacoesPorTitulo.get(normalizarTitulo(titulo)) ?? 0);
+  const conferido = leuCitacoes && !carregandoPaginas && !erroNasPaginas;
   const frasesDaqui = todas.filter((p) => p.source_note_id === pagina.id).length;
   const escolherCapa = () => seletorDeCapa.current?.click();
   const tituloDaPagina = (
@@ -527,6 +532,7 @@ const PaginaPage = () => {
               key={`frases:${pagina.id}`}
               origem={pagina}
               paginas={todas}
+              erro={erroNasPaginas}
               citacoes={citacoesPorTitulo}
               onGuardar={guardarFrase}
               onAbrir={abrirPagina}
@@ -545,6 +551,7 @@ const PaginaPage = () => {
         citadoEm={citacoes.citadoEm}
         mencoes={citacoes.mencoes}
         carregandoCitacoes={citacoes.loading}
+        erroNasCitacoes={citacoes.erro}
         onLigar={ligarMencao}
         ligaPara={ligaPara}
         semDestino={semDestino}
@@ -557,7 +564,7 @@ const PaginaPage = () => {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir «{pagina.title}»?</AlertDialogTitle>
-            <AlertDialogDescription>{avisoDeExclusao(pagina.kind, citam, frasesDaqui)}</AlertDialogDescription>
+            <AlertDialogDescription>{avisoDeExclusao(pagina.kind, citam, frasesDaqui, conferido)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={excluindo}>Voltar</AlertDialogCancel>

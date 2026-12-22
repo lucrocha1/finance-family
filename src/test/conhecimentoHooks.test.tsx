@@ -163,6 +163,79 @@ describe("usePaginas: leitura e prévia", () => {
   });
 });
 
+describe("usePaginas: falha ao ler as páginas", () => {
+  const falha = { data: null, error: { code: "500" } };
+  const falhar = (tabela: string) => (c: Chamada) => (c.table === tabela && c.op === "select" ? falha : null);
+  /** Guarda o que cada desenho mostrou: um aviso que pisca também conta. */
+  const abrir = () => {
+    const vistos: { loading: boolean; erro: boolean }[] = [];
+    const tela = renderHook(() => {
+      const p = usePaginas();
+      vistos.push({ loading: p.loading, erro: p.erro });
+      return p;
+    });
+    return { ...tela, vistos };
+  };
+
+  it("diz que falhou junto com o fim do carregando, e recarregar com sucesso tira", async () => {
+    db.rows = { notes: [pagina()] };
+    db.responder = falhar("notes");
+    const { result, vistos } = abrir();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.erro).toBe(true);
+    // Nem "falhou" enquanto carrega, nem um instante de lista vazia sem o aviso.
+    expect(vistos.filter((v) => v.loading === v.erro)).toEqual([]);
+
+    await act(async () => {
+      await result.current.recarregar();
+    });
+    expect(result.current.erro).toBe(true);
+    db.responder = null;
+    await act(async () => {
+      await result.current.recarregar();
+    });
+    expect(result.current.erro).toBe(false);
+    expect(result.current.paginas).toHaveLength(1);
+  });
+
+  it("com a leitura boa, nunca diz que falhou; as ligações falharem não esconde as páginas", async () => {
+    db.rows = { notes: [pagina()] };
+    db.responder = falhar("note_links");
+    const { result, vistos } = abrir();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(vistos.some((v) => v.erro)).toBe(false);
+    expect(result.current.paginas).toHaveLength(1);
+  });
+
+  it("falha depois de uma leitura boa mantém a lista e não diz que falhou", async () => {
+    db.rows = { notes: [pagina()] };
+    const { result, vistos } = abrir();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    db.responder = falhar("notes");
+    await act(async () => {
+      await result.current.recarregar();
+    });
+    expect(toastError).toHaveBeenCalledWith("Não deu para carregar as páginas.");
+    expect(result.current.paginas).toHaveLength(1);
+    expect(vistos.some((v) => v.erro)).toBe(false);
+  });
+
+  it("a leitura antiga que falha por último não fala mais nada", async () => {
+    db.rows = { notes: [pagina()] };
+    let falharAPrimeira!: (v: unknown) => void;
+    const primeira = new Promise((r) => (falharAPrimeira = r));
+    let n = 0;
+    db.responder = (c) => (c.table === "notes" && ++n === 1 ? primeira : null);
+    const { result } = abrir();
+    await act(async () => {
+      await result.current.recarregar();
+    });
+    await act(async () => falharAPrimeira(falha));
+    expect(result.current).toMatchObject({ loading: false, erro: false });
+    expect(result.current.paginas).toHaveLength(1);
+  });
+});
+
 describe("usePaginas: correções", () => {
   it("nota nasce sem status", async () => {
     const { result } = renderHook(() => usePaginas());

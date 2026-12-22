@@ -10,6 +10,8 @@ import { FormularioDaFrase } from "./FormularioDaFrase";
 type Props = {
   origem: Pagina;
   paginas: Pagina[];
+  /** A lista de páginas não foi lida: as frases que faltam aqui podem existir. */
+  erro: boolean;
   /** Quantas páginas citam cada título (normalizado). */
   citacoes: Map<string, number>;
   onGuardar(d: DadosDaFrase): Promise<boolean>;
@@ -18,7 +20,7 @@ type Props = {
 
 // As frases que vieram deste livro ou conteúdo, na ordem da página. Uma nota só tem frases se já foi
 // conteúdo: elas continuam aqui, mas uma nota não ganha frases novas.
-export function FrasesDaOrigem({ origem, paginas, citacoes, onGuardar, onAbrir }: Props) {
+export function FrasesDaOrigem({ origem, paginas, erro, citacoes, onGuardar, onAbrir }: Props) {
   const idDoTitulo = useId();
   const [aberto, setAberto] = useState(false);
   const botao = useRef<HTMLButtonElement>(null);
@@ -35,7 +37,8 @@ export function FrasesDaOrigem({ origem, paginas, citacoes, onGuardar, onAbrir }
     <section aria-labelledby={idDoTitulo} className="flex flex-col gap-2.5">
       <div className="flex min-h-9 items-center justify-between gap-2.5">
         <h3 id={idDoTitulo} className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {nota ? "Frases desta nota" : origem.kind === "livro" ? "Frases deste livro" : "Frases deste conteúdo"} · {frases.length}
+          {nota ? "Frases desta nota" : origem.kind === "livro" ? "Frases deste livro" : "Frases deste conteúdo"}
+          {!erro && ` · ${frases.length}`}
         </h3>
         {!nota && (
           <Button ref={botao} type="button" variant="outline" size="sm" aria-expanded={aberto} onClick={() => setAberto(true)}>
@@ -45,6 +48,7 @@ export function FrasesDaOrigem({ origem, paginas, citacoes, onGuardar, onAbrir }
         )}
       </div>
       {!nota && aberto && <FormularioDaFrase origem={origem} fixa paginas={paginas} onGuardar={onGuardar} onFechar={fechar} />}
+      {erro && <p className="text-xs text-muted-foreground">Não deu para carregar as frases.</p>}
       {frases.length > 0 && (
         <ul className="flex flex-col gap-2.5">
           {frases.map((f) => {

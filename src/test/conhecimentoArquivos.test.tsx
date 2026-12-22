@@ -6,6 +6,7 @@ const db = vi.hoisted(() => ({
   calls: [] as Chamada[],
   rows: {} as Record<string, Record<string, unknown>[]>,
   atualizar: null as null | ((c: Chamada) => unknown),
+  falhar: null as null | ((c: Chamada) => boolean),
   rpc: vi.fn(),
   signed: vi.fn(),
   upload: vi.fn(),
@@ -24,7 +25,8 @@ vi.mock("@/integrations/supabase/client", () => {
         if (prop === "then") {
           return (resolve: (v: unknown) => void, reject: (e: unknown) => void) => {
             let r: unknown;
-            if (c.op === "update" && db.atualizar) r = db.atualizar(c);
+            if (db.falhar?.(c)) r = { data: null, error: { code: "500" } };
+            else if (c.op === "update" && db.atualizar) r = db.atualizar(c);
             else if (c.op === "select") {
               let linhas = db.rows[table] ?? [];
               for (const [k, v] of Object.entries(c.filters)) {
@@ -72,6 +74,7 @@ beforeEach(() => {
   db.calls = [];
   db.rows = {};
   db.atualizar = null;
+  db.falhar = null;
   auth.user = { id: "u1" };
   db.rpc.mockReset();
   db.signed.mockReset();
@@ -290,6 +293,77 @@ describe("useCitacoes", () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(db.rpc.mock.calls.length).toBe(antes + 1);
     expect(result.current.loading).toBe(false);
+  });
+
+  describe("falha ao ler", () => {
+    const LINHAS = {
+      note_links: [{ from_note_id: "p2", to_title: "ideia central" }],
+      notes: [{ id: "p2", title: "Outra página", kind: "nota", content: "Ver [[Ideia Central]] e depois." }],
+    };
+    const semRede = (c: Chamada) => c.table === "note_links";
+    /** Abre e guarda o que cada desenho mostrou. */
+    const abrir = async (opcoes?: Parameters<typeof useCitacoes>[1]) => {
+      const vistos: { loading: boolean; erro: boolean }[] = [];
+      const tela = renderHook(({ p }) => {
+        const c = useCitacoes(p, opcoes);
+        vistos.push({ loading: c.loading, erro: c.erro });
+        return c;
+      }, { initialProps: { p: pagina } });
+      await waitFor(() => expect(tela.result.current.loading).toBe(false));
+      return { ...tela, vistos };
+    };
+    beforeEach(() => {
+      db.rows = structuredClone(LINHAS);
+      db.rpc.mockResolvedValue({ data: [], error: null });
+    });
+
+    it("diz que falhou junto com o fim do carregando, e reler com sucesso tira", async () => {
+      db.falhar = semRede;
+      const { result, vistos } = await abrir();
+      expect(result.current).toMatchObject({ erro: true, citadoEm: [] });
+      expect(vistos.filter((v) => v.loading === v.erro)).toEqual([]);
+      db.falhar = null;
+      await act(async () => {
+        await result.current.recarregar();
+      });
+      expect(result.current.erro).toBe(false);
+      expect(result.current.citadoEm).toHaveLength(1);
+    });
+
+    it("falha ao reler a mesma página mantém o que estava na tela", async () => {
+      const { result, vistos } = await abrir();
+      db.falhar = semRede;
+      await act(async () => {
+        await result.current.recarregar();
+      });
+      expect(toastError).toHaveBeenCalledWith("Não deu para carregar as citações.");
+      expect(result.current.citadoEm).toHaveLength(1);
+      expect(vistos.some((v) => v.erro)).toBe(false);
+    });
+
+    it("na página seguinte, a falha não deixa na tela quem cita a anterior", async () => {
+      const { result, rerender } = await abrir();
+      expect(result.current.citadoEm).toHaveLength(1);
+      db.falhar = semRede;
+      rerender({ p: { id: "p7", title: "Sétima" } });
+      await waitFor(() => expect(result.current.erro).toBe(true));
+      expect(result.current).toMatchObject({ loading: false, citadoEm: [], mencoes: [] });
+      // De volta à primeira, começa de novo: sem o aviso da outra.
+      db.falhar = null;
+      rerender({ p: pagina });
+      expect(result.current).toMatchObject({ loading: true, erro: false });
+      await waitFor(() => expect(result.current.citadoEm).toHaveLength(1));
+      expect(result.current.erro).toBe(false);
+    });
+
+    it("sem pedir as menções, não as lê nem depende delas", async () => {
+      db.rpc.mockResolvedValue({ data: null, error: { code: "500" } });
+      const { result } = await abrir({ mencoes: false });
+      expect(result.current).toMatchObject({ erro: false, mencoes: [] });
+      expect(result.current.citadoEm).toHaveLength(1);
+      expect(db.rpc).not.toHaveBeenCalled();
+      expect(toastError).not.toHaveBeenCalled();
+    });
   });
 });
 

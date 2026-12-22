@@ -12,7 +12,7 @@ type Props = {
   frase: Pagina;
   origem: Pagina | null;
   assunto: string | null;
-  /** Em quantas páginas ela é citada, como no cartão: vale até os trechos chegarem. */
+  /** Em quantas páginas ela é citada, como no cartão: vale até os trechos chegarem, ou se eles falharem. */
   citam: number;
 };
 
@@ -33,14 +33,14 @@ function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 // dela. Quem usa a monta de novo a cada frase (`key`): os trechos de uma não aparecem na outra.
 export function LateralDaFrase({ frase, origem, assunto, citam }: Props) {
   const painel = useRef<HTMLElement>(null);
-  const { citadoEm, loading } = useCitacoes({ id: frase.id, title: frase.title });
+  const { citadoEm, loading, erro } = useCitacoes({ id: frase.id, title: frase.title }, { mencoes: false });
 
   // Numa janela estreita a lateral fica embaixo dos cartões: escolher leva até ela.
   useEffect(() => {
     painel.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
-  const total = loading ? citam : citadoEm.length || citam;
+  const total = loading || erro ? citam : citadoEm.length;
   return (
     <>
       <section ref={painel} aria-label="Frase" className={cn(PAINEL, "gap-3 p-4.5")}>
@@ -73,7 +73,7 @@ export function LateralDaFrase({ frase, origem, assunto, citam }: Props) {
         <h2 className={ROTULO}>Citada em · {total}</h2>
         {loading || citadoEm.length === 0 ? (
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {loading ? "Carregando…" : citam > 0 ? "Não deu para carregar quem cita." : "Ainda não citada em nenhuma página."}
+            {loading ? "Carregando…" : erro ? "Não deu para carregar quem cita." : "Ainda não citada em nenhuma página."}
           </p>
         ) : (
           citadoEm.map((c) => (

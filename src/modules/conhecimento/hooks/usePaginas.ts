@@ -26,6 +26,9 @@ export function usePaginas() {
   const [links, setLinks] = useState<Link[]>([]);
   const [lePaginas, setLePaginas] = useState(false);
   const [leLinks, setLeLinks] = useState(false);
+  // A leitura das páginas falhou e nenhuma deu certo ainda: sem isso, a lista vazia pareceria "não há nada".
+  const [erro, setErro] = useState(false);
+  const leu = useRef(false);
   const pedidoPaginas = useRef(0);
   const pedidoLinks = useRef(0);
   const previas = useRef(new Map<string, Previa>());
@@ -46,7 +49,11 @@ export function usePaginas() {
     ]);
     if (a === pedidoPaginas.current) {
       if (p.error) toast.error("Não deu para carregar as páginas.");
-      else mudar(() => [...p.data].sort((x, y) => y.updated_at.localeCompare(x.updated_at)));
+      else {
+        leu.current = true;
+        mudar(() => [...p.data].sort((x, y) => y.updated_at.localeCompare(x.updated_at)));
+      }
+      setErro(!leu.current);
       setLePaginas(true);
     }
     if (b === pedidoLinks.current) {
@@ -163,5 +170,5 @@ export function usePaginas() {
 
   const loading = useMemo(() => !(lePaginas && leLinks), [lePaginas, leLinks]);
 
-  return { paginas, links, loading, criar, atualizar, buscar, previa, recarregar };
+  return { paginas, links, loading, erro, criar, atualizar, buscar, previa, recarregar };
 }

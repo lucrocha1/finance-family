@@ -15,6 +15,7 @@ import { CampoDeBusca } from "../components/CampoDeBusca";
 import { CapaDoLivro } from "../components/CapaDoLivro";
 import { ChipDeFiltro } from "../components/ChipDeFiltro";
 import { ContadorDeLivros } from "../components/ContadorDeLivros";
+import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
 import { LivroNaEstante, ResumoDoLivro } from "../components/LivroNaEstante";
 import { MenuDeAssuntos } from "../components/MenuDeAssuntos";
 import { NovoLivroDialog } from "../components/NovoLivroDialog";
@@ -43,7 +44,7 @@ const PONTO = { warning: "bg-warning", data: "bg-data", success: "bg-success" } 
 
 const LivrosPage = () => {
   const mobile = useIsMobile();
-  const { paginas, loading, criar, atualizar } = usePaginas();
+  const { paginas, loading, erro, criar, atualizar, recarregar } = usePaginas();
   const { assuntos, renomear, apagar, reordenar } = useAssuntos();
   const { urlDe } = useArquivos();
   const [vistaSalva, salvarVista] = usePreferencia<string>(CHAVE_VISTA, "estante");
@@ -84,6 +85,7 @@ const LivrosPage = () => {
   );
 
   if (loading) return <PageSkeleton />;
+  if (erro) return <FalhaAoCarregar onTentar={recarregar} />;
 
   const botaoNovo = (
     <Button className="rounded-full" onClick={() => setNovoAberto(true)}>

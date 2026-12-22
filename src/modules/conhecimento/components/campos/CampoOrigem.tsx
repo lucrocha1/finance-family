@@ -45,7 +45,8 @@ export function CampoOrigem({ valor, paginas, emJanela = false, onEscolher }: Pr
               <span className="truncate">{atual.title}</span>
             </span>
           ) : (
-            <span className="text-faint">Vazio</span>
+            // A origem existe, mas a lista ainda não chegou (ou falhou): "Vazio" diria que não há.
+            <span className="text-faint">{valor ? "…" : "Vazio"}</span>
           )}
         </button>
       </PopoverTrigger>

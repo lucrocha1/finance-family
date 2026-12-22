@@ -22,6 +22,7 @@ type Props = {
   citadoEm: Citacao[];
   mencoes: Citacao[];
   carregandoCitacoes: boolean;
+  erroNasCitacoes: boolean;
   onLigar(id: string): Promise<boolean>;
   ligaPara: PaginaResumo[];
   /** Títulos citados no texto que não são de nenhuma página. */
@@ -130,9 +131,16 @@ export function LateralDaPagina(props: Props) {
         </div>
       </Secao>
 
-      <Secao key="citado-em" titulo={`Citado em · ${citadoEm.length}`} recolhivel={recolhivel}>
+      {/* Sem a leitura não há contagem: no celular, a seção fechada mostra só o título. */}
+      <Secao key="citado-em" titulo={props.erroNasCitacoes ? "Citado em" : `Citado em · ${citadoEm.length}`} recolhivel={recolhivel}>
         {citadoEm.length === 0 ? (
-          <p className={DICA}>{props.carregandoCitacoes ? "Carregando…" : "Nenhuma página cita esta ainda."}</p>
+          <p className={DICA}>
+            {props.carregandoCitacoes
+              ? "Carregando…"
+              : props.erroNasCitacoes
+                ? "Não deu para carregar as citações."
+                : "Nenhuma página cita esta ainda."}
+          </p>
         ) : (
           citadoEm.map((c) => (
             <button

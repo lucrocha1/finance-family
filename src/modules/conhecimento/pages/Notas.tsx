@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePreferencia } from "@/hooks/usePreferencia";
+import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
 import { useAssuntos } from "../hooks/useAssuntos";
 import { usePaginas } from "../hooks/usePaginas";
 import { caminhoDaPagina, TIPO_LABEL } from "../lib/nomes";
@@ -34,7 +35,7 @@ function quandoMudou(iso: string): string {
 
 const NotasPage = () => {
   const navigate = useNavigate();
-  const { paginas, links, loading, criar, buscar } = usePaginas();
+  const { paginas, links, loading, erro, criar, buscar, recarregar } = usePaginas();
   const { assuntos } = useAssuntos();
   const [vistaSalva, salvarVista] = usePreferencia<string>("flow.conhecimento.notas.vista", "notas");
   const vista: Vista = vistaSalva === "tudo" ? "tudo" : "notas";
@@ -107,6 +108,7 @@ const NotasPage = () => {
   };
 
   if (loading) return <PageSkeleton />;
+  if (erro) return <FalhaAoCarregar onTentar={recarregar} />;
 
   const botaoNova = (
     <Button className="rounded-full" disabled={criando} onClick={() => void novaNota()}>

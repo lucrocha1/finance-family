@@ -25,6 +25,19 @@ vi.mock("@/modules/conhecimento/hooks/usePagina", () => ({ usePagina: vi.fn() })
 vi.mock("@/modules/conhecimento/hooks/useCitacoes", () => ({ useCitacoes: vi.fn() }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: vi.fn() }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// O banco, só para o useCitacoes de verdade (as menções sem link que falham).
+const banco = vi.hoisted(() => ({ linhas: {} as Record<string, unknown[]>, rpc: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => {
+  const ler = (tabela: string) => {
+    const consulta: Record<string, unknown> = {
+      then: (ok: (r: unknown) => void) => Promise.resolve({ data: banco.linhas[tabela] ?? [], error: null }).then(ok),
+    };
+    for (const metodo of ["select", "eq", "in"]) consulta[metodo] = () => consulta;
+    return consulta;
+  };
+  return { supabase: { from: ler, rpc: banco.rpc } };
+});
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
 vi.mock("@/modules/conhecimento/editor/EditorDeTexto", async () => {
   const React = await import("react");
   const EditorDeTexto = (props: Parameters<typeof EditorDeTexto_>[0]) =>
@@ -311,6 +324,16 @@ describe("Os cartões", () => {
     expect(screen.queryByText("Nenhuma frase ainda")).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
+
+  it("falha ao ler não diz que não há frases, e Tentar de novo lê outra vez", async () => {
+    const recarregar = vi.fn(async () => {});
+    mockPaginas([], [], { erro: true, recarregar });
+    renderizar();
+    expect(screen.getByText("Não deu para carregar")).toBeInTheDocument();
+    expect(screen.queryByText(/^Nenhuma frase/)).not.toBeInTheDocument();
+    await clicar(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(recarregar).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("A lateral", () => {
@@ -369,12 +392,35 @@ describe("A lateral", () => {
     expect(within(lateral()).getByRole("region", { name: "Citada em · 1" })).toHaveTextContent("Carregando…");
     unmount();
     // A leitura falhou (o aviso já saiu pelo hook).
-    mockCitacoes();
+    mockCitacoes({}, { erro: true });
     renderizar();
     fireEvent.click(cartao(/pouco tempo/));
     const citada = within(lateral()).getByRole("region", { name: "Citada em · 1" });
     expect(citada).not.toHaveTextContent("Ainda não citada");
     expect(citada).toHaveTextContent("Não deu para carregar quem cita.");
+  });
+
+  it("a leitura que deu certo e veio vazia não diz que falhou, mesmo com o cartão ainda contando uma", () => {
+    // A nota que a citava mudou depois que a lista foi lida.
+    mockPaginas(TUDO, [{ from_note_id: "n1", to_title: TEMPO.title.toLowerCase() }]);
+    renderizar();
+    fireEvent.click(cartao(/pouco tempo/));
+    expect(within(lateral()).getByRole("region", { name: "Citada em · 0" })).toHaveTextContent("Ainda não citada em nenhuma página.");
+  });
+
+  it("as menções sem link falharem não esconde quem cita", async () => {
+    const real = await vi.importActual<typeof import("@/modules/conhecimento/hooks/useCitacoes")>("@/modules/conhecimento/hooks/useCitacoes");
+    vi.mocked(useCitacoes).mockImplementation(real.useCitacoes);
+    banco.linhas = {
+      note_links: [{ from_note_id: "n1" }],
+      notes: [{ id: "n1", title: "Produtividade", kind: "nota", content: `A agenda cheia. ![[${TEMPO.title}]]` }],
+    };
+    banco.rpc.mockResolvedValue({ data: null, error: { code: "500" } });
+    renderizar();
+    fireEvent.click(cartao(/pouco tempo/));
+    expect(await within(lateral()).findByText("A agenda cheia.")).toBeInTheDocument();
+    expect(within(lateral()).getByRole("region", { name: "Citada em · 1" })).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("trocar de frase não deixa na tela quem cita a anterior", () => {
@@ -577,6 +623,16 @@ describe("A página da frase", () => {
     expect(screen.getByRole("textbox", { name: "Texto da página" })).toBeInTheDocument();
   });
 
+  it("sem a lista de páginas, De onde veio não diz Vazio: a origem existe, só não foi lida", async () => {
+    mockPaginas([], [], { erro: true });
+    const { unmount } = abrir();
+    expect(campo("De onde veio")).toHaveTextContent("…");
+    expect(campo("De onde veio")).not.toHaveTextContent("Vazio");
+    unmount();
+    abrir(SOLTA);
+    expect(campo("De onde veio")).toHaveTextContent("Vazio");
+  });
+
   it("o caminho mostra Frases › nome", () => {
     abrir();
     const caminho = screen.getByRole("navigation", { name: "Caminho" });
@@ -718,5 +774,16 @@ describe("A página da frase", () => {
     await clicar(within(aviso).getByRole("button", { name: "Excluir" }));
     expect(api.excluir).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(endereco()).toHaveTextContent(/^\/conhecimento\/frases$/));
+  });
+
+  it("excluir sem ter lido quem cita diz que não deu para conferir", async () => {
+    for (const falta of [{ erro: true }, { loading: true }]) {
+      mockCitacoes({}, falta);
+      const { unmount } = abrir();
+      const aviso = await abrirExcluir();
+      expect(aviso).toHaveTextContent("Não deu para conferir quem cita esta frase.");
+      expect(aviso).not.toHaveTextContent("Nenhuma página");
+      unmount();
+    }
   });
 });

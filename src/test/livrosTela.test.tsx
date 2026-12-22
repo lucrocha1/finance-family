@@ -55,10 +55,10 @@ const achado = (over: Partial<LivroAchado>): LivroAchado => ({
   chave: "/works/OL1W", edicao: "/books/OL1M", title: "O Poder do Hábito", author: "Charles Duhigg", ano: 2012, paginas: 408, capa: 77, ...over,
 });
 
-function mockPaginas(paginas: Pagina[] = TUDO) {
+function mockPaginas(paginas: Pagina[] = TUDO, over: Record<string, unknown> = {}) {
   const api = {
     paginas, links: [], loading: false, criar: vi.fn(async () => null), atualizar: vi.fn(async () => true),
-    buscar: vi.fn(async () => []), previa: vi.fn(async () => null), recarregar: vi.fn(async () => {}),
+    buscar: vi.fn(async () => []), previa: vi.fn(async () => null), recarregar: vi.fn(async () => {}), ...over,
   };
   vi.mocked(usePaginas).mockReturnValue(api as unknown as ReturnType<typeof usePaginas>);
   return api;
@@ -264,6 +264,17 @@ describe("Livros", () => {
     expect(screen.getByText("Nenhum livro ainda")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Novo livro" }));
     expect(screen.getByRole("dialog", { name: "Novo livro" })).toBeInTheDocument();
+  });
+
+  it("falha ao ler não diz que não há livros, e Tentar de novo lê outra vez", async () => {
+    const api = mockPaginas([], { erro: true });
+    renderizar();
+    expect(screen.getByText("Não deu para carregar")).toBeInTheDocument();
+    expect(screen.queryByText(/^Nenhum livro/)).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    });
+    expect(api.recarregar).toHaveBeenCalledTimes(1);
   });
 
   it("o menu abre os Assuntos", async () => {

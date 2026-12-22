@@ -9,6 +9,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { CampoDeBusca } from "../components/CampoDeBusca";
 import { CartaoDeFrase } from "../components/CartaoDeFrase";
 import { ChipDeFiltro } from "../components/ChipDeFiltro";
+import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
 import { FraseDoDia } from "../components/FraseDoDia";
 import { LateralDaFrase } from "../components/LateralDaFrase";
 import { NovaFraseDialog } from "../components/NovaFraseDialog";
@@ -32,7 +33,7 @@ const FILTROS: { valor: FiltroDeFrases; label: string }[] = [
 
 const FrasesPage = () => {
   const mobile = useIsMobile();
-  const { paginas, links, loading, criar } = usePaginas();
+  const { paginas, links, loading, erro, criar, recarregar } = usePaginas();
   const { assuntos } = useAssuntos();
   const [filtro, setFiltro] = useState<FiltroDeFrases>("todas");
   const [busca, setBusca] = useState("");
@@ -51,6 +52,7 @@ const FrasesPage = () => {
   const temOutra = useMemo(() => fraseDoDia(frases, hoje, passo + 1) !== doDia, [frases, hoje, passo, doDia]);
 
   if (loading) return <PageSkeleton />;
+  if (erro) return <FalhaAoCarregar onTentar={recarregar} />;
 
   const origemDe = (f: Pagina) => (f.source_note_id ? (porId.get(f.source_note_id) ?? null) : null);
   const citam = (f: Pagina) => citacoes.get(normalizarTitulo(f.title)) ?? 0;

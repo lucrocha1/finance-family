@@ -13,6 +13,7 @@ import { usePreferencia } from "@/hooks/usePreferencia";
 import { CampoDeBusca } from "../components/CampoDeBusca";
 import { CartaoDeConteudo } from "../components/CartaoDeConteudo";
 import { ChipDeFiltro } from "../components/ChipDeFiltro";
+import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
 import { MenuDeAssuntos } from "../components/MenuDeAssuntos";
 import { SecaoRecolhivel } from "../components/SecaoRecolhivel";
 import { TabelaDeConteudos } from "../components/TabelaDeConteudos";
@@ -38,7 +39,7 @@ const CHAVE_FECHADOS = "flow.conhecimento.aprendizado.fechados";
 const AprendizadoPage = () => {
   const navigate = useNavigate();
   const mobile = useIsMobile();
-  const { paginas, links, loading, criar, atualizar } = usePaginas();
+  const { paginas, links, loading, erro, criar, atualizar, recarregar } = usePaginas();
   const { assuntos, renomear, apagar, reordenar } = useAssuntos();
   const { urlDe } = useArquivos();
   const [vistaSalva, salvarVista] = usePreferencia<string>(CHAVE_VISTA, "assunto");
@@ -104,6 +105,7 @@ const AprendizadoPage = () => {
   };
 
   if (loading) return <PageSkeleton />;
+  if (erro) return <FalhaAoCarregar onTentar={recarregar} />;
 
   const botaoNovo = (
     <Button className="rounded-full" disabled={criando} onClick={() => void novoConteudo()}>

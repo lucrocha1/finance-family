@@ -89,7 +89,7 @@ const abrirParada = (p: PaginaCompleta, over: Record<string, unknown> = {}) =>
   } as unknown as ReturnType<typeof usePagina>);
 
 /** A lista de páginas: a criada entra nela, como no hook de verdade. */
-function mockPaginas(lista: Pagina[], links: Link[] = []) {
+function mockPaginas(lista: Pagina[], links: Link[] = [], over: Record<string, unknown> = {}) {
   const criar = vi.fn(async (n: NovaPagina): Promise<Pagina | null> => {
     const { title, ...campos } = n;
     return pagina({ ...campos, id: `nova-${criar.mock.calls.length}`, title: typeof title === "function" ? title([]) : title });
@@ -105,6 +105,7 @@ function mockPaginas(lista: Pagina[], links: Link[] = []) {
         if (nova) setPaginas((l) => [nova, ...l]);
         return nova;
       },
+      ...over,
     } as unknown as ReturnType<typeof usePaginas>;
   });
   return { criar };
@@ -543,6 +544,53 @@ describe("Página do livro", () => {
     expect(dialogo).toHaveTextContent("1 frase fica sem a origem");
   });
 
+  describe("excluir sem ter lido tudo só afirma a contagem que tem", () => {
+    const NAO_CONFERIU = "Não deu para conferir quem cita esta página.";
+    const NINGUEM = "Nenhuma página cita esta.";
+
+    it.each([
+      ["as citações falharam", {}, { erro: true }],
+      ["as citações carregam", {}, { loading: true }],
+      ["a lista falhou", { erro: true }, {}],
+      ["a lista carrega", { loading: true }, {}],
+    ])("%s", async (_, lista, citacoes) => {
+      mockPaginas([], [], lista);
+      mockCitacoes(citacoes);
+      mockPagina(inteira(LIVRO));
+      renderizar();
+      const dialogo = await abrirExcluir();
+      expect(dialogo).toHaveTextContent(NAO_CONFERIU);
+      expect(dialogo).not.toHaveTextContent(NINGUEM);
+      // Excluir continua valendo: o aviso informa, não impede.
+      expect(within(dialogo).getByRole("button", { name: "Excluir" })).toBeEnabled();
+    });
+
+    it("diz as frases que ficam sem a origem ao lado do que não conferiu", async () => {
+      mockPaginas([LIVRO, COLMEIA, MENTE]);
+      mockCitacoes({ erro: true });
+      mockPagina(inteira(LIVRO));
+      renderizar();
+      const dialogo = await abrirExcluir();
+      expect(dialogo).toHaveTextContent(`${NAO_CONFERIU} 2 frases ficam sem a origem e guardam o autor.`);
+    });
+
+    it("terminou de carregar com o aviso aberto: o texto passa a ser o certo", async () => {
+      mockPaginas([LIVRO]);
+      mockCitacoes({ loading: true });
+      abrirParada(inteira(LIVRO));
+      const { rerender } = render(arvore());
+      const dialogo = await abrirExcluir();
+      expect(dialogo).toHaveTextContent(NAO_CONFERIU);
+      mockCitacoes({ citadoEm: [{ id: "n1", title: "Alfa", kind: "nota", trecho: "" }] });
+      rerender(arvore());
+      expect(dialogo).toHaveTextContent("1 página cita esta. Os links dela ficam sem destino.");
+      expect(dialogo).not.toHaveTextContent(NAO_CONFERIU);
+      mockCitacoes();
+      rerender(arvore());
+      expect(dialogo).toHaveTextContent(NINGUEM);
+    });
+  });
+
   it("endereço de livro que não existe oferece ir para Livros", () => {
     vi.mocked(usePagina).mockReturnValue({ pagina: null, naoExiste: true } as unknown as ReturnType<typeof usePagina>);
     renderizar("/conhecimento/livros/x");
@@ -572,6 +620,23 @@ describe("Frases da origem", () => {
     expect(lista[2]).not.toHaveTextContent("p. ");
     await clicar(lista[0]);
     expect(endereco()).toHaveTextContent(/^\/conhecimento\/frases\/f2$/);
+  });
+
+  it("sem a lista de páginas, não diz que o livro tem 0 frases, e + Frase continua guardando", async () => {
+    const { criar } = mockPaginas([], [], { erro: true });
+    mockPagina(inteira(LIVRO));
+    const { unmount } = renderizar();
+    const secao = screen.getByRole("region", { name: "Frases deste livro" });
+    expect(secao).toHaveTextContent("Não deu para carregar as frases.");
+    await clicar(within(secao).getByRole("button", { name: "Frase" }));
+    fireEvent.change(screen.getByLabelText("A frase"), { target: { value: "Uma frase" } });
+    await clicar(screen.getByRole("button", { name: "Guardar frase" }));
+    expect(criar).toHaveBeenCalledTimes(1);
+    unmount();
+    // Numa nota, a falta das frases não é novidade: quase nenhuma tem.
+    mockPagina(inteira(NOTA));
+    renderizar("/conhecimento/notas/n1");
+    expect(screen.queryByRole("region", { name: /^Frases/ })).not.toBeInTheDocument();
   });
 
   it("citar no texto que está aberto já conta", () => {
