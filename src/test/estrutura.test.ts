@@ -128,3 +128,20 @@ it("CLAUDE.md explica os módulos", () => {
   expect(doc).not.toContain("`src/lib/cardColors.ts`");
   expect(doc).not.toContain("`src/pages/` — uma página por rota");
 });
+
+it("telas do Conhecimento ficam no módulo", () => {
+  for (const tela of ["Grafo", "Notas", "Aprendizado", "Pagina"]) {
+    expect(existsSync(`src/modules/conhecimento/pages/${tela}.tsx`), tela).toBe(true);
+  }
+  const app = read("src/App.tsx");
+  for (const rota of [
+    "/conhecimento/grafo",
+    "/conhecimento/notas",
+    "/conhecimento/notas/:id",
+    "/conhecimento/aprendizado",
+    "/conhecimento/aprendizado/:id",
+  ]) {
+    expect(app, rota).toContain(`path="${rota}"`);
+  }
+  expect(app).toContain('lazy(() => import("@/modules/conhecimento/pages/');
+});

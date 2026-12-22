@@ -365,7 +365,7 @@ O Markdown é o que o MCP e a importação vão ler e escrever. Cada bloco do ed
 | Bloco | Markdown |
 |---|---|
 | Títulos | `#`, `##`, `###` |
-| Tópicos, numerada | `- `, `1. ` (aninhados com 2 espaços) |
+| Tópicos, numerada | `- `, `1. ` (tópicos aninham com 2 espaços, a numerada com 3) |
 | Lista de tarefas | `- [ ] ` e `- [x] ` |
 | Negrito, itálico, riscado, código, realce | `**`, `*`, `~~`, `` ` ``, `==` |
 | Link para página | `[[Título]]`, `[[Título\|texto mostrado]]` |

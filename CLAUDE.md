@@ -1,7 +1,7 @@
 # Flow — sistema pessoal
 
 ## O que é
-Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app de finanças "Finance Family". O roteiro das fases está em `docs/roteiro.md`. Hoje existem os módulos Finanças, Metas (só a tela Metas do ano), Tarefas e Hábitos (com Métricas).
+Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app de finanças "Finance Family". O roteiro das fases está em `docs/roteiro.md`. Hoje existem os módulos Finanças, Metas (só a tela Metas do ano), Tarefas, Hábitos (com Métricas) e Conhecimento (Grafo, Notas e Aprendizado).
 
 É um sistema de uma pessoa só: não há família, membros nem cadastro aberto (novas contas ficam desligadas no Supabase). Os dados são isolados **por usuário** (RLS `user_id = auth.uid()`).
 
@@ -28,8 +28,9 @@ Sistema pessoal do Lucas (tarefas, notas, finanças e hábitos), nascido do app 
 O código é dividido por módulo (Finanças, Metas, Tarefas e Hábitos, e depois Notas...). Desenho: `docs/superpowers/specs/2026-12-16-flow-fundacao-codigo-design.md`. O teste `src/test/estrutura.test.ts` segura as regras abaixo.
 
 **Pastas:**
-- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje existem `src/modules/financas/`, `src/modules/metas/` (a tela Metas do ano, em `/metas`; o Orçamento ficou em Finanças, em `/goals`), `src/modules/tarefas/` (Tarefas em `/tarefas` e Projetos em `/tarefas/projetos`; as áreas são um filtro dentro dessas telas, sem tela própria; um projeto pode ter entregáveis, opcionais, que agrupam as tarefas dele) e `src/modules/habitos/` (Hábitos e Métricas, abaixo).
+- `src/modules/<módulo>/` — tudo o que é de um módulo só: `pages/` (as telas), `components/`, `lib/` (as regras), `hooks/`. Hoje existem `src/modules/financas/`, `src/modules/metas/` (a tela Metas do ano, em `/metas`; o Orçamento ficou em Finanças, em `/goals`), `src/modules/tarefas/` (Tarefas em `/tarefas` e Projetos em `/tarefas/projetos`; as áreas são um filtro dentro dessas telas, sem tela própria; um projeto pode ter entregáveis, opcionais, que agrupam as tarefas dele) `src/modules/habitos/` (Hábitos e Métricas, abaixo) e `src/modules/conhecimento/` (Grafo, Notas e Aprendizado, abaixo).
 - `src/modules/habitos/` — Hábitos (`/habitos`, no espaço Tarefas & Projetos, com a aba Meditar: cronômetro livre ou com tempo) e Métricas (`/metricas`: cronômetros de Trabalho e Estudo, minutos de meditação, gráfico da semana e as sessões do dia, que podem ser corrigidas ou lançadas à mão). Trabalho e estudo são só cronômetro, não hábitos. O `CronometroProvider` (`hooks/useCronometro.tsx`) é montado pelo `App.tsx` em volta do `AppLayout`: só um cronômetro roda por vez, e o tempo na tela é sempre agora menos o início.
+- `src/modules/conhecimento/` — Grafo (`/conhecimento/grafo`), Notas (`/conhecimento/notas`) e Aprendizado (`/conhecimento/aprendizado`: cursos e assuntos, com capas e quadro), mais a página de cada nota (`pages/Pagina.tsx`, a mesma para `/conhecimento/notas/:id` e `/conhecimento/aprendizado/:id`). O editor fica em `editor/`, as regras em `lib/` e o salvamento em `hooks/usePagina.ts`. As quatro telas carregam sob demanda (`React.lazy` no `App.tsx`), porque o editor (TipTap) e o grafo (d3-force) são pesados.
 - `src/modules/financas/FinancasEmSegundoPlano.tsx` — o que Finanças faz sozinha ao entrar no app, sem tela (gerar as transações recorrentes). O `App.tsx` monta dentro da rota protegida.
 - `src/components/ui/` — primitivos do shadcn, só os usados. Precisou de outro: `npx shadcn add`.
 - `src/components/base/` — componentes base do Flow (abaixo).
@@ -90,7 +91,7 @@ Referência visual: `docs/design/flow-referencia.html`. Tudo em `src/index.css`:
 **Marca:** `FlowWordmark` e `FlowMark` em `src/components/brand/FlowLogo.tsx` (SVG em `currentColor`).
 
 ## Tabelas no Supabase
-profiles, categories, accounts, cards, card_benefits, card_benefit_uses, transactions, scheduled_payments, debts, debt_payments, investments, investment_movements, investment_values, budgets, goals, goal_contributions, areas, projects, deliverables, tasks, task_checklist_items, habits, habit_days, metric_entries
+profiles, categories, accounts, cards, card_benefits, card_benefit_uses, transactions, scheduled_payments, debts, debt_payments, investments, investment_movements, investment_values, budgets, goals, goal_contributions, areas, projects, deliverables, tasks, task_checklist_items, habits, habit_days, metric_entries, knowledge_subjects, notes, note_links
 
 Cartões: `card_benefits` guarda os benefícios de cada cartão (um bloco por tipo, campos do tipo em `dados`) e `card_benefit_uses` os usos da sala VIP. O limite usado soma tudo o que não foi pago (`computeSpentByCard`), e a fatura é chamada pelo dia do fechamento (`lib/faturas.ts`).
 
@@ -101,6 +102,8 @@ Dívidas: pagar, desfazer um pagamento, renegociar e excluir só pelas funções
 Tarefas: a função `conclude_project` conclui o projeto e cancela as tarefas que sobraram. A repetição de tarefa (criar a próxima) roda num gatilho do banco, não no app. A próxima copia também o entregável (migration `20261218110000_entregaveis_repeticao.sql`). Entregáveis (`deliverables`) são de um projeto (nome, prazo opcional, posição); `tasks.deliverable_id` tem chave composta com `project_id`, então a tarefa só aponta para entregável do mesmo projeto.
 
 Hábitos: `habit_days` guarda só os dias em que o hábito está `fazendo` ou `feito`; a fazer é não ter linha. `metric_entries` tem uma linha por sessão de Trabalho, Estudo ou Meditação (ou um lançamento à mão, com `value`), e só um cronômetro roda por usuário (índice único). O `day` é o dia de São Paulo em que a sessão começou, preenchido por um gatilho (`metric_entries_set_day`). Para ligar um cronômetro, use a função `start_metric_timer`, que fecha o que estava rodando e abre o novo numa chamada só. A meditação marca o hábito ligado a ela num gatilho do banco (`metric_entries_mark_meditation`): fazendo enquanto roda, feito quando termina ou é lançada à mão. Migration `20261218150000_habitos_metricas.sql`.
+
+Conhecimento: o texto de toda nota é só Markdown (coluna `notes.content`); o contrato (o que cada bloco vira em texto) está em `docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md`, e o código fica em `src/modules/conhecimento/editor/`. Para abrir um texto no editor e para colar, use sempre `deMarkdown`, nunca o `contentType: 'markdown'` do TipTap. Tópicos aninham com 2 espaços e a lista numerada com 3. Os links entre notas (`[[Título]]`) viram linhas em `note_links` por um gatilho do banco, não pelo app. O título de uma nota é único por usuário, sem diferenciar maiúsculas, e não pode ter `[ ] | # ^` nem quebra de linha; renomear só pela função `rename_note`, que também corrige os `[[links]]` das outras notas. `note_unlinked_mentions` acha as notas que citam o título sem link e `search_notes` faz a busca (configuração de texto `public.portuguese_unaccent`, que ignora acento). Imagens e arquivos vão para o bucket privado `conhecimento`: o texto guarda `flow-arquivo:<caminho>` e a tela troca por um link assinado de 1 hora. A página se salva sozinha, com rascunho no aparelho e detecção de conflito pelo `updated_at` (`hooks/usePagina.ts`). Migration `20261221150000_conhecimento.sql`. O SQL é testado no PGlite (`src/test/pgliteSupabase.ts`).
 
 `csv_imports` ficou sem uso pelo app: o Importar CSV saiu em 16/12/2026.
 
