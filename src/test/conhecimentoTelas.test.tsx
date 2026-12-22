@@ -3,21 +3,52 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePaginas } from "@/modules/conhecimento/hooks/usePaginas";
-import type { Link, Pagina } from "@/modules/conhecimento/lib/tipos";
+import type { Citacao, Link, Pagina, PaginaCompleta } from "@/modules/conhecimento/lib/tipos";
 import { useAssuntos } from "@/modules/conhecimento/hooks/useAssuntos";
 import { useArquivos } from "@/modules/conhecimento/hooks/useArquivos";
+import { useCitacoes } from "@/modules/conhecimento/hooks/useCitacoes";
+import { usePagina } from "@/modules/conhecimento/hooks/usePagina";
+import type { EditorDeTexto } from "@/modules/conhecimento/editor/EditorDeTexto";
 import { useIsMobile } from "@/hooks/use-mobile";
 import AprendizadoPage from "@/modules/conhecimento/pages/Aprendizado";
 import GrafoPage from "@/modules/conhecimento/pages/Grafo";
 import NotasPage from "@/modules/conhecimento/pages/Notas";
+import PaginaPage from "@/modules/conhecimento/pages/Pagina";
 
 // As telas do módulo Conhecimento, com os hooks do módulo no lugar do banco.
 
 vi.mock("@/modules/conhecimento/hooks/usePaginas", () => ({ usePaginas: vi.fn() }));
 vi.mock("@/modules/conhecimento/hooks/useAssuntos", () => ({ useAssuntos: vi.fn() }));
 vi.mock("@/modules/conhecimento/hooks/useArquivos", () => ({ useArquivos: vi.fn() }));
+vi.mock("@/modules/conhecimento/hooks/usePagina", () => ({ usePagina: vi.fn() }));
+vi.mock("@/modules/conhecimento/hooks/useCitacoes", () => ({ useCitacoes: vi.fn() }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: vi.fn() }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+// O editor de verdade (TipTap) tem os próprios testes: aqui ele é uma caixa de texto que avisa a mudança,
+// guarda as props que recebeu e conta quantas vezes foi montado.
+type PropsDoEditor = Parameters<typeof EditorDeTexto>[0];
+const editorMock = vi.hoisted(() => ({
+  props: null as PropsDoEditor | null,
+  montagens: 0,
+  irParaTitulo: (_indice: number) => {},
+}));
+vi.mock("@/modules/conhecimento/editor/EditorDeTexto", async () => {
+  const React = await import("react");
+  function EditorDeTexto(props: PropsDoEditor) {
+    editorMock.props = props;
+    React.useImperativeHandle(props.comandos, () => ({ irParaTitulo: (i: number) => editorMock.irParaTitulo(i) }), []);
+    React.useEffect(() => {
+      editorMock.montagens++;
+    }, []);
+    return React.createElement("textarea", {
+      "aria-label": "Texto da página",
+      defaultValue: props.markdown,
+      onChange: (e: { target: { value: string } }) => props.onMudar(e.target.value),
+    });
+  }
+  return { EditorDeTexto };
+});
 
 // Movimento reduzido: o grafo assenta de uma vez, sem quadros de animação.
 vi.stubGlobal(
@@ -588,5 +619,412 @@ describe("Aprendizado", () => {
     fireEvent.click(todas);
     expect(todas).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Curso de SQL")).toBeInTheDocument();
+  });
+});
+
+describe("Página", () => {
+  const TEXTO = "# Ideia\n\nTexto com [[Beta]] e [[Fantasma]].\n\n## Detalhe";
+  const NOTA: PaginaCompleta = { ...pagina({ id: "n1", title: "Alfa" }), content: TEXTO };
+  const CONTEUDO: PaginaCompleta = {
+    ...pagina({
+      id: "c1", kind: "conteudo", title: "Curso X", source: "curso", status: "em_andamento",
+      url: "https://exemplo.com/curso", tags: ["vendas"], subject_id: "s1",
+    }),
+    content: "",
+  };
+  const CITA: Citacao = { id: "n2", title: "Beta", kind: "nota", trecho: "Beta cita a Alfa aqui" };
+  const MENCIONA: Citacao = { id: "n3", title: "Gama", kind: "nota", trecho: "Gama fala de alfa sem link" };
+
+  function mockPagina(over: Record<string, unknown> = {}) {
+    const api = {
+      pagina: NOTA, loading: false, naoExiste: false, erroAoCarregar: false, estado: "salvo", versaoDoTexto: 0, conflito: null,
+      mudarTexto: vi.fn(), salvarAgora: vi.fn(async () => {}), renomear: vi.fn(async (): Promise<string | null> => null),
+      atualizar: vi.fn(async () => true), mudarTipo: vi.fn(async () => true), excluir: vi.fn(async () => true),
+      resolverConflito: vi.fn(async () => {}), recarregar: vi.fn(async () => {}), ...over,
+    };
+    vi.mocked(usePagina).mockReturnValue(api as unknown as ReturnType<typeof usePagina>);
+    return api;
+  }
+
+  function mockCitacoes(over: Record<string, unknown> = {}) {
+    const api = { citadoEm: [] as Citacao[], mencoes: [] as Citacao[], loading: false, ligar: vi.fn(async () => true), recarregar: vi.fn(), ...over };
+    vi.mocked(useCitacoes).mockReturnValue(api as unknown as ReturnType<typeof useCitacoes>);
+    return api;
+  }
+
+  function mockArquivos() {
+    const api = {
+      urlDe: (src: string | null | undefined) => (src && src.startsWith("https://") ? src : undefined),
+      enviar: vi.fn(async (): Promise<string | null> => "flow-arquivo:u/nova.png"),
+      apagar: vi.fn(async () => {}),
+    };
+    vi.mocked(useArquivos).mockReturnValue(api as unknown as ReturnType<typeof useArquivos>);
+    return api;
+  }
+
+  function mockAssuntos() {
+    const api = {
+      assuntos: [{ id: "s1", name: "Gestão", position: 0 }], loading: false,
+      criar: vi.fn(async (name: string) => ({ id: "s2", name, position: 1 })),
+    };
+    vi.mocked(useAssuntos).mockReturnValue(api as unknown as ReturnType<typeof useAssuntos>);
+    return api;
+  }
+
+  const arvore = (caminho = "/conhecimento/notas/n1", state?: unknown) => (
+    <MemoryRouter initialEntries={[{ pathname: caminho, state }]}>
+      <Routes>
+        <Route path="/conhecimento/notas/:id" element={<PaginaPage />} />
+        <Route path="/conhecimento/aprendizado/:id" element={<PaginaPage />} />
+        <Route path="*" element={null} />
+      </Routes>
+      <Endereco />
+    </MemoryRouter>
+  );
+  const renderizar = (caminho?: string, state?: unknown) => render(arvore(caminho, state));
+  const endereco = () => screen.getByTestId("endereco");
+  const campos = () => screen.getByRole("group", { name: "Campos da página" });
+  const lateral = () => screen.getByRole("complementary", { name: "Ligações da página" });
+
+  beforeEach(() => {
+    editorMock.props = null;
+    editorMock.montagens = 0;
+    editorMock.irParaTitulo = vi.fn();
+    mockPaginas();
+    mockCitacoes();
+    mockArquivos();
+    mockAssuntos();
+  });
+
+  it("conteúdo mostra fonte, status e link; nota só assunto e tags", async () => {
+    const api = mockPagina({ pagina: CONTEUDO });
+    const { unmount } = renderizar("/conhecimento/aprendizado/c1");
+    expect(within(campos()).getByRole("combobox", { name: "Fonte" })).toHaveTextContent("Curso");
+    expect(within(campos()).getByRole("combobox", { name: "Status" })).toHaveTextContent("Estudando");
+    expect(within(campos()).getByRole("button", { name: "Assunto" })).toHaveTextContent("Gestão");
+    expect(within(campos()).getByText("01/12/2026")).toBeInTheDocument();
+    const link = within(campos()).getByRole("link", { name: "exemplo.com/curso" });
+    expect(link).toHaveAttribute("href", "https://exemplo.com/curso");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    // Editar o link grava pelo atualizar (que já traz a capa do YouTube); sem esquema vira https.
+    fireEvent.click(within(campos()).getByRole("button", { name: "Editar link" }));
+    const campoDoLink = within(campos()).getByRole("textbox", { name: "Link" });
+    fireEvent.change(campoDoLink, { target: { value: "youtube.com/watch?v=abc" } });
+    await act(async () => {
+      fireEvent.keyDown(campoDoLink, { key: "Enter" });
+    });
+    expect(api.atualizar).toHaveBeenCalledWith({ url: "https://youtube.com/watch?v=abc" });
+    // Esc desiste sem gravar, e a edição seguinte grava ao sair do campo.
+    fireEvent.click(within(campos()).getByRole("button", { name: "Editar link" }));
+    fireEvent.change(within(campos()).getByRole("textbox", { name: "Link" }), { target: { value: "outro.com" } });
+    fireEvent.keyDown(within(campos()).getByRole("textbox", { name: "Link" }), { key: "Escape" });
+    expect(within(campos()).queryByRole("textbox", { name: "Link" })).not.toBeInTheDocument();
+    expect(api.atualizar).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(campos()).getByRole("button", { name: "Editar link" }));
+    fireEvent.change(within(campos()).getByRole("textbox", { name: "Link" }), { target: { value: "outro.com" } });
+    await act(async () => {
+      fireEvent.blur(within(campos()).getByRole("textbox", { name: "Link" }));
+    });
+    expect(api.atualizar).toHaveBeenLastCalledWith({ url: "https://outro.com" });
+    await act(async () => {
+      fireEvent.click(within(campos()).getByRole("button", { name: "Tirar a tag vendas" }));
+    });
+    expect(api.atualizar).toHaveBeenCalledWith({ tags: [] });
+    unmount();
+
+    const daNota = mockPagina({ pagina: NOTA });
+    renderizar();
+    expect(within(campos()).getByText("Assunto")).toBeInTheDocument();
+    expect(within(campos()).getByText("Tags")).toBeInTheDocument();
+    expect(within(campos()).getByText("Criado em")).toBeInTheDocument();
+    expect(within(campos()).queryByText("Fonte")).not.toBeInTheDocument();
+    expect(within(campos()).queryByText("Status")).not.toBeInTheDocument();
+    expect(within(campos()).queryByText("Link")).not.toBeInTheDocument();
+    const novaTag = within(campos()).getByRole("textbox", { name: "Nova tag" });
+    fireEvent.change(novaTag, { target: { value: "#Ideias Soltas" } });
+    await act(async () => {
+      fireEvent.keyDown(novaTag, { key: "Enter" });
+    });
+    expect(daNota.atualizar).toHaveBeenCalledWith({ tags: ["ideias-soltas"] });
+  });
+
+  it("o assunto cria um novo pelo nome e liga à página", async () => {
+    const assuntos = mockAssuntos();
+    const api = mockPagina({ pagina: NOTA });
+    renderizar();
+    fireEvent.click(within(campos()).getByRole("button", { name: "Assunto" }));
+    const busca = await screen.findByRole("textbox", { name: "Buscar assunto" });
+    fireEvent.change(busca, { target: { value: "gest" } });
+    expect(screen.getByRole("button", { name: "Gestão" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Criar/ })).toBeInTheDocument();
+    fireEvent.change(busca, { target: { value: "Marketing" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Criar «Marketing»" }));
+    });
+    expect(assuntos.criar).toHaveBeenCalledWith("Marketing");
+    expect(api.atualizar).toHaveBeenCalledWith({ subject_id: "s2" });
+  });
+
+  it("endereço do tipo errado é trocado", async () => {
+    mockPagina({ pagina: NOTA });
+    renderizar("/conhecimento/aprendizado/n1");
+    await waitFor(() => expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas\/n1$/));
+  });
+
+  it("renomear com erro mostra a mensagem", async () => {
+    const paginas = mockPaginas();
+    const api = mockPagina({ renomear: vi.fn(async (): Promise<string | null> => "Já existe uma página com esse nome.") });
+    renderizar();
+    const titulo = screen.getByRole("textbox", { name: "Título da página" });
+    expect(titulo).toHaveValue("Alfa");
+    expect(titulo).not.toHaveFocus();
+    // O que não passa na regra do título nem chega a ir para o banco.
+    act(() => titulo.focus());
+    fireEvent.change(titulo, { target: { value: "Com # no meio" } });
+    fireEvent.blur(titulo);
+    expect(screen.getByText("O título não pode ter [ ] | # ^.")).toBeInTheDocument();
+    expect(api.renomear).not.toHaveBeenCalled();
+    act(() => titulo.focus());
+    fireEvent.change(titulo, { target: { value: "Beta" } });
+    await act(async () => {
+      fireEvent.keyDown(titulo, { key: "Enter" });
+    });
+    expect(api.renomear).toHaveBeenCalledTimes(1);
+    expect(api.renomear).toHaveBeenCalledWith("Beta");
+    expect(await screen.findByText("Já existe uma página com esse nome.")).toBeInTheDocument();
+    expect(titulo).toHaveValue("Beta");
+    expect(paginas.recarregar).not.toHaveBeenCalled();
+    // Deu certo: o erro some e a lista de páginas é relida (os links das outras mudaram de nome).
+    api.renomear.mockResolvedValueOnce(null);
+    act(() => titulo.focus());
+    fireEvent.change(titulo, { target: { value: "Alfa Nova" } });
+    await act(async () => {
+      fireEvent.keyDown(titulo, { key: "Enter" });
+    });
+    expect(api.renomear).toHaveBeenLastCalledWith("Alfa Nova");
+    expect(screen.queryByText("Já existe uma página com esse nome.")).not.toBeInTheDocument();
+    expect(paginas.recarregar).toHaveBeenCalled();
+  });
+
+  it("chegar de Nova nota põe o foco no título", () => {
+    mockPagina();
+    renderizar("/conhecimento/notas/n1", { focoNoTitulo: true });
+    expect(screen.getByRole("textbox", { name: "Título da página" })).toHaveFocus();
+  });
+
+  it("link para página que não existe cria a nota e abre", async () => {
+    const api = mockPaginas();
+    mockPagina();
+    renderizar();
+    await act(async () => {
+      editorMock.props!.onAbrirLink("Nova ideia");
+    });
+    expect(api.criar).toHaveBeenCalledWith({ kind: "nota", title: "Nova ideia" });
+    await waitFor(() => expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas\/novo$/));
+    // A que existe abre pelo título, sem criar.
+    await act(async () => {
+      editorMock.props!.onAbrirLink("curso x");
+    });
+    expect(api.criar).toHaveBeenCalledTimes(1);
+    expect(endereco()).toHaveTextContent(/^\/conhecimento\/aprendizado\/c1$/);
+    // A prévia acha a página pelo título; sem página, nada.
+    await editorMock.props!.previa("BETA");
+    expect(api.previa).toHaveBeenCalledWith("n2");
+    await expect(editorMock.props!.previa("Fantasma")).resolves.toBeNull();
+    expect(api.previa).toHaveBeenCalledTimes(1);
+  });
+
+  it("lateral conta citado em, menções e liga para, e Ligar chama ligar", async () => {
+    const api = mockPaginas();
+    const citacoes = mockCitacoes({ citadoEm: [CITA], mencoes: [MENCIONA] });
+    mockPagina();
+    renderizar();
+    const aside = lateral();
+    expect(aside).toHaveTextContent("Citado em · 1");
+    expect(aside).toHaveTextContent("Beta cita a Alfa aqui");
+    expect(aside).toHaveTextContent("Menções sem link · 1");
+    expect(aside).toHaveTextContent("Gama fala de alfa sem link");
+    // Liga para vem do texto de agora: Beta existe, Fantasma não (apagado).
+    expect(aside).toHaveTextContent("Liga para · 2");
+    expect(within(aside).getByRole("button", { name: "Fantasma" })).toHaveClass("border-dashed");
+    await act(async () => {
+      fireEvent.click(within(aside).getByRole("button", { name: "Ligar" }));
+    });
+    expect(citacoes.ligar).toHaveBeenCalledWith("n3");
+    expect(api.recarregar).toHaveBeenCalled();
+    // Nesta nota: clicar num título leva o editor até ele.
+    fireEvent.click(within(aside).getByRole("button", { name: "Detalhe" }));
+    expect(editorMock.irParaTitulo).toHaveBeenCalledWith(1);
+    // Grafo local: a página e os vizinhos de 1 nível; clicar abre.
+    const grafo = within(aside).getByRole("group", { name: "Grafo local" });
+    expect(within(grafo).getByRole("button", { name: /^Alfa,/ })).toBeInTheDocument();
+    expect(within(grafo).queryByRole("button", { name: /^Gama,/ })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(grafo).getByRole("button", { name: /^Beta,/ }));
+    });
+    expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas\/n2$/);
+  });
+
+  it("no celular a lateral vai embaixo do texto, em seções recolhíveis", () => {
+    vi.mocked(useIsMobile).mockReturnValue(true);
+    mockCitacoes({ citadoEm: [CITA] });
+    mockPagina();
+    renderizar();
+    const editor = screen.getByRole("textbox", { name: "Texto da página" });
+    expect(editor.compareDocumentPosition(lateral()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const secao = within(lateral()).getByRole("button", { name: "Citado em · 1" });
+    expect(secao).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Beta cita a Alfa aqui")).not.toBeInTheDocument();
+    fireEvent.click(secao);
+    expect(secao).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Beta cita a Alfa aqui")).toBeInTheDocument();
+  });
+
+  it("excluir avisa quantas citam", async () => {
+    mockCitacoes({ citadoEm: [CITA, { ...CITA, id: "c1", title: "Curso X" }] });
+    const api = mockPagina();
+    renderizar();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Mais opções" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Excluir" }));
+    const dialogo = await screen.findByRole("alertdialog");
+    expect(dialogo).toHaveTextContent("2 páginas citam esta. Os links delas ficam sem destino.");
+    expect(api.excluir).not.toHaveBeenCalled();
+    const botao = within(dialogo).getByRole("button", { name: "Excluir" });
+    expect(botao.className).toContain("bg-destructive-strong");
+    await act(async () => {
+      fireEvent.click(botao);
+      fireEvent.click(botao);
+    });
+    expect(api.excluir).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas$/));
+  });
+
+  it("excluir sem citações não fala de links", async () => {
+    mockPagina();
+    renderizar();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Mais opções" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Excluir" }));
+    const dialogo = await screen.findByRole("alertdialog");
+    expect(dialogo).toHaveTextContent("Nenhuma página cita esta.");
+    expect(dialogo).not.toHaveTextContent("Os links");
+  });
+
+  it("mudar o tipo pelo menu", async () => {
+    const api = mockPagina();
+    renderizar();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Mais opções" }), { key: "Enter" });
+    const item = await screen.findByRole("menuitem", { name: "Mudar para conteúdo" });
+    await act(async () => {
+      fireEvent.click(item);
+    });
+    expect(api.mudarTipo).toHaveBeenCalledWith("conteudo");
+  });
+
+  it("conflito mostra as duas escolhas", () => {
+    const api = mockPagina({ conflito: { nova: { ...NOTA, content: "Texto que veio de fora" }, minha: "Meu texto daqui" } });
+    renderizar();
+    const dialogo = screen.getByRole("alertdialog", { name: "Esta página mudou em outro lugar" });
+    expect(dialogo).toHaveTextContent("Texto que veio de fora");
+    expect(dialogo).toHaveTextContent("Meu texto daqui");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Ver a versão nova" }));
+    expect(api.resolverConflito).toHaveBeenCalledWith("nova");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Manter a minha" }));
+    expect(api.resolverConflito).toHaveBeenCalledWith("minha");
+  });
+
+  it("estado de gravação", () => {
+    mockPagina({ estado: "salvo" });
+    const { rerender } = renderizar();
+    expect(screen.getByText("Salvo")).toBeInTheDocument();
+    mockPagina({ estado: "salvando" });
+    rerender(arvore());
+    expect(screen.getByText("Salvando…")).toBeInTheDocument();
+    expect(screen.queryByText("Salvo")).not.toBeInTheDocument();
+    const api = mockPagina({ estado: "erro" });
+    rerender(arvore());
+    expect(screen.getByText("Não salvo")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(api.salvarAgora).toHaveBeenCalled();
+  });
+
+  it("o editor reabre só quando a versão do texto muda", () => {
+    const api = mockPagina({ pagina: { ...NOTA, content: "primeiro" }, versaoDoTexto: 0 });
+    const { rerender } = renderizar();
+    const editor = () => screen.getByRole("textbox", { name: "Texto da página" });
+    expect(editor()).toHaveValue("primeiro");
+    expect(editorMock.montagens).toBe(1);
+    fireEvent.change(editor(), { target: { value: "digitado" } });
+    expect(api.mudarTexto).toHaveBeenCalledWith("digitado");
+    // O texto que volta da gravação não remonta o editor.
+    mockPagina({ pagina: { ...NOTA, content: "digitado" }, versaoDoTexto: 0 });
+    rerender(arvore());
+    expect(editorMock.montagens).toBe(1);
+    // Uma versão nova (conflito resolvido, rascunho do aparelho) abre o texto novo.
+    mockPagina({ pagina: { ...NOTA, content: "versão nova" }, versaoDoTexto: 1 });
+    rerender(arvore());
+    expect(editorMock.montagens).toBe(2);
+    expect(editor()).toHaveValue("versão nova");
+  });
+
+  it("capa: colar uma imagem no botão envia e remover apaga o arquivo", async () => {
+    const arquivos = mockArquivos();
+    const api = mockPagina();
+    const { unmount } = renderizar();
+    const arquivo = new File(["x"], "capa.png", { type: "image/png" });
+    await act(async () => {
+      fireEvent.paste(screen.getByRole("button", { name: "Adicionar capa" }), {
+        clipboardData: { files: [arquivo], items: [], getData: () => "" },
+      });
+    });
+    expect(arquivos.enviar).toHaveBeenCalledWith(arquivo);
+    expect(api.atualizar).toHaveBeenCalledWith({ cover: "flow-arquivo:u/nova.png" });
+    unmount();
+
+    const comCapa = mockPagina({ pagina: { ...NOTA, cover: "flow-arquivo:u/velha.png" } });
+    renderizar();
+    expect(screen.queryByRole("button", { name: "Adicionar capa" })).not.toBeInTheDocument();
+    // O arquivo ainda sem endereço assinado: nada de imagem quebrada.
+    expect(document.querySelector("img")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Remover capa" }));
+    });
+    expect(comCapa.atualizar).toHaveBeenCalledWith({ cover: null });
+    expect(arquivos.apagar).toHaveBeenCalledWith("flow-arquivo:u/velha.png");
+  });
+
+  it("não existe", () => {
+    mockPagina({ pagina: null, naoExiste: true });
+    const { unmount } = renderizar("/conhecimento/aprendizado/x");
+    expect(screen.getByText("Esta página não existe mais")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Ir para Aprendizado" }));
+    expect(endereco()).toHaveTextContent(/^\/conhecimento\/aprendizado$/);
+    unmount();
+    // Some com a página na tela (excluída em outro lugar): o aviso ganha.
+    mockPagina({ pagina: NOTA, naoExiste: true });
+    renderizar();
+    expect(screen.getByText("Esta página não existe mais")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Título da página" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ir para Notas" })).toBeInTheDocument();
+  });
+
+  it("erro ao abrir oferece tentar de novo; com a página na tela, ela fica", () => {
+    const api = mockPagina({ pagina: null, erroAoCarregar: true });
+    const { unmount } = renderizar();
+    expect(screen.getByText("Não deu para abrir a página")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(api.recarregar).toHaveBeenCalled();
+    unmount();
+    mockPagina({ pagina: NOTA, erroAoCarregar: true });
+    renderizar();
+    expect(screen.queryByText("Não deu para abrir a página")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Título da página" })).toHaveValue("Alfa");
+  });
+
+  it("carregando mostra o esqueleto", () => {
+    mockPagina({ pagina: null, loading: true });
+    const { container } = renderizar();
+    expect(container.querySelector(".animate-pulse")).not.toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Título da página" })).not.toBeInTheDocument();
   });
 });
