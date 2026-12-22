@@ -359,6 +359,9 @@ function esboco(no: JSONContent): string {
   return `${nome ?? no.type}[${blocos}]`;
 }
 
+/** Os textos com cara de negrito ou de link: o `esboco` os mostra iguais aos de verdade. */
+const marcasEscritas = (doc: JSONContent) => nos(doc, "text").map((t) => t.text ?? "").filter((t) => /\*\*|\[\[/.test(t));
+
 // As falhas da entrega 1 que estragavam notas: o código recuado sumia ao abrir; a numerada recuada perdia
 // itens; e o que fica embaixo de um item numerado perdia a formatação, mudava de lugar ou ganhava um espaço
 // por linha a cada gravação.
@@ -369,6 +372,8 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
   function confereCaso(md: string, abre: string, grava = md) {
     const doc = deMarkdown(md);
     expect(esboco(doc)).toBe(abre);
+    // Só é texto o que a barra segura.
+    if (!md.includes("\\")) expect(marcasEscritas(doc)).toEqual([]);
     const gravacoes = [paraMarkdown(doc)];
     for (let i = 0; i < 2; i++) gravacoes.push(paraMarkdown(deMarkdown(gravacoes[i])));
     expect(gravacoes).toEqual([grava, grava, grava]);
@@ -494,20 +499,29 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
   );
 
   it.each(SEM_RECUO)("$cima sem recuo embaixo do item não muda o que vem depois: $baixo", ({ cima, baixo, linhasDeCima, linhas, abre }) => {
+    // A gravação põe tudo no recuo do item, com uma linha em branco antes do texto e entre a citação e a tabela.
+    const separa = baixo === "texto" || (baixo === "tabela" && cima === "citação") ? [""] : [];
     for (const [item, recuos] of [["1. a", ["   ", "    ", "\t"]], ["10. a", ["    ", "\t"]]] as const)
       for (const margem of ["", " ", "  "])
         for (const recuo of recuos)
           // Colado, só a citação: a linha de baixo continuaria o `>` e a tabela.
-          for (const meio of cima === "citação" ? [[], [""]] : [[""]]) {
-            const md = [item, ...comRecuo(linhasDeCima, margem), ...meio, ...comRecuo(linhas, recuo)].join("\n");
-            const doc = deMarkdown(md);
-            expect([md, esboco(doc)]).toEqual([md, item === "1. a" ? abre : abre.replace("ol", "ol:10")]);
-            // A gravação cola a tabela no `>` ou na tabela de cima, e as duas se juntam ao reabrir (já era assim).
-            if (baixo === "tabela" && cima !== "citação") continue;
-            const gravado = paraMarkdown(doc);
-            expect(deMarkdown(gravado)).toEqual(doc);
-            expect(paraMarkdown(deMarkdown(gravado))).toBe(gravado);
-          }
+          for (const meio of cima === "citação" ? [[], [""]] : [[""]])
+            // Dentro de um tópico, a leitura do texto de baixo é outra: ele chega sem parágrafo em volta.
+            for (const noTopico of [false, true]) {
+              const nota = (doItem: string[]) => (noTopico ? ["- z", ...comRecuo(doItem, "  ")] : doItem).join("\n");
+              const lista = item === "1. a" ? abre : abre.replace("ol", "ol:10");
+              const md = nota([item, ...comRecuo(linhasDeCima, margem), ...meio, ...comRecuo(linhas, recuo)]);
+              const doc = deMarkdown(md);
+              expect([md, esboco(doc)]).toEqual([md, noTopico ? `ul[li[p(z) ${lista}]]` : lista]);
+              expect([md, marcasEscritas(doc)]).toEqual([md, []]);
+              // A gravação cola a tabela no `>` ou na tabela de cima, e as duas se juntam ao reabrir (já era assim).
+              if (baixo === "tabela" && cima !== "citação") continue;
+              const gravado = paraMarkdown(doc);
+              const certo = " ".repeat(item.length - 1);
+              expect([md, gravado]).toEqual([md, nota([item, ...comRecuo(linhasDeCima, certo), ...separa, ...comRecuo(linhas, certo)])]);
+              expect(deMarkdown(gravado)).toEqual(doc);
+              expect(paraMarkdown(deMarkdown(gravado))).toBe(gravado);
+            }
   });
 
   it("o bloco sem recuo dentro de destaque e de tópico, e mais de um seguido", () => {
@@ -518,6 +532,15 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     expect(esboco(deMarkdown("1. a\n![[A]]\n  - b\n    - c\n  - d"))).toBe("ol[li[p(a) ![[A]] ul[li[p(b) ul[li[p(c)]]] li[p(d)]]]]");
     // 4 espaços além do conteúdo do item ainda são código
     expect(esboco(deMarkdown("1. a\n![[A]]\n\n       x"))).toBe("ol[li[p(a) ![[A]] code(x)]]");
+  });
+
+  it("um bloco antes do lugar não baixa a medida de quem escreve com 4 espaços", () => {
+    const certo = "1. a\n   ![[A]]\n   ![[B]]\n\n   t **x**";
+    for (const margem of ["", " ", "  "])
+      confereCaso(`1. a\n    ![[A]]\n${margem}![[B]]\n\n    t **x**`, "ol[li[p(a) ![[A]] ![[B]] p(t **x**)]]", certo);
+    confereCaso(`10. a\n     ![[A]]\n   ![[B]]\n\n     t **x**`, "ol:10[li[p(a) ![[A]] ![[B]] p(t **x**)]]", "10. a\n    ![[A]]\n    ![[B]]\n\n    t **x**");
+    // No lugar certo, o bloco do meio diz a medida, e o espaço a mais é do texto.
+    confereCaso("1. a\n    ![[A]]\n   ![[B]]\n\n    t", "ol[li[p(a) ![[A]] ![[B]] p( t)]]", "1. a\n   ![[A]]\n   ![[B]]\n\n    t");
   });
 
   it("a linha colada na citação e a tabulação num item com espaços não ganham espaço nem viram código", () => {

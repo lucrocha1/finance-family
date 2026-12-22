@@ -94,11 +94,12 @@ function tirarRecuo(linha: string, colunas: number): string {
  * marcador, para servir ao que o editor grava (3 espaços embaixo de "1.") e a quem escreve à mão com 2, 4 ou
  * tabulação. Aqui ela é revista quando outro bloco começa fora de um tópico (o tópico menos de 2 espaços além da
  * medida também está fora). O que vem embaixo de um tópico é medido por ele. E um bloco antes da coluna do
- * conteúdo do item (colado na margem, por exemplo) não diz onde ele começa: o seguinte mede de novo.
+ * conteúdo do item (colado na margem, por exemplo) não diz onde ele começa: não baixa uma medida que já valia, e
+ * o seguinte mede de novo.
  */
 function novaMedida(medida: number, coluna: number, conteudo: number, colada: boolean, topico: boolean): number {
   if (topico && (colada || coluna < medida + 2)) return coluna;
-  if (medida >= conteudo) return Math.max(conteudo, Math.min(medida, coluna));
+  if (medida >= conteudo) return coluna < conteudo ? medida : Math.min(medida, coluna);
   // Quem escreve com 2 espaços embaixo de "1." fica uma coluna antes do conteúdo, e o código dele também.
   const base = medida === conteudo - 1 && !colada ? medida : conteudo;
   return coluna < base + 4 ? coluna : base;
