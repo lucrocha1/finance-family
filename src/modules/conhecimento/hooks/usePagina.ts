@@ -43,6 +43,8 @@ type Sessao = {
   carregada: boolean;
   /** Os campos como estão na tela (o texto é `texto`, não o `content` daqui). */
   pagina: PaginaCompleta | null;
+  /** Os campos de `pagina` como vieram do banco por último: um erro ao gravar volta para eles. */
+  banco: PaginaCompleta | null;
   /** Campos mudados na tela que ainda estão na fila: uma releitura do banco não os desfaz. */
   pendentes: Partial<PaginaCompleta>;
   /** O texto que a pessoa vê. */
@@ -110,7 +112,10 @@ function criarMotor(tela: Tela) {
     const falhou = (texto && s.falhou) || (frase && s.fraseFalhou);
     tela.setEstado(s.gravando ? "salvando" : falhou ? "erro" : texto || frase ? "pendente" : "salvo");
   };
-  const doBanco = (s: Sessao, lida: PaginaCompleta): PaginaCompleta => ({ ...lida, ...s.pendentes });
+  const doBanco = (s: Sessao, lida: PaginaCompleta): PaginaCompleta => {
+    s.banco = lida;
+    return { ...lida, ...s.pendentes };
+  };
   const pararTimer = (s: Sessao) => {
     if (s.timer) clearTimeout(s.timer);
     s.timer = null;
@@ -164,6 +169,7 @@ function criarMotor(tela: Tela) {
   // Título ou campos gravados: se o banco ainda tem o texto em que nos baseamos, o `updated_at` novo é a
   // base. Se não tem (o texto mudou em outro lugar), a base fica a antiga e a próxima gravação do texto avisa.
   const adotar = (s: Sessao, linha: Gravada, campos: Partial<PaginaCompleta>) => {
+    if (s.banco) s.banco = { ...s.banco, ...campos, ...datasDe(linha) };
     if (s.nova) {
       // Conflito aberto: a base do texto daqui não anda, senão o rascunho passaria a valer por cima da
       // versão de fora sem aviso. A versão do banco no aviso ganha o que acabou de ser gravado, e só anda
@@ -176,7 +182,8 @@ function criarMotor(tela: Tela) {
     s.base = linha.updated_at;
     if (s.pagina) s.pagina = { ...s.pagina, updated_at: linha.updated_at };
     // Fechar o app antes de o texto pendente gravar: com a base antiga, reabrir avisaria de um conflito falso.
-    escreverRascunho(s);
+    // Sem texto pendente, o rascunho que estiver no aparelho é de outra aba, e não se mexe nele.
+    if (sujo(s)) escreverRascunho(s);
   };
 
   // Manda os campos (já na fila) e fica com o que o banco devolveu. Devolve o erro, ou nulo se gravou.
@@ -409,9 +416,10 @@ function criarMotor(tela: Tela) {
 
   const abrir = (id: string): Sessao => {
     const s: Sessao = {
-      id, carregada: false, pagina: null, pendentes: {}, texto: "", salvo: "", base: "", frase: null, fraseMudou: false,
-      fraseFalhou: false, timerDaFrase: null, nova: null, parada: false, gravando: false, falhou: false, falhasSeguidas: 0,
-      avisar: false, fila: Promise.resolve(), textoNaFila: null, timer: null, timerDoRascunho: null, ultimoRascunho: 0,
+      id, carregada: false, pagina: null, banco: null, pendentes: {}, texto: "", salvo: "", base: "", frase: null,
+      fraseMudou: false, fraseFalhou: false, timerDaFrase: null, nova: null, parada: false, gravando: false, falhou: false,
+      falhasSeguidas: 0, avisar: false, fila: Promise.resolve(), textoNaFila: null, timer: null, timerDoRascunho: null,
+      ultimoRascunho: 0,
     };
     atual = s;
     donos.set(id, s);
@@ -512,12 +520,11 @@ function criarMotor(tela: Tela) {
     await salvar(s, true);
   };
 
-  // Campos e tipo: mudam na tela na hora e voltam ao anterior com erro.
+  // Campos e tipo: mudam na tela na hora e, com erro, voltam ao que o banco tem.
   const gravarCampos = async (s: Sessao | null, envio: Partial<PaginaCompleta>): Promise<boolean> => {
     if (!s || !s.carregada || !s.pagina) return false;
     if (!requireUser(tela.usuario())) return false;
     const chaves = Object.keys(envio) as (keyof PaginaCompleta)[];
-    const desfazer = soAsChaves(s.pagina, chaves);
     s.pagina = { ...s.pagina, ...envio };
     Object.assign(s.pendentes, envio);
     mostrar(s);
@@ -526,7 +533,9 @@ function criarMotor(tela: Tela) {
         if (s.parada) return false;
         const erro = await mandarCampos(s, envio);
         if (erro) {
-          if (s.pagina) s.pagina = { ...s.pagina, ...desfazer };
+          // Menos o campo que já mudou de novo na tela: esse espera a gravação dele.
+          const minhas = chaves.filter((k) => s.pendentes[k] === envio[k]);
+          if (s.pagina && s.banco) s.pagina = { ...s.pagina, ...soAsChaves(s.banco, minhas) };
           toast.error(erro);
         }
         mostrar(s);

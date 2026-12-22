@@ -659,6 +659,18 @@ describe("usePagina: título, campos, tipo e excluir", () => {
     expect(toastError).toHaveBeenCalledWith(ERRO);
   });
 
+  it("gravar um campo com o texto salvo não apaga o rascunho que outra aba deixou", async () => {
+    const { result } = await abrir();
+    // A outra aba tem a mesma página com o texto que não gravou: ele só existe no aparelho.
+    guardarRascunho("p1", { content: "Da outra aba", base: "t0" });
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.atualizar({ tags: ["x"] });
+    });
+    expect(ok).toBe(true);
+    expect(lerRascunho("p1")).toEqual({ content: "Da outra aba", base: "t0" });
+  });
+
   it("excluir apaga a capa do armazenamento, e uma falha nele não desfaz", async () => {
     db.notas.p1 = { ...PAGINA, cover: "flow-arquivo:u1/capa.png" };
     db.remove.mockResolvedValue({ data: null, error: { message: "storage fora" } });
@@ -1141,6 +1153,41 @@ describe("usePagina: livros", () => {
     // A resposta do status trouxe 21/12, e a data escolhida ainda está a caminho do banco.
     expect(db.notas.p1.started_on).toBe("2026-12-21");
     expect(result.current.pagina).toMatchObject({ status: "em_andamento", started_on: "2026-12-02" });
+  });
+
+  it("a data que falha logo atrás do status volta para a que o banco pôs", async () => {
+    const { result } = await abrirLivro();
+    db.gatilho = (n) => ({ ...n, started_on: "2026-12-21" });
+    db.responder = (c) => (c.op === "update" && "started_on" in (c.payload as object) ? { data: null, error: { code: "500" } } : null);
+    let gravou: boolean[] = [];
+    await act(async () => {
+      gravou = await Promise.all([
+        result.current.atualizar({ status: "em_andamento" }),
+        result.current.atualizar({ started_on: "2026-12-02" }),
+      ]);
+    });
+    expect(gravou).toEqual([true, false]);
+    expect(result.current.pagina).toMatchObject({ status: "em_andamento", started_on: "2026-12-21" });
+  });
+
+  it("duas notas seguidas que falham voltam para a do banco", async () => {
+    const { result } = await abrirLivro({ rating: 1 });
+    const falhas: (() => void)[] = [];
+    db.responder = (c) =>
+      c.op === "update" ? new Promise((ok) => falhas.push(() => ok({ data: null, error: { code: "500" } }))) : null;
+    act(() => {
+      void result.current.atualizar({ rating: 3 });
+      void result.current.atualizar({ rating: 4 });
+    });
+    await passar(0);
+    await act(async () => falhas[0]());
+    await passar(0);
+    // A primeira falhou, mas a segunda ainda está a caminho.
+    expect(result.current.pagina?.rating).toBe(4);
+    await act(async () => falhas[1]());
+    await passar(0);
+    expect(updates().map((c) => c.payload)).toEqual([{ rating: 3 }, { rating: 4 }]);
+    expect(result.current.pagina?.rating).toBe(1);
   });
 
   it("com o aviso de conflito aberto, as datas do banco continuam depois da escolha", async () => {
