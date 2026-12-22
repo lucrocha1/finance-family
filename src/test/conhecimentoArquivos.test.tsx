@@ -13,6 +13,7 @@ const db = vi.hoisted(() => ({
 }));
 const toastError = vi.hoisted(() => vi.fn());
 const reduzir = vi.hoisted(() => vi.fn());
+const auth = vi.hoisted(() => ({ user: { id: "u1" } as { id: string } | null }));
 
 vi.mock("@/integrations/supabase/client", () => {
   const make = (table: string) => {
@@ -56,7 +57,7 @@ vi.mock("@/integrations/supabase/client", () => {
     },
   };
 });
-vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("@/components/ui/sonner", () => ({ toast: Object.assign(vi.fn(), { error: toastError, success: vi.fn() }) }));
 vi.mock("@/modules/conhecimento/lib/imagem", async (original) => ({
   ...(await original<typeof import("@/modules/conhecimento/lib/imagem")>()),
@@ -71,6 +72,7 @@ beforeEach(() => {
   db.calls = [];
   db.rows = {};
   db.atualizar = null;
+  auth.user = { id: "u1" };
   db.rpc.mockReset();
   db.signed.mockReset();
   db.upload.mockReset().mockResolvedValue({ error: null });
@@ -167,6 +169,37 @@ describe("useArquivos", () => {
     expect(caminho.startsWith("u1/")).toBe(true);
     expect(caminho.endsWith(".webp")).toBe(true);
     expect(r).toBe(`flow-arquivo:${caminho}`);
+  });
+
+  it("enviar com { avisar: false } devolve null sem toast em qualquer erro", async () => {
+    const { result, rerender } = renderHook(() => useArquivos());
+    const png = () => new File(["a"], "a.png", { type: "image/png" });
+    const enviar = async (f: File, opcoes?: { avisar?: boolean }) => {
+      let r: string | null = "x";
+      await act(async () => {
+        r = await result.current.enviar(f, opcoes);
+      });
+      return r;
+    };
+    // Tipo recusado, imagem grande depois de reduzida e falha do armazenamento.
+    expect(await enviar(new File(["a"], "a.pdf", { type: "application/pdf" }), { avisar: false })).toBeNull();
+    reduzir.mockResolvedValue({ size: 6 * 1024 * 1024, type: "image/webp" });
+    expect(await enviar(png(), { avisar: false })).toBeNull();
+    reduzir.mockResolvedValue(new Blob(["x"], { type: "image/webp" }));
+    db.upload.mockResolvedValue({ error: { message: "fora" } });
+    expect(await enviar(png(), { avisar: false })).toBeNull();
+    // Sem sessão também.
+    auth.user = null;
+    rerender();
+    expect(await enviar(png(), { avisar: false })).toBeNull();
+    expect(toastError).not.toHaveBeenCalled();
+
+    auth.user = { id: "u1" };
+    rerender();
+    expect(await enviar(png())).toBeNull();
+    expect(await enviar(png(), {})).toBeNull();
+    expect(toastError).toHaveBeenCalledTimes(2);
+    expect(toastError).toHaveBeenCalledWith("Não deu para enviar a imagem. Tente de novo.");
   });
 });
 

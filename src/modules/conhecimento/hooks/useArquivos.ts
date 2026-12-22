@@ -100,25 +100,22 @@ export function useArquivos() {
     return guardada?.url;
   }, []);
 
-  const enviar = useCallback(async (f: File): Promise<string | null> => {
-    const erro = erroNaImagem(f);
-    if (erro) {
-      toast.error(erro);
+  /** `avisar: false`: quem chama tem o que pôr no lugar da imagem, e a falha não interessa à pessoa. */
+  const enviar = useCallback(async (f: File, { avisar = true }: { avisar?: boolean } = {}): Promise<string | null> => {
+    const falhar = (mensagem: string) => {
+      if (avisar) toast.error(mensagem);
       return null;
-    }
+    };
+    const erro = erroNaImagem(f);
+    if (erro) return falhar(erro);
+    if (!avisar && !user?.id) return null;
     const dono = requireUser(user?.id);
     if (!dono) return null;
     const blob = await reduzirImagem(f);
-    if (blob.size > LIMITE_DE_IMAGEM) {
-      toast.error("A imagem passa de 5 MB.");
-      return null;
-    }
+    if (blob.size > LIMITE_DE_IMAGEM) return falhar("A imagem passa de 5 MB.");
     const caminho = `${dono.userId}/${crypto.randomUUID()}.${EXTENSAO[blob.type] ?? "webp"}`;
     const { error } = await supabase.storage.from(BUCKET).upload(caminho, blob, { contentType: blob.type });
-    if (error) {
-      toast.error("Não deu para enviar a imagem. Tente de novo.");
-      return null;
-    }
+    if (error) return falhar("Não deu para enviar a imagem. Tente de novo.");
     return srcDoArquivo(caminho);
   }, [user?.id]);
 

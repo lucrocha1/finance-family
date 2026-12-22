@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { requireUser } from "@/lib/authGuard";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { MODELO } from "../editor/modelos";
+import { linhaDaOrigem } from "../lib/frases";
 import { montarRede, ligacoesDe } from "../lib/rede";
 import { proximoSemTitulo, textoSimples } from "../lib/textos";
 import type { CamposDaPagina, Link, NovaPagina, Pagina, Previa } from "../lib/tipos";
@@ -14,7 +15,10 @@ import { capaDoYoutube } from "../lib/youtube";
 
 type Pagina_<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
 const ERRO = "Não deu para salvar. Tente de novo.";
-export const PAGINA_COLUNAS = "id, kind, title, subject_id, tags, cover, source, status, url, completed_at, created_at, updated_at";
+export const PAGINA_COLUNAS =
+  "id, kind, title, subject_id, tags, cover, source, status, url, author, quote, place, source_note_id, started_on, finished_on, pages, rating, completed_at, created_at, updated_at";
+/** As datas que os gatilhos do banco preenchem quando o status muda. */
+const DATAS = ["started_on", "finished_on", "completed_at"];
 
 export function usePaginas() {
   const { user } = useAuth();
@@ -61,22 +65,36 @@ export function usePaginas() {
 
   const criar = useCallback(async (n: NovaPagina): Promise<Pagina | null> => {
     if (!requireUser(user?.id)) return null;
-    const titulos = ref.current.map((p) => p.title);
-    const linha = {
-      kind: n.kind,
-      title: (typeof n.title === "function" ? n.title(titulos) : n.title) ?? proximoSemTitulo(titulos),
-      content: MODELO[n.kind],
-      ...(n.kind === "conteudo" ? { status: "quero" } : {}),
-      ...(n.subject_id !== undefined ? { subject_id: n.subject_id } : {}),
-    };
-    const { data, error } = await supabase.from("notes").insert(linha).select(PAGINA_COLUNAS).single();
+    const { kind, title = proximoSemTitulo, ...campos } = n;
+    const enviados = Object.fromEntries(Object.entries(campos).filter(([, v]) => v !== undefined));
+    const inserir = () =>
+      supabase
+        .from("notes")
+        .insert({
+          kind,
+          title: typeof title === "function" ? title(ref.current.map((p) => p.title)) : title,
+          content: MODELO[kind],
+          ...(kind === "conteudo" || kind === "livro" ? { status: "quero" } : {}),
+          ...enviados,
+        })
+        .select(PAGINA_COLUNAS)
+        .single();
+    let { data, error } = await inserir();
+    if (error?.code === "23505" && typeof title === "function") {
+      // O nome já é de uma página que a lista não tinha (outra aba, outro aparelho): relê e calcula de novo.
+      await recarregar();
+      ({ data, error } = await inserir());
+    }
     if (error || !data) {
       toast.error(ERRO);
       return null;
     }
+    // Uma frase nova conta como ligação da origem dela: as prévias guardadas não valem mais.
+    previas.current.clear();
+    geracao.current++;
     mudar((l) => [data as Pagina, ...l]);
     return data as Pagina;
-  }, [user?.id, ref, mudar]);
+  }, [user?.id, ref, mudar, recarregar]);
 
   const atualizar = useCallback(async (id: string, campos: Partial<CamposDaPagina>): Promise<boolean> => {
     if (!requireUser(user?.id)) return false;
@@ -91,11 +109,16 @@ export function usePaginas() {
     mudar((l) => l.map((p) => (p.id === id ? { ...p, ...envio } : p)));
     previas.current.clear();
     geracao.current++;
-    const { error } = await supabase.from("notes").update(envio).eq("id", id);
+    const { data, error } = await supabase.from("notes").update(envio).eq("id", id).select(DATAS.join(", "));
     if (error) {
       mudar((l) => l.map((p) => (p.id === id ? { ...p, ...desfazer } : p)));
       toast.error(ERRO);
       return false;
+    }
+    const linha = (data as unknown as Pagina[] | null)?.[0];
+    if (linha && campos.status !== undefined) {
+      const datas = soAsChaves(linha, DATAS);
+      mudar((l) => l.map((p) => (p.id === id ? { ...p, ...datas } : p)));
     }
     previas.current.clear();
     geracao.current++;
@@ -116,16 +139,23 @@ export function usePaginas() {
     if (guardada) return guardada;
     const pagina = ref.current.find((p) => p.id === id);
     if (!pagina) return null;
+    const montar = (trecho: string, detalhe?: string | null): Previa => ({
+      title: pagina.title,
+      kind: pagina.kind,
+      trecho,
+      citadoEm: ligacoesDe(montarRede(ref.current, linksRef.current), id).citadoEm.length,
+      ...(detalhe !== undefined ? { detalhe } : {}),
+    });
+    // A frase já está na lista: não há o que ler.
+    if (pagina.kind === "frase") {
+      const origem = ref.current.find((p) => p.id === pagina.source_note_id) ?? null;
+      return montar(pagina.quote ?? "", linhaDaOrigem(pagina, origem));
+    }
     const minha = geracao.current;
     const { data, error } = await supabase.from("notes").select("content").eq("id", id).single();
     if (error || !data) return null;
-    const rede = montarRede(ref.current, linksRef.current);
-    const resultado: Previa = {
-      title: pagina.title,
-      kind: pagina.kind,
-      trecho: textoSimples((data as { content: string }).content ?? ""),
-      citadoEm: ligacoesDe(rede, id).citadoEm.length,
-    };
+    const texto = textoSimples((data as { content: string }).content ?? "");
+    const resultado = montar(texto, pagina.kind === "livro" ? pagina.author : undefined);
     if (minha === geracao.current) previas.current.set(id, resultado);
     return resultado;
   }, [ref]);
