@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ChevronDown, GraduationCap, MoreHorizontal, Plus, Search } from "lucide-react";
+import { GraduationCap, Plus, Search } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { EmptyState } from "@/components/base/EmptyState";
@@ -8,17 +8,18 @@ import { PageHeader } from "@/components/base/PageHeader";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePreferencia } from "@/hooks/usePreferencia";
-import { cn } from "@/lib/utils";
-import { AssuntosDialog } from "../components/AssuntosDialog";
+import { CampoDeBusca } from "../components/CampoDeBusca";
 import { CartaoDeConteudo } from "../components/CartaoDeConteudo";
+import { ChipDeFiltro } from "../components/ChipDeFiltro";
+import { MenuDeAssuntos } from "../components/MenuDeAssuntos";
+import { SecaoRecolhivel } from "../components/SecaoRecolhivel";
 import { TabelaDeConteudos } from "../components/TabelaDeConteudos";
 import { useArquivos } from "../hooks/useArquivos";
 import { useAssuntos } from "../hooks/useAssuntos";
 import { usePaginas } from "../hooks/usePaginas";
+import { useSecoesFechadas } from "../hooks/useSecoesFechadas";
 import { caminhoDaPagina, FONTE_LABEL, FONTES, statusLabel, TOM_DO_STATUS } from "../lib/nomes";
 import { filtrarPorTitulo } from "../lib/links";
 import { montarRede } from "../lib/rede";
@@ -34,15 +35,6 @@ const STATUS: Status[] = ["quero", "em_andamento", "concluido"];
 const CHAVE_VISTA = "flow.conhecimento.aprendizado.vista";
 const CHAVE_FECHADOS = "flow.conhecimento.aprendizado.fechados";
 
-function lerFechados(salvo: string): string[] {
-  try {
-    const v: unknown = JSON.parse(salvo);
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
 const AprendizadoPage = () => {
   const navigate = useNavigate();
   const mobile = useIsMobile();
@@ -50,17 +42,15 @@ const AprendizadoPage = () => {
   const { assuntos, renomear, apagar, reordenar } = useAssuntos();
   const { urlDe } = useArquivos();
   const [vistaSalva, salvarVista] = usePreferencia<string>(CHAVE_VISTA, "assunto");
-  const [fechadosSalvos, salvarFechados] = usePreferencia<string>(CHAVE_FECHADOS, "[]");
+  const { fechadas, alternar } = useSecoesFechadas(CHAVE_FECHADOS);
   const [busca, setBusca] = useState("");
   const [fonte, setFonte] = useState<Fonte | null>(null);
-  const [assuntosAbertos, setAssuntosAbertos] = useState(false);
   const [criando, setCriando] = useState(false);
   const emVoo = useRef(false);
 
   const vistaEscolhida: Vista = VISTAS.includes(vistaSalva as Vista) ? (vistaSalva as Vista) : "assunto";
   // No celular não há Quadro: a vista salva continua, mas a tela mostra por assunto.
   const vista: Vista = mobile && vistaEscolhida === "quadro" ? "assunto" : vistaEscolhida;
-  const fechados = useMemo(() => new Set(lerFechados(fechadosSalvos)), [fechadosSalvos]);
 
   const urlDaCapa = useCallback((src: string | null) => urlDe(src), [urlDe]);
 
@@ -78,12 +68,6 @@ const AprendizadoPage = () => {
     return m;
   }, [paginas, links]);
   const nomeDoAssunto = useMemo(() => new Map(assuntos.map((a) => [a.id, a.name])), [assuntos]);
-  const paginasPorAssunto = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const p of paginas) if (p.subject_id) m.set(p.subject_id, (m.get(p.subject_id) ?? 0) + 1);
-    return m;
-  }, [paginas]);
-
   const grupos = useMemo(() => {
     const porAssunto = new Map<string, Pagina[]>();
     for (const p of visiveis) {
@@ -105,12 +89,6 @@ const AprendizadoPage = () => {
       })),
     [visiveis],
   );
-
-  const alternarGrupo = (id: string) => {
-    const novo = new Set(fechados);
-    if (!novo.delete(id)) novo.add(id);
-    salvarFechados(JSON.stringify([...novo]));
-  };
 
   const novoConteudo = async () => {
     if (emVoo.current) return;
@@ -157,57 +135,19 @@ const AprendizadoPage = () => {
         actions={
           <>
             <SegmentedControl<Vista> aria-label="Ver" value={vista} onChange={salvarVista} options={opcoesDeVista} />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="rounded-full" aria-label="Mais opções">
-                  <MoreHorizontal aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setAssuntosAbertos(true)}>Assuntos</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <MenuDeAssuntos paginas={paginas} assuntos={assuntos} renomear={renomear} apagar={apagar} reordenar={reordenar} />
             {botaoNovo}
           </>
         }
       >
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative inline-flex items-center">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
-            <Input
-              type="search"
-              aria-label="Buscar por título"
-              placeholder="Buscar por título"
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              className="h-10 w-56 rounded-full border-white/9 bg-white/4 pl-9 pr-4 text-sm"
-            />
-          </label>
+          <CampoDeBusca rotulo="Buscar por título" placeholder="Buscar por título" valor={busca} onMudar={setBusca} />
           <span className="ml-1 text-xs text-muted-foreground">Fonte</span>
-          <button
-            type="button"
-            aria-pressed={fonte === null}
-            onClick={() => setFonte(null)}
-            className={cn(
-              "h-8 rounded-full border border-white/9 px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              fonte === null ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            Todas
-          </button>
+          <ChipDeFiltro ativo={fonte === null} onClick={() => setFonte(null)}>Todas</ChipDeFiltro>
           {FONTES.map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={fonte === f}
-              onClick={() => setFonte(fonte === f ? null : f)}
-              className={cn(
-                "h-8 rounded-full border border-white/9 px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                fonte === f ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
+            <ChipDeFiltro key={f} ativo={fonte === f} onClick={() => setFonte(fonte === f ? null : f)}>
               {FONTE_LABEL[f]}
-            </button>
+            </ChipDeFiltro>
           ))}
         </div>
       </PageHeader>
@@ -216,29 +156,15 @@ const AprendizadoPage = () => {
         <EmptyState compact icon={Search} title="Nenhum conteúdo com esses filtros." />
       ) : vista === "assunto" ? (
         <div className="space-y-3">
-          {grupos.map((g) => {
-            const aberto = !fechados.has(g.id);
-            return (
-              <section key={g.id} aria-label={g.nome} className="glass flex flex-col gap-3 rounded-xl px-4 pb-4 pt-3">
-                <button
-                  type="button"
-                  aria-expanded={aberto}
-                  onClick={() => alternarGrupo(g.id)}
-                  className="flex items-center gap-2 self-start rounded-md py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !aberto && "-rotate-90")} />
-                  {`${g.nome} · ${g.itens.length}`}
-                </button>
-                {aberto && (
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-                    {g.itens.map((p) => (
-                      <CartaoDeConteudo key={p.id} pagina={p} urlDe={urlDaCapa} ligacoes={ligacoes.get(p.id) ?? 0} />
-                    ))}
-                  </div>
-                )}
-              </section>
-            );
-          })}
+          {grupos.map((g) => (
+            <SecaoRecolhivel key={g.id} nome={g.nome} total={g.itens.length} aberta={!fechadas.has(g.id)} onAlternar={() => alternar(g.id)}>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+                {g.itens.map((p) => (
+                  <CartaoDeConteudo key={p.id} pagina={p} urlDe={urlDaCapa} ligacoes={ligacoes.get(p.id) ?? 0} />
+                ))}
+              </div>
+            </SecaoRecolhivel>
+          ))}
         </div>
       ) : vista === "quadro" ? (
         <KanbanBoard
@@ -262,16 +188,6 @@ const AprendizadoPage = () => {
       ) : (
         <TabelaDeConteudos paginas={visiveis} nomeDoAssunto={nomeDoAssunto} ligacoes={ligacoes} />
       )}
-
-      <AssuntosDialog
-        aberto={assuntosAbertos}
-        onFechar={() => setAssuntosAbertos(false)}
-        assuntos={assuntos}
-        paginasPorAssunto={paginasPorAssunto}
-        onRenomear={renomear}
-        onReordenar={reordenar}
-        onApagar={apagar}
-      />
     </div>
   );
 };

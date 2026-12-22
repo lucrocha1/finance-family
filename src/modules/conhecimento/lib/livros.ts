@@ -1,3 +1,5 @@
+import { format, parseISO } from "date-fns";
+
 import { normalizarTitulo, semAcento } from "./links";
 import type { Pagina, Status } from "./tipos";
 
@@ -16,6 +18,11 @@ export function contadorDosLivros(
     frases: paginas.filter((p) => p.kind === "frase").length,
   };
 }
+
+/** "AAAA-MM-DD" do banco como se lê na tela. */
+export const dataNaTela = (dia: string) => format(parseISO(dia), "dd/MM/yyyy");
+
+export const paginasNaTela = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "página" : "páginas"}`;
 
 export function filtrarLivros(livros: Pagina[], q: string, assunto: string | null): Pagina[] {
   const busca = semAcento(q.trim());
