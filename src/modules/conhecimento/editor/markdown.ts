@@ -50,7 +50,8 @@ function lido({ esquema, md }: Motor, texto: string): JSONContent | null {
 
 /**
  * Bloco a bloco: o bloco que não dá para montar no esquema, ou que tem HTML ou [^nota] fora de um
- * parágrafo (o marcador SO_CRU), fica como Markdown cru, igual.
+ * parágrafo (o marcador SO_CRU), fica como Markdown cru, igual. Se nem assim o documento passa, o texto
+ * inteiro fica cru: um texto com conteúdo nunca abre como página vazia (que seria gravada por cima dele).
  */
 function porBlocos(m: Motor, texto: string): JSONContent {
   const blocos: JSONContent[] = [];
@@ -59,7 +60,10 @@ function porBlocos(m: Motor, texto: string): JSONContent {
     if (token.type === "space" || raw.trim() === "") continue;
     blocos.push(...(lido(m, raw)?.content ?? [blocoCru(raw)]));
   }
-  return conferido(m.esquema, { type: "doc", content: blocos }) ?? docVazio();
+  return (
+    conferido(m.esquema, { type: "doc", content: blocos }) ??
+    (texto.trim() === "" ? docVazio() : { type: "doc", content: [blocoCru(texto)] })
+  );
 }
 
 export function deMarkdown(texto: string): JSONContent {

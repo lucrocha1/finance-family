@@ -259,3 +259,21 @@ describe("useCitacoes", () => {
     expect(result.current.loading).toBe(false);
   });
 });
+
+describe("funções estáveis", () => {
+  it("useArquivos e useCitacoes devolvem as mesmas funções a cada render", async () => {
+    db.rows = { note_links: [], notes: [] };
+    db.rpc.mockResolvedValue({ data: [], error: null });
+    const arquivos = renderHook(() => useArquivos());
+    const pagina = { id: "p1", title: "Ideia Central" };
+    const citacoes = renderHook(({ p }) => useCitacoes(p), { initialProps: { p: pagina } });
+    await waitFor(() => expect(citacoes.result.current.loading).toBe(false));
+    const antesA = { ...arquivos.result.current };
+    const antesC = { ...citacoes.result.current };
+    arquivos.rerender();
+    // A tela passa um objeto novo a cada render, com a mesma página.
+    citacoes.rerender({ p: { ...pagina } });
+    for (const k of ["urlDe", "enviar", "apagar"] as const) expect(arquivos.result.current[k], k).toBe(antesA[k]);
+    for (const k of ["ligar", "recarregar"] as const) expect(citacoes.result.current[k], k).toBe(antesC[k]);
+  });
+});

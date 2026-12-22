@@ -83,7 +83,7 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
     return () => clearTimeout(t);
   }, [title, recarregar]);
 
-  const ligar = async (outra: string): Promise<boolean> => {
+  const ligar = useCallback(async (outra: string): Promise<boolean> => {
     if (!requireUser(user?.id)) return false;
     const titulo = tituloRef.current;
     for (let tentativa = 0; tentativa < 2; tentativa++) {
@@ -110,7 +110,7 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
     }
     toast.error("Não deu para ligar. Tente de novo.");
     return false;
-  };
+  }, [user?.id, recarregar]);
 
   return { citadoEm, mencoes, loading, ligar, recarregar };
 }

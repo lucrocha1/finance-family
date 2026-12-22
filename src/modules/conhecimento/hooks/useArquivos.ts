@@ -100,7 +100,7 @@ export function useArquivos() {
     return guardada?.url;
   }, []);
 
-  const enviar = async (f: File): Promise<string | null> => {
+  const enviar = useCallback(async (f: File): Promise<string | null> => {
     const erro = erroNaImagem(f);
     if (erro) {
       toast.error(erro);
@@ -120,9 +120,9 @@ export function useArquivos() {
       return null;
     }
     return srcDoArquivo(caminho);
-  };
+  }, [user?.id]);
 
-  const apagar = async (src: string): Promise<void> => {
+  const apagar = useCallback(async (src: string): Promise<void> => {
     if (!ehArquivo(src)) return;
     const caminho = caminhoDoArquivo(src);
     const { error } = await supabase.storage.from(BUCKET).remove([caminho]);
@@ -131,7 +131,7 @@ export function useArquivos() {
       return;
     }
     memoria.delete(caminho);
-  };
+  }, []);
 
   return { urlDe, enviar, apagar };
 }

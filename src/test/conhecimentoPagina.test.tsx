@@ -466,6 +466,42 @@ describe("usePagina: conflito e rascunho", () => {
       expect(db.notas.p1.content).toBe("Texto do banco");
     });
 
+    // O texto mudou de novo em outro lugar com o aviso aberto: o campo gravado agora volta com esse texto
+    // novo, que a pessoa ainda não viu. A versão do aviso não anda, senão a escolha sobrescreveria o texto
+    // novo sem perguntar.
+    const terceiroComAvisoAberto = async () => {
+      const r = await abrirComRascunhoEmConflito();
+      mudarEmOutroLugar({ content: "Terceiro" });
+      await act(async () => {
+        expect(await r.result.current.atualizar({ tags: ["x"] })).toBe(true);
+      });
+      expect(db.notas.p1).toMatchObject({ content: "Terceiro", tags: ["x"] });
+      return r;
+    };
+
+    it("Manter a minha depois de outro texto de fora avisa de novo, sem sobrescrever", async () => {
+      const { result } = await terceiroComAvisoAberto();
+      await act(async () => {
+        await result.current.resolverConflito("minha");
+      });
+      expect(result.current.conflito).toEqual({ nova: expect.objectContaining({ content: "Terceiro" }), minha: "Minha" });
+      expect(db.notas.p1.content).toBe("Terceiro");
+    });
+
+    it("Ver a nova (já velha) e digitar avisa de novo, sem gravar", async () => {
+      const { result } = await terceiroComAvisoAberto();
+      await act(async () => {
+        await result.current.resolverConflito("nova");
+      });
+      act(() => result.current.mudarTexto("Digitado depois"));
+      await passar(1000);
+      expect(result.current.conflito).toEqual({
+        nova: expect.objectContaining({ content: "Terceiro" }),
+        minha: "Digitado depois",
+      });
+      expect(db.notas.p1.content).toBe("Terceiro");
+    });
+
     it("o campo gravado com o aviso aberto continua depois da escolha", async () => {
       const { result } = await abrirComRascunhoEmConflito();
       await act(async () => {

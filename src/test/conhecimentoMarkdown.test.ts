@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
+import { Node as NoDoEsquema } from "@tiptap/pm/model";
 import { extensoesDoTexto } from "@/modules/conhecimento/editor/extensoes";
 import { deMarkdown, paraMarkdown } from "@/modules/conhecimento/editor/markdown";
 import { MODELO } from "@/modules/conhecimento/editor/modelos";
@@ -161,6 +162,21 @@ describe("o contrato do Markdown", () => {
 
   it("documento vazio é texto vazio", () => {
     expect(paraMarkdown(deMarkdown(""))).toBe("");
+  });
+
+  it("se nem bloco a bloco der para montar, o texto inteiro fica cru (nunca uma página vazia)", () => {
+    // Força o pior caso: o esquema recusa todo documento.
+    const recusa = vi.spyOn(NoDoEsquema, "fromJSON").mockImplementation(() => {
+      throw new Error("esquema recusou");
+    });
+    try {
+      const md = "# Título\n\nUm parágrafo com [[Link]].";
+      expect(deMarkdown(md)).toEqual({ type: "doc", content: [{ type: "markdownCru", attrs: { md } }] });
+      expect(deMarkdown("  \n")).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+    } finally {
+      recusa.mockRestore();
+    }
+    expect(paraMarkdown(deMarkdown("# Título"))).toBe("# Título");
   });
 });
 
