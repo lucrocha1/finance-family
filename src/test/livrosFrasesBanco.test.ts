@@ -103,7 +103,9 @@ it("entra por cima da entrega 1 com páginas gravadas", async () => {
 it("regras por tipo", async () => {
   const origem = await conteudo("Curso");
   const recusadas: [string, Valores][] = [
-    ["nota com author", { kind: "nota", author: "Sêneca" }],
+    ["nota com pages", { kind: "nota", pages: 10 }],
+    ["nota com author de 201", { kind: "nota", author: "a".repeat(201) }],
+    ["nota com author com espaço na ponta", { kind: "nota", author: "Sêneca " }],
     ["conteúdo com pages", { kind: "conteudo", status: "quero", pages: 10 }],
     ["livro sem status", { kind: "livro" }],
     ["livro com quote", { kind: "livro", status: "quero", quote: "x" }],
@@ -153,6 +155,18 @@ it("regras por tipo", async () => {
       source_note_id: origem,
     }),
   ).resolves.toEqual(expect.any(String));
+});
+
+it("autor em nota e conteúdo", async () => {
+  const n = await nota("Ideia solta", { author: "Nassim Taleb" });
+  const c = await conteudo("Como ficar rico", { author: "Antônio Ermírio" });
+  expect(await pagina(n, "author")).toEqual({ author: "Nassim Taleb" });
+  expect(await pagina(c, "author")).toEqual({ author: "Antônio Ermírio" });
+  expect((await busca("ermirio")).map((r) => r.id)).toEqual([c]);
+  expect((await busca("taleb")).map((r) => r.id)).toEqual([n]);
+
+  await mudar(c, { kind: "nota", status: null });
+  expect(await pagina(c, "kind, author")).toEqual({ kind: "nota", author: "Antônio Ermírio" });
 });
 
 it("origem", async () => {

@@ -52,7 +52,7 @@ export function lugarDaFrase(place: string, origem: TipoDePagina | null): string
 
 /** "Sêneca · Sobre a brevidade da vida, p. 14"; sem nada, `null` (a tela diz "Sem origem"). */
 export function linhaDaOrigem(frase: PaginaResumo, origem: PaginaResumo | null): string | null {
-  const quem = frase.author || (origem?.kind === "livro" ? origem.author : null);
+  const quem = frase.author || origem?.author;
   const lugar = frase.place ? lugarDaFrase(frase.place, origem?.kind ?? null) : null;
   // "Outro" não diz nada entre parênteses.
   const fonte = origem?.source && origem.source !== "outro" ? ` (${FONTE_LABEL[origem.source].toLowerCase()})` : "";

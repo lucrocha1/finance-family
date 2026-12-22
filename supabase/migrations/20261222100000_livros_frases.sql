@@ -10,9 +10,9 @@
 -- E: select 1 from information_schema.columns where table_schema = 'public' and table_name = 'notes' and column_name = 'author'; tem que dar nenhuma linha (a coluna ainda não existe).
 begin;
 
--- Todas opcionais aqui; quem pode usar cada uma está em notes_kind_fields. author é o autor do livro ou
--- quem disse a frase. O banco não exige finished_on depois de started_on: uma data escondida pela volta do
--- status poderia travar a gravação.
+-- Todas opcionais aqui; quem pode usar cada uma está em notes_kind_fields. author vale nos quatro tipos: o
+-- autor do livro, quem disse a frase, de quem é a ideia da nota ou do conteúdo. O banco não exige finished_on
+-- depois de started_on: uma data escondida pela volta do status poderia travar a gravação.
 alter table public.notes
   add column author text
     check (char_length(author) between 1 and 200 and author = btrim(author, E' \t\r\n')),
@@ -34,9 +34,9 @@ alter table public.notes
   add constraint notes_kind_check check (kind in ('nota','conteudo','livro','frase')),
   add constraint notes_kind_fields check (
     (kind = 'nota' and status is null and source is null
-      and num_nonnulls(author, pages, rating, started_on, finished_on, quote, place, source_note_id) = 0)
+      and num_nonnulls(pages, rating, started_on, finished_on, quote, place, source_note_id) = 0)
     or (kind = 'conteudo' and status is not null
-      and num_nonnulls(author, pages, rating, started_on, finished_on, quote, place, source_note_id) = 0)
+      and num_nonnulls(pages, rating, started_on, finished_on, quote, place, source_note_id) = 0)
     or (kind = 'livro' and status is not null and source is null
       and num_nonnulls(quote, place, source_note_id) = 0)
     or (kind = 'frase' and quote is not null

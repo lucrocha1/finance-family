@@ -30,6 +30,7 @@
 - **O filtro do Grafo passa a guardar os tipos escondidos**, numa chave nova, para Livros e Frases já aparecerem.
 - **A lateral de Frases é só leitura**; editar é na página da frase.
 - **Uma frase apagada não aparece em "Liga para"** das notas que a citavam (lá, tocar criaria uma nota).
+- **`author` vale para os quatro tipos** (pedido do Lucas em 22/12/2026): em nota e conteúdo é opcional e diz de quem é a ideia.
 
 ## Review Focus
 
@@ -396,6 +397,7 @@ FrasesDaOrigem({ origem: Pagina, paginas: Pagina[], citacoes: Map<string, number
 
 - [ ] **Step 1: Write the failing tests:**
   - página do livro: capa em pé com Trocar e Remover (sem capa: a tipográfica e "Adicionar capa"), título, Autor, Status com Quero ler/Lendo/Lido, Sua nota, Páginas, Começou, Terminou, Assunto, Tags, Criado em; sem Fonte, Link e "Mudar para".
+  - página da nota e do conteúdo: o campo Autor (`CampoTexto`, até 200), opcional, grava e apaga.
   - Começou só em Lendo e Lido; Terminou só em Lido; estrela marcada clicada manda `rating: null`; Páginas `"0"`, `"20001"` e `"abc"` mostram "As páginas vão de 1 a 20.000." e não gravam; apagar manda `null`; Terminou antes de Começou e data futura mostram a mensagem de `erroNasDatas` e não gravam.
   - "Frases deste livro · 3" na ordem de `frasesDaOrigem`, com "p. 9" e "citada em 2"; clicar abre a frase. No conteúdo: "Frases deste conteúdo". Na nota, a seção só aparece se ela tiver frases (conteúdo que virou nota), sem "+ Frase".
   - "+ Frase" abre o formulário com a origem fixa; guardar chama `criar` com `kind: "frase"`, `source_note_id`, o assunto do livro e o nome como função; depois a frase e a página ficam vazias, "Quem disse" continua, o foco volta para a frase e a lista já mostra a nova; falha mantém tudo; frase vazia não guarda; clique duplo guarda uma.

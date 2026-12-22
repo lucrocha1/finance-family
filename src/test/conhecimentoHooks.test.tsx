@@ -348,6 +348,27 @@ describe("usePaginas: livros e frases", () => {
     await criar(result, { kind: "frase", title: "Outra", quote: "Outra.", source_note_id: "l1" });
     expect(await previa("l1")).toMatchObject({ citadoEm: 2 });
   });
+
+  it("prévia da nota e do conteúdo: o autor, quando houver", async () => {
+    const result = await abrirLista([
+      pagina({ id: "n1", kind: "nota", title: "Com autor", status: null, author: "Taleb" }),
+      pagina({ id: "c1", title: "Vídeo", author: "Naval" }),
+      pagina({ id: "c2", title: "Sem autor" }),
+      pagina({ id: "l1", kind: "livro", title: "Livro sem autor" }),
+    ]);
+    db.responder = (c) => (c.columns === "content" ? { data: { content: "Texto" }, error: null } : null);
+    const previa = async (id: string) => {
+      let p: Awaited<ReturnType<typeof result.current.previa>> = null;
+      await act(async () => {
+        p = await result.current.previa(id);
+      });
+      return p;
+    };
+    expect(await previa("n1")).toStrictEqual({ title: "Com autor", kind: "nota", trecho: "Texto", citadoEm: 0, detalhe: "Taleb" });
+    expect(await previa("c1")).toStrictEqual({ title: "Vídeo", kind: "conteudo", trecho: "Texto", citadoEm: 0, detalhe: "Naval" });
+    expect(await previa("c2")).toStrictEqual({ title: "Sem autor", kind: "conteudo", trecho: "Texto", citadoEm: 0 });
+    expect(await previa("l1")).toStrictEqual({ title: "Livro sem autor", kind: "livro", trecho: "Texto", citadoEm: 0, detalhe: null });
+  });
 });
 
 describe("useAssuntos", () => {

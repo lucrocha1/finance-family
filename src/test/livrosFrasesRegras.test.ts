@@ -107,6 +107,11 @@ describe("frases", () => {
     expect(linhaDaOrigem(frase("f"), pagina("c", { kind: "conteudo", title: "Algo", source: "outro" }))).toBe("Algo");
     expect(linhaDaOrigem(frase("f", { author: "Epicteto", place: "cap. 3" }), null)).toBe("Epicteto, cap. 3");
     expect(linhaDaOrigem(frase("f"), null)).toBeNull();
+    // O autor da origem vale em qualquer tipo; "quem disse" continua vencendo.
+    const comAutor = pagina("r", { kind: "conteudo", title: "Como ficar rico", source: "video", author: "Naval" });
+    expect(linhaDaOrigem(frase("f", { place: "12:40" }), comAutor)).toBe("Naval · Como ficar rico (vídeo), aos 12:40");
+    expect(linhaDaOrigem(frase("f", { author: "Kapil" }), comAutor)).toBe("Kapil · Como ficar rico (vídeo)");
+    expect(linhaDaOrigem(frase("f"), pagina("n", { title: "Antifrágil", author: "Taleb" }))).toBe("Taleb · Antifrágil");
   });
   it("lerCitacao", () => {
     const paginas = [

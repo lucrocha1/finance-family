@@ -36,6 +36,8 @@ citá-las em outras notas**. Por isso a frase é uma página da rede, como uma n
 - O livro tem **autor, capa, páginas, nota e quando leu**, "bem parecido com aprendizados".
 - Viu o mockup e não pediu mudança.
 - Deixou o "como construir" comigo.
+- Campo de **autor também em notas e conteúdos**, opcional (22/12/2026): "acho que seria válido a gente ter um
+  campo de autor, pra ter noção de quem é a ideia. Caso tenha, né, algum criador da ideia em específico."
 
 ## Abordagens
 
@@ -69,7 +71,7 @@ citá-las em outras notas**. Por isso a frase é uma página da rede, como uma n
 4. **Escolher uma frase na busca do `[[` insere a frase inteira.** Para citar só pelo nome, no meio de um
    texto, escreve-se `[[Nome]]` até o fim. A busca do `[[` acha a frase pelo nome e pelo texto dela.
 5. **A origem é um livro ou um conteúdo**, opcional, com o lugar (página ou minuto) e "quem disse".
-   - Sem "quem disse", vale o autor do livro.
+   - Sem "quem disse", vale o autor da origem.
    - A frase nasce com o assunto da origem.
    - A linha da origem fica "Sêneca · Sobre a brevidade da vida, p. 14", "25 mandamentos do dinheiro (vídeo),
      aos 12:40" ou "Epicteto". Sem nada, "Sem origem", apagado.
@@ -124,7 +126,7 @@ continuar funcionando depois dela.
 
 | Coluna | Tipo e regra | Vale para |
 |---|---|---|
-| `author` | texto, 1 a 200, sem espaço nas pontas | livro (autor), frase (quem disse) |
+| `author` | texto, 1 a 200, sem espaço nas pontas | livro (autor), frase (quem disse), nota e conteúdo (de quem é a ideia) |
 | `pages` | inteiro, 1 a 20.000 | livro |
 | `rating` | inteiro, 1 a 5 | livro |
 | `started_on`, `finished_on` | data | livro |
@@ -135,8 +137,8 @@ continuar funcionando depois dela.
 **Regras**
 - `kind` passa a aceitar `livro` e `frase`.
 - `notes_kind_fields` passa a dizer, por tipo:
-  - nota: sem status, sem fonte e sem nenhuma coluna nova;
-  - conteúdo: com status e sem nenhuma coluna nova;
+  - nota: sem status, sem fonte e, das colunas novas, só `author`;
+  - conteúdo: com status e, das colunas novas, só `author`;
   - livro: com status, sem fonte, sem `quote`, `place` e `source_note_id`;
   - frase: com `quote`, sem status, sem fonte, sem capa e sem `pages`, `rating` e datas.
 - Um gatilho confere a origem ao gravar `source_note_id`: existe, é do mesmo usuário e não é uma frase. O app
@@ -263,7 +265,8 @@ Excluir segue a chamada 21.
 
 - **Grafo**: as formas e os filtros da chamada 20, e as ligações de origem.
 - **Notas › Tudo**: lista livros e frases com o tipo. A busca acha pelo texto da frase e pelo autor.
-- **Prévia do link**: na frase, o texto dela e a origem; no livro, também o autor.
+- **Página da nota e do conteúdo**: ganha o campo Autor, opcional.
+- **Prévia do link**: na frase, o texto dela e a origem; nas outras páginas, também o autor, quando houver.
 - **Excluir** livro ou conteúdo: a chamada 18.
 
 ## O código

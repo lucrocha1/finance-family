@@ -155,7 +155,8 @@ export function usePaginas() {
     const { data, error } = await supabase.from("notes").select("content").eq("id", id).single();
     if (error || !data) return null;
     const texto = textoSimples((data as { content: string }).content ?? "");
-    const resultado = montar(texto, pagina.kind === "livro" ? pagina.author : undefined);
+    // O livro sempre tem a linha do autor, mesmo vazia; a nota e o conteúdo, só quando há autor.
+    const resultado = montar(texto, pagina.author ?? (pagina.kind === "livro" ? null : undefined));
     if (minha === geracao.current) previas.current.set(id, resultado);
     return resultado;
   }, [ref]);
