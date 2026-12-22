@@ -28,18 +28,33 @@ export function textoSimples(md: string, max = 200): string {
 
 const especiais = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Marca o link no texto enquanto ele é limpo. O banco não guarda este caractere: ele não está em nenhum texto.
+const MARCA = "\u0000";
+
+/**
+ * O que há em volta do primeiro link para o título; vazio quando não há nada além do nome. A limpeza vem antes
+ * do corte: um link vizinho cortado no meio deixaria as marcas do Markdown à mostra.
+ */
 export function trechoEmVolta(md: string, titulo: string, raio = 80): string | null {
-  const m = new RegExp(`\\[\\[\\s*${especiais(titulo.trim())}\\s*(?=[\\]|#^])`, "i").exec(md);
-  if (!m) return null;
-  const fim = md.indexOf("]]", m.index);
-  const depoisDoLink = fim === -1 ? m.index + m[0].length : fim + 2;
-  const ini = Math.max(0, m.index - raio);
-  const fimJanela = Math.min(md.length, depoisDoLink + raio);
-  // A citação da própria frase sai do trecho: quem lê já está vendo a frase.
-  const citacao = new RegExp(`!\\[\\[\\s*${especiais(titulo.trim())}\\s*(?:[#^|][^[\\]]*)?\\]\\]`, "gi");
-  const texto = limpar(md.slice(ini, fimJanela).replace(citacao, ""));
-  if (texto === "") return "";
-  return `${ini > 0 ? "…" : ""}${texto}${fimJanela < md.length ? "…" : ""}`;
+  const nome = titulo.trim();
+  // O "!" escrito na frente de um link sozinho na linha é gravado com a barra.
+  const links = new RegExp(`(\\\\?!)?\\[\\[\\s*${especiais(nome)}\\s*(?:[#^][^[\\]|]*)?(?:\\|[^[\\]]*)?\\]\\]`, "gi");
+  let tamanhoDoLink = -1;
+  const marcado = md.replace(links, (link, citacao: string | undefined) => {
+    // A citação da própria frase sai do trecho: quem lê já está vendo a frase.
+    const texto = citacao ? "" : link;
+    if (tamanhoDoLink >= 0) return texto;
+    tamanhoDoLink = limpar(texto).length;
+    return MARCA + texto;
+  });
+  if (tamanhoDoLink < 0) return null;
+  const [antes, depois] = limpar(marcado).split(MARCA);
+  // O link estava num trecho que a limpeza tira (um bloco de código).
+  if (depois === undefined) return "";
+  const fim = tamanhoDoLink + raio;
+  const texto = `${antes.slice(-raio)}${depois.slice(0, fim)}`.replace(/\s+/g, " ").trim();
+  if (texto === "" || normalizarTitulo(texto) === normalizarTitulo(nome)) return "";
+  return `${antes.length > raio ? "…" : ""}${texto}${depois.length > fim ? "…" : ""}`;
 }
 
 // Letra a letra (mantém o comprimento): sem acento e minúscula.

@@ -151,6 +151,23 @@ describe("textos", () => {
     expect(trechoEmVolta("![[F]]", "F")).toBe("");
     expect(trechoEmVolta("> ![[F#a|b]]\n\ndepois", "F")).toBe("depois");
   });
+  it("o trecho mostra o que há em volta da citação, sem marcas do Markdown pela metade", () => {
+    const N = "Não é que tenhamos pouco tempo";
+    const OUTRA = "Você tem poder sobre a sua mente, não sobre os acontecimentos";
+    expect(trechoEmVolta(`Lembrei disto:\n\n![[${N}]]`, N)).toBe("Lembrei disto:");
+    // A citação vizinha cortada pela janela: nem ![[ cru, nem ]] sobrando.
+    expect(trechoEmVolta(`Lembrei:\n\n![[${N}]]\n\n${"x".repeat(60)} e ![[${OUTRA}]]`, N)).toBe(`Lembrei: ${"x".repeat(60)} e Você tem poder s…`);
+    expect(trechoEmVolta(`![[${OUTRA}|a mente]]\n\n${"y".repeat(60)}\n\n![[${N}]]`, N)).toBe(`a mente ${"y".repeat(60)}`);
+    expect(trechoEmVolta(`[um site](https://exemplo.com/${"z".repeat(90)}) texto\n\n![[${N}]]`, N)).toBe("um site texto");
+    // Citada duas vezes: o nome dela não aparece em nenhuma das duas.
+    expect(trechoEmVolta(`Uma vez:\n\n![[${N}]]\n\n${"w".repeat(60)}\n\n![[${N}]]`, N)).toBe(`Uma vez: ${"w".repeat(60)}`);
+    // Só o nome não diz nada: quem lê já está na página dela.
+    expect(trechoEmVolta(`- [[${N}]]`, N)).toBe("");
+    expect(trechoEmVolta(`[[${N}|esta aqui]]`, N)).toBe("esta aqui");
+    // O "!" escrito na frente de um link sozinho é gravado com a barra.
+    expect(trechoEmVolta(`Veja\n\n\\![[${N}]]`, N)).toBe("Veja");
+    expect(trechoEmVolta(`${"a ".repeat(60)}[[${N}]]${" b".repeat(60)}`, N)).toBe(`…${"a ".repeat(40)}${N}${" b".repeat(40)}…`);
+  });
   it("textoSimples", () => {
     expect(textoSimples("## Título\n- **um** [[A|b]]")).toBe("Título um b");
     expect(textoSimples("[[A]] x")).toBe("A x");

@@ -1,4 +1,5 @@
 import { diaDeSaoPaulo } from "./dia";
+import { MAX_FRASE } from "./limites";
 import { normalizarTitulo, semAcento } from "./links";
 import { FONTE_LABEL } from "./nomes";
 import type { NovaPagina, Pagina, PaginaResumo, TipoDePagina } from "./tipos";
@@ -13,6 +14,12 @@ export function limparFrase(t: string): string {
     s.length >= 2 &&
     PARES_DE_ASPAS.some(([a, b]) => s.startsWith(a) && s.endsWith(b) && !miolo.includes(a) && !miolo.includes(b));
   return envolvida ? miolo.trim() : s;
+}
+
+/** A frase no tamanho que o banco aceita, contada como ele conta: um emoji é um caractere só. */
+export function caberNaFrase(t: string): string {
+  if (t.length <= MAX_FRASE) return t;
+  return Array.from(t).slice(0, MAX_FRASE).join("");
 }
 
 const MAX_DO_NOME = 60;
@@ -49,6 +56,14 @@ export function lugarDaFrase(place: string, origem: TipoDePagina | null): string
   if (origem === "conteudo" || origem === "nota") return TEMPO.test(place) ? `aos ${place}` : place;
   return place;
 }
+
+/** O nome do campo do lugar: fora de um livro, também pode ser um minuto. */
+export function rotuloDoLugar(origem: PaginaResumo | null): string {
+  return origem && origem.kind !== "livro" ? "Minuto ou página" : "Página";
+}
+
+/** Em quantas páginas a frase é citada; a origem dela não conta. */
+export const textoDasCitacoes = (n: number) => (n > 0 ? `citada em ${n}` : "ainda não citada");
 
 /** "Sêneca · Sobre a brevidade da vida, p. 14"; sem nada, `null` (a tela diz "Sem origem"). */
 export function linhaDaOrigem(frase: PaginaResumo, origem: PaginaResumo | null): string | null {

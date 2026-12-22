@@ -11,11 +11,13 @@ import { BUSCA, CHIP, GATILHO, ITEM } from "./estilos";
 type Props = {
   valor: string | null;
   paginas: Pagina[];
+  /** Aberto dentro de um Dialog. */
+  emJanela?: boolean;
   onEscolher(id: string | null): void;
 };
 
 // De onde veio a frase: um livro ou um conteúdo.
-export function CampoOrigem({ valor, paginas, onEscolher }: Props) {
+export function CampoOrigem({ valor, paginas, emJanela = false, onEscolher }: Props) {
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
   // Um conteúdo que virou nota continua valendo como origem, mas não é mais oferecido.
@@ -33,7 +35,9 @@ export function CampoOrigem({ valor, paginas, onEscolher }: Props) {
   };
 
   return (
-    <Popover open={aberto} onOpenChange={mudarAberto}>
+    // O Dialog prende a rolagem de tudo o que está fora dele, e a lista fica fora: sem `modal`, a roda do mouse
+    // e o dedo não a rolam.
+    <Popover open={aberto} onOpenChange={mudarAberto} modal={emJanela}>
       <PopoverTrigger asChild>
         <button type="button" aria-label="De onde veio" className={GATILHO}>
           {atual ? (
@@ -45,7 +49,7 @@ export function CampoOrigem({ valor, paginas, onEscolher }: Props) {
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-1.5">
+      <PopoverContent align="start" className={cn("w-72 p-1.5", emJanela && "popover-solido")}>
         <input
           aria-label="Buscar livro ou conteúdo"
           placeholder="Buscar livro ou conteúdo"

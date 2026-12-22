@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/sonner";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { CabecalhoDaFrase } from "../components/CabecalhoDaFrase";
 import { CabecalhoDoLivro } from "../components/CabecalhoDoLivro";
 import { CamposDaPagina } from "../components/CamposDaPagina";
 import { Capa } from "../components/Capa";
@@ -47,15 +48,20 @@ import type { Pagina, PaginaResumo, TipoDePagina } from "../lib/tipos";
 
 // A página: capa, caminho, título, campos, o texto e, ao lado, as ligações. A mesma tela para a nota, o
 // conteúdo, o livro e a frase; no livro, a capa fica em pé ao lado dos campos, e embaixo do texto do livro e
-// do conteúdo vêm as frases que saíram deles.
+// do conteúdo vêm as frases que saíram deles. A frase não tem capa: o destaque é ela, e o nome é um campo.
 // Desenhos: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("A página"; chamadas 17 a 21, 25 e
-// 28) e 2026-12-22-flow-livros-frases-design.md ("A página do livro").
+// 28) e 2026-12-22-flow-livros-frases-design.md ("A página do livro" e "A página da frase").
 
 const BOTAO_NA_CAPA =
   "h-8 rounded-full border border-white/10 bg-background/70 px-3 text-xs font-medium text-foreground backdrop-blur-sm transition-colors hover:bg-background/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 /** `frases`: as que vieram desta página. */
-function avisoDeExclusao(citam: number, frases: number): string {
+function avisoDeExclusao(kind: TipoDePagina, citam: number, frases: number): string {
+  if (kind === "frase" && citam > 0) {
+    return citam === 1
+      ? "1 página cita esta frase. Nela fica só o nome, sem o texto."
+      : `${citam} páginas citam esta frase. Nelas fica só o nome, sem o texto.`;
+  }
   const avisos: string[] = [];
   if (citam === 1) avisos.push("1 página cita esta. Os links dela ficam sem destino.");
   if (citam > 1) avisos.push(`${citam} páginas citam esta. Os links delas ficam sem destino.`);
@@ -110,7 +116,7 @@ const PaginaPage = () => {
   const mobile = useIsMobile();
   const {
     pagina, naoExiste, erroAoCarregar, estado, versaoDoTexto, conflito,
-    mudarTexto, salvarAgora, renomear, atualizar, mudarTipo, excluir, resolverConflito, recarregar,
+    mudarTexto, mudarFrase, sairDaFrase, salvarAgora, renomear, atualizar, mudarTipo, excluir, resolverConflito, recarregar,
   } = usePagina(id);
   const { paginas, links, loading: carregandoPaginas, criar, previa, recarregar: recarregarPaginas } = usePaginas();
   const { assuntos, criar: criarAssunto } = useAssuntos();
@@ -350,19 +356,38 @@ const PaginaPage = () => {
 
   const tela = TELA_DO_TIPO[pagina.kind];
   const livro = pagina.kind === "livro";
+  const frase = pagina.kind === "frase";
+  // A capa do livro fica no cabeçalho dele, e a frase não tem capa (o banco recusa).
+  const capaNoTopo = !livro && !frase;
   // Enquanto as citações carregam, conta pelos links já lidos (as frases que vieram daqui não são citações).
   const citam = citacoes.loading ? (citacoesPorTitulo.get(normalizarTitulo(titulo)) ?? 0) : citacoes.citadoEm.length;
   const frasesDaqui = todas.filter((p) => p.source_note_id === pagina.id).length;
   const escolherCapa = () => seletorDeCapa.current?.click();
-  const tituloDaPagina = <TituloDaPagina key={`titulo:${pagina.id}`} titulo={pagina.title} foco={focoNoTitulo} onRenomear={renomearPagina} />;
+  const tituloDaPagina = (
+    <TituloDaPagina
+      key={`titulo:${pagina.id}`}
+      titulo={pagina.title}
+      tamanho={frase ? "campo" : "grande"}
+      foco={focoNoTitulo}
+      onRenomear={renomearPagina}
+    />
+  );
   const camposDaPagina = (
-    <CamposDaPagina key={`campos:${pagina.id}`} pagina={pagina} assuntos={assuntos} onCriarAssunto={criarAssunto} onAtualizar={atualizar} />
+    <CamposDaPagina
+      key={`campos:${pagina.id}`}
+      pagina={pagina}
+      paginas={todas}
+      nome={frase ? tituloDaPagina : undefined}
+      assuntos={assuntos}
+      onCriarAssunto={criarAssunto}
+      onAtualizar={atualizar}
+    />
   );
 
   return (
     <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
       <article className="glass min-w-0 flex-1 overflow-hidden rounded-xl">
-        {pagina.cover && !livro && (
+        {pagina.cover && capaNoTopo && (
           <div className="relative">
             <Capa pagina={pagina} urlDe={urlDe} tamanho="pagina" />
             <div className="absolute bottom-3 right-3 flex gap-2">
@@ -404,7 +429,7 @@ const PaginaPage = () => {
               </span>
             </nav>
             <div className="ml-auto flex items-center gap-1.5">
-              {!pagina.cover && !livro && (
+              {!pagina.cover && capaNoTopo && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -441,17 +466,19 @@ const PaginaPage = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <input
-              ref={seletorDeCapa}
-              type="file"
-              accept={TIPOS_DE_IMAGEM.join(",")}
-              hidden
-              onChange={(e) => {
-                const arquivo = e.target.files?.[0];
-                e.target.value = "";
-                if (arquivo) void trocarCapa(arquivo);
-              }}
-            />
+            {!frase && (
+              <input
+                ref={seletorDeCapa}
+                type="file"
+                accept={TIPOS_DE_IMAGEM.join(",")}
+                hidden
+                onChange={(e) => {
+                  const arquivo = e.target.files?.[0];
+                  e.target.value = "";
+                  if (arquivo) void trocarCapa(arquivo);
+                }}
+              />
+            )}
           </div>
 
           {livro ? (
@@ -467,6 +494,8 @@ const PaginaPage = () => {
               titulo={tituloDaPagina}
               campos={camposDaPagina}
             />
+          ) : frase ? (
+            <CabecalhoDaFrase key={pagina.id} frase={pagina.quote ?? ""} onMudar={mudarFrase} onSair={sairDaFrase} campos={camposDaPagina} />
           ) : (
             <>
               {tituloDaPagina}
@@ -476,7 +505,7 @@ const PaginaPage = () => {
 
           <div aria-hidden="true" className="h-px bg-white/7" />
 
-          {livro && <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Suas anotações</h3>}
+          {(livro || frase) && <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Suas anotações</h3>}
 
           {/* Abre outro texto só numa versão nova (conflito resolvido, rascunho do aparelho): o editor não
               troca de texto montado, e o texto que volta da gravação não pode remontá-lo. */}
@@ -493,7 +522,7 @@ const PaginaPage = () => {
             comandos={comandos}
           />
 
-          {!carregandoPaginas && pagina.kind !== "frase" && (
+          {!carregandoPaginas && !frase && (
             <FrasesDaOrigem
               key={`frases:${pagina.id}`}
               origem={pagina}
@@ -528,7 +557,7 @@ const PaginaPage = () => {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir «{pagina.title}»?</AlertDialogTitle>
-            <AlertDialogDescription>{avisoDeExclusao(citam, frasesDaqui)}</AlertDialogDescription>
+            <AlertDialogDescription>{avisoDeExclusao(pagina.kind, citam, frasesDaqui)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={excluindo}>Voltar</AlertDialogCancel>

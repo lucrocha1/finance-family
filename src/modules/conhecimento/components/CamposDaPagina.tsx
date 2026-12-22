@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { format, parseISO } from "date-fns";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { diaDeSaoPaulo } from "../lib/dia";
-import { MAX_AUTOR, MAX_PAGINAS } from "../lib/limites";
+import { rotuloDoLugar } from "../lib/frases";
+import { MAX_AUTOR, MAX_LUGAR, MAX_PAGINAS } from "../lib/limites";
 import { erroNasDatas } from "../lib/livros";
 import { FONTE_LABEL, FONTES, STATUS, statusLabel } from "../lib/nomes";
 import type { Assunto, CamposDaPagina as Campos, Fonte, Pagina, Status } from "../lib/tipos";
@@ -11,6 +12,7 @@ import { CampoAssunto } from "./campos/CampoAssunto";
 import { CampoData } from "./campos/CampoData";
 import { CampoLink } from "./campos/CampoLink";
 import { CampoNumero } from "./campos/CampoNumero";
+import { CampoOrigem } from "./campos/CampoOrigem";
 import { CampoStatus } from "./campos/CampoStatus";
 import { CampoTags } from "./campos/CampoTags";
 import { CampoTexto } from "./campos/CampoTexto";
@@ -21,6 +23,10 @@ import { Estrelas } from "./Estrelas";
 
 type Props = {
   pagina: Pagina;
+  /** De onde a frase pode ter vindo. */
+  paginas: Pagina[];
+  /** O nome da frase, que nas outras páginas é o título grande. */
+  nome?: ReactNode;
   assuntos: Assunto[];
   onCriarAssunto(nome: string): Promise<Assunto | null>;
   onAtualizar(campos: Partial<Campos>): Promise<boolean>;
@@ -82,14 +88,42 @@ function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtuali
   );
 }
 
+// O que só a frase tem, além do texto dela (CabecalhoDaFrase).
+function CamposDaFrase({ pagina, paginas, nome, onAtualizar }: Pick<Props, "pagina" | "paginas" | "nome" | "onAtualizar">) {
+  const origem = paginas.find((p) => p.id === pagina.source_note_id) ?? null;
+  const lugar = rotuloDoLugar(origem);
+  return (
+    <>
+      <Linha rotulo="Nome">{nome}</Linha>
+      <Linha rotulo="De onde veio">
+        <CampoOrigem valor={pagina.source_note_id} paginas={paginas} onEscolher={(id) => void onAtualizar({ source_note_id: id })} />
+      </Linha>
+      <Linha rotulo={lugar}>
+        <CampoTexto rotulo={lugar} valor={pagina.place} max={MAX_LUGAR} onGravar={(place) => onAtualizar({ place })} />
+      </Linha>
+      <Linha rotulo="Quem disse">
+        {/* Sem quem disse, vale o autor da origem: ele aparece apagado, como no formulário. */}
+        <CampoTexto
+          rotulo="Quem disse"
+          valor={pagina.author}
+          max={MAX_AUTOR}
+          placeholder={origem?.author ?? undefined}
+          onGravar={(author) => onAtualizar({ author })}
+        />
+      </Linha>
+    </>
+  );
+}
+
 // Os campos do topo da página, editáveis no lugar como no Notion (desenho, "A página" › Campos):
 // na nota, Assunto, Autor e Tags; no conteúdo, também Fonte, Status e Link; no livro, os dele, e o autor fica
-// embaixo do título (CabecalhoDoLivro). Criado em é só leitura.
-export function CamposDaPagina({ pagina, assuntos, onCriarAssunto, onAtualizar }: Props) {
+// embaixo do título (CabecalhoDoLivro); na frase, os dela. Criado em é só leitura.
+export function CamposDaPagina({ pagina, paginas, nome, assuntos, onCriarAssunto, onAtualizar }: Props) {
   const conteudo = pagina.kind === "conteudo";
   return (
     <div role="group" aria-label="Campos da página" className="flex flex-col gap-0.5">
       {pagina.kind === "livro" && <CamposDoLivro pagina={pagina} onAtualizar={onAtualizar} />}
+      {pagina.kind === "frase" && <CamposDaFrase pagina={pagina} paginas={paginas} nome={nome} onAtualizar={onAtualizar} />}
       <Linha rotulo="Assunto">
         <CampoAssunto
           valor={pagina.subject_id}

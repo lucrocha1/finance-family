@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { frasesDaOrigem, lugarDaFrase, type DadosDaFrase } from "../lib/frases";
+import { frasesDaOrigem, lugarDaFrase, textoDasCitacoes, type DadosDaFrase } from "../lib/frases";
 import { normalizarTitulo } from "../lib/links";
 import type { Pagina } from "../lib/tipos";
 import { FormularioDaFrase } from "./FormularioDaFrase";
@@ -59,7 +59,7 @@ export function FrasesDaOrigem({ origem, paginas, citacoes, onGuardar, onAbrir }
                   <span className="max-w-full whitespace-pre-wrap break-words text-[15px] leading-relaxed text-foreground">“{f.quote}”</span>
                   <span className="flex flex-wrap gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                     {f.place && <span className="tabular-nums">{lugarDaFrase(f.place, origem.kind)}</span>}
-                    <span>{citam > 0 ? `citada em ${citam}` : "ainda não citada"}</span>
+                    <span>{textoDasCitacoes(citam)}</span>
                   </span>
                 </button>
               </li>
