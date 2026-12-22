@@ -474,6 +474,80 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     confereCaso("1. a\n     ![[A]]", "ol[li[p(a) ![[A]]]]", "1. a\n   ![[A]]");
   });
 
+  // Um bloco colado na margem ainda é do item, e o que vem embaixo dele, no recuo certo, abre como se ele
+  // também estivesse no lugar.
+  const NA_MARGEM: [nome: string, linhas: string[], abre: string][] = [
+    ["citação", ["![[A]]"], "![[A]]"],
+    [">", ["> q"], "blockquote[p(q)]"],
+    ["tabela", ["| h |", "|---|", "| 1 |"], "cru(| h |\n|---|\n| 1 |)"],
+  ];
+  const DEPOIS: [nome: string, linhas: string[], abre: string][] = [
+    ["texto", ["t **x** [[L]]", "u"], "p(t **x** [[L]]↵u)"],
+    ["tópico com link", ["- b [[L]]", "  - c", "- d"], "ul[li[p(b [[L]]) ul[li[p(c)]]] li[p(d)]]"],
+    ["tarefa", ["- [ ] b [[L]]", "- [x] c"], "tarefas[tarefa[p(b [[L]])] tarefa[p(c)]]"],
+    ["código", ["```", "x", "  y", "```"], "code(x\n  y)"],
+    ["tabela", ["| k |", "|---|", "| 2 |"], "cru(| k |\n|---|\n| 2 |)"],
+  ];
+  const comRecuo = (linhas: string[], recuo: string) => linhas.map((linha) => recuo + linha);
+  const SEM_RECUO = NA_MARGEM.flatMap(([cima, linhasDeCima, abreEmCima]) =>
+    DEPOIS.map(([baixo, linhas, abre]) => ({ cima, baixo, linhasDeCima, linhas, abre: `ol[li[p(a) ${abreEmCima} ${abre}]]` })),
+  );
+
+  it.each(SEM_RECUO)("$cima sem recuo embaixo do item não muda o que vem depois: $baixo", ({ cima, baixo, linhasDeCima, linhas, abre }) => {
+    for (const [item, recuos] of [["1. a", ["   ", "    ", "\t"]], ["10. a", ["    ", "\t"]]] as const)
+      for (const margem of ["", " ", "  "])
+        for (const recuo of recuos)
+          // Colado, só a citação: a linha de baixo continuaria o `>` e a tabela.
+          for (const meio of cima === "citação" ? [[], [""]] : [[""]]) {
+            const md = [item, ...comRecuo(linhasDeCima, margem), ...meio, ...comRecuo(linhas, recuo)].join("\n");
+            const doc = deMarkdown(md);
+            expect([md, esboco(doc)]).toEqual([md, item === "1. a" ? abre : abre.replace("ol", "ol:10")]);
+            // A gravação cola a tabela no `>` ou na tabela de cima, e as duas se juntam ao reabrir (já era assim).
+            if (baixo === "tabela" && cima !== "citação") continue;
+            const gravado = paraMarkdown(doc);
+            expect(deMarkdown(gravado)).toEqual(doc);
+            expect(paraMarkdown(deMarkdown(gravado))).toBe(gravado);
+          }
+  });
+
+  it("o bloco sem recuo dentro de destaque e de tópico, e mais de um seguido", () => {
+    expect(esboco(deMarkdown("> [!nota] T\n> 1. a\n> ![[A]]\n>    b **x**"))).toBe("destaque[ol[li[p(a) ![[A]] p(b **x**)]]]");
+    expect(esboco(deMarkdown("- a\n  1. b\n  ![[A]]\n     c **x**"))).toBe("ul[li[p(a) ol[li[p(b) ![[A]] p(c **x**)]]]]");
+    expect(esboco(deMarkdown("1. a\n![[A]]\n > q\n\n  ![[B]]\n\t- b\n\t\t- c"))).toBe("ol[li[p(a) ![[A]] blockquote[p(q)] ![[B]] ul[li[p(b) ul[li[p(c)]]]]]]");
+    // o tópico de cima, escrito com 2 espaços, continua sendo dono do que está dentro dele
+    expect(esboco(deMarkdown("1. a\n![[A]]\n  - b\n    - c\n  - d"))).toBe("ol[li[p(a) ![[A]] ul[li[p(b) ul[li[p(c)]]] li[p(d)]]]]");
+    // 4 espaços além do conteúdo do item ainda são código
+    expect(esboco(deMarkdown("1. a\n![[A]]\n\n       x"))).toBe("ol[li[p(a) ![[A]] code(x)]]");
+  });
+
+  it("a linha colada na citação e a tabulação num item com espaços não ganham espaço nem viram código", () => {
+    const abre = "ol[li[p(a) ![[A]] p(b **x**↵c)]]";
+    for (const recuo of ["   ", "    ", "\t"]) {
+      expect(esboco(deMarkdown(`1. a\n   ![[A]]\n${recuo}b **x**\n   c`))).toBe(abre);
+      expect(esboco(deMarkdown(`1. a\n  ![[A]]\n${recuo}b **x**\n${recuo}c`))).toBe(abre);
+    }
+    expect(esboco(deMarkdown("1. a\n   ![[A]]\n\n\tb **x**\n\tc"))).toBe(abre);
+    expect(esboco(deMarkdown("1. a\n   ![[A]]\n       b"))).toBe("ol[li[p(a) ![[A]] p(b)]]");
+    expect(esboco(deMarkdown("1. a\n  ![[A]]\n      - b\n      - c"))).toBe("ol[li[p(a) ![[A]] ul[li[p(b)] li[p(c)]]]]");
+    expect(esboco(deMarkdown("1. a\n   ![[A]]\n     ```\n     b\n       c\n     ```"))).toBe("ol[li[p(a) ![[A]] code(b\n  c)]]");
+    // depois de uma linha em branco, os espaços a mais são do texto, e 4 fazem código
+    expect(esboco(deMarkdown("1. a\n   ![[A]]\n\n    b"))).toBe("ol[li[p(a) ![[A]] p( b)]]");
+    expect(esboco(deMarkdown("1. a\n\n  b\n\n      c"))).toBe("ol[li[p(a) p(b) code(c)]]");
+  });
+
+  it("tabela e citação no mesmo item", () => {
+    confereCaso("1. x\n   ![[A]]\n\n   | a |\n   |---|\n2. y", "ol[li[p(x) ![[A]] cru(| a |\n|---|)] li[p(y)]]");
+    confereCaso("1. x\n   ![[A]]\n   | a |\n   |---|", "ol[li[p(x) ![[A]] cru(| a |\n|---|)]]", "1. x\n   ![[A]]\n\n   | a |\n   |---|");
+    confereCaso("1. x\n   | a |\n   |---|\n\n   ![[A]]", "ol[li[p(x) cru(| a |\n|---|) ![[A]]]]");
+  });
+
+  it("no código do item, a cerca com 4 espaços ou mais além dele é conteúdo", () => {
+    confereCaso("1. x\n   ```\n   a\n       ```\n    - b\n   ```", "ol[li[p(x) code(a\n    ```\n - b)]]");
+    confereCaso("7. x\n   ```\n   \t```\n   \t> a\n       > b\n   ```", "ol:7[li[p(x) code(\t```\n\t> a\n    > b)]]");
+    confereCaso("1. x\n   ```\n   a\n     ```\n   - b", "ol[li[p(x) code(a) ul[li[p(b)]]]]", "1. x\n   ```\n   a\n   ```\n   - b");
+    confereCaso("1. x\n   - y\n     - z\n       ```\n       a\n       ```\n   - w", "ol[li[p(x) ul[li[p(y) ul[li[p(z) code(a)]]] li[p(w)]]]]");
+  });
+
   it("uma nota já estragada abre como está, e para de piorar", () => {
     confereCaso("1. x\n   ```\n       a\n   ```", "ol[li[p(x) code(    a)]]");
     confereCaso("- a\n  1. b\n  \n     \\*\\*x\\*\\*", "ul[li[p(a) ol[li[p(b) p(**x**)]]]]");

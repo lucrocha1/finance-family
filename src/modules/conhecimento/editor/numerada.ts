@@ -90,35 +90,77 @@ function tirarRecuo(linha: string, colunas: number): string {
 }
 
 /**
- * As linhas dos blocos do item, sem o recuo dele: a coluna do primeiro bloco vira o começo da linha. Medir ali,
- * e não pela largura do marcador, serve ao que o editor grava (3 espaços embaixo de "1.") e a quem escreve à
- * mão com 2, 4 ou tabulação. Um tópico que não está dentro do de cima (2 espaços ou mais) passa a ser a medida,
- * para o que vem embaixo dele continuar dele. No código a medida é a cerca: o recuo de dentro é do código e fica.
+ * A medida é a coluna que vira o começo da linha nos blocos do item. Vem do primeiro bloco, e não da largura do
+ * marcador, para servir ao que o editor grava (3 espaços embaixo de "1.") e a quem escreve à mão com 2, 4 ou
+ * tabulação. Aqui ela é revista quando outro bloco começa fora de um tópico (o tópico menos de 2 espaços além da
+ * medida também está fora). O que vem embaixo de um tópico é medido por ele. E um bloco antes da coluna do
+ * conteúdo do item (colado na margem, por exemplo) não diz onde ele começa: o seguinte mede de novo.
  */
-function semRecuo(linhas: string[]): string {
-  let medida: number | null = null;
-  let cerca: { fecha: RegExp; medida: number } | null = null;
+function novaMedida(medida: number, coluna: number, conteudo: number, colada: boolean, topico: boolean): number {
+  if (topico && (colada || coluna < medida + 2)) return coluna;
+  if (medida >= conteudo) return Math.max(conteudo, Math.min(medida, coluna));
+  // Quem escreve com 2 espaços embaixo de "1." fica uma coluna antes do conteúdo, e o código dele também.
+  const base = medida === conteudo - 1 && !colada ? medida : conteudo;
+  return coluna < base + 4 ? coluna : base;
+}
+
+/**
+ * As linhas dos blocos do item, sem o recuo dele. O que está dentro de um tópico guarda o recuo a mais, que é o
+ * que o põe lá. No código a medida é a cerca: o recuo de dentro é do código e fica.
+ */
+function semRecuo(linhas: string[], conteudo: number): string {
+  let medida = andarNoRecuo(linhas.find((linha) => linha.trim() !== "") ?? "").coluna;
+  let cerca: { fecha: RegExp; medida: number; ate: number } | null = null;
+  let noTopico = false;
+  /** O bloco de cima terminou: a linha de baixo começa outro, mesmo que seja só texto. */
+  let terminou = true;
+  /** A linha de cima é uma citação ou um `>`, sem linha em branco no meio. */
+  let colada = false;
   return linhas
     .map((linha) => {
       const texto = linha.trimStart();
-      if (texto === "") return "";
+      if (texto === "") {
+        [terminou, colada] = [true, false];
+        return "";
+      }
       if (cerca) {
         const saida = tirarRecuo(linha, cerca.medida);
-        if (cerca.fecha.test(texto)) cerca = null;
+        if (cerca.fecha.test(texto) && andarNoRecuo(saida).coluna <= cerca.ate) [cerca, terminou] = [null, true];
         return saida;
       }
+
       const { coluna } = andarNoRecuo(linha);
-      if (medida === null || (coluna < medida + 2 && TOPICO.test(texto))) medida = coluna;
+      const comeca = terminou || colada || comecaBloco(texto);
+      const doTopico = noTopico && (coluna >= medida + 2 || !comeca);
+      let corte = medida;
+      if (!doTopico) {
+        noTopico = TOPICO.test(texto) && !DIVISORIA.test(texto);
+        if (comeca) medida = novaMedida(medida, coluna, conteudo, colada, noTopico);
+        // Nestas linhas o recuo não quer dizer nada, e sai todo: a colada, que não faz código; a de tabulação
+        // num item com espaços; e a que continua um texto que está antes do conteúdo.
+        const solta = /^\t+\S/.test(linha) || (!comeca && medida < conteudo - 1);
+        const semSentido = !noTopico && (colada || (solta && coluna < Math.max(medida, conteudo) + 4));
+        corte = semSentido ? coluna : medida;
+      }
+      const saida = tirarRecuo(linha, corte);
+
       const abre = CERCA.exec(texto);
-      if (abre) cerca = { fecha: new RegExp(`^${abre[1]}[~\`]*\\s*$`), medida: Math.min(coluna, medida) };
-      return tirarRecuo(linha, medida);
+      // A 4 espaços ou mais, ela não abre nem fecha código: é texto.
+      const recuoDaCerca = andarNoRecuo(saida).coluna;
+      if (abre && (doTopico || recuoDaCerca < 4)) {
+        const fecha = new RegExp(`^${abre[1]}[~\`]*\\s*$`);
+        cerca = { fecha, medida: Math.min(coluna, corte), ate: (doTopico ? recuoDaCerca : 0) + 3 };
+      }
+      colada = /^>/.test(texto) || LINHA_DE_CITACAO.test(saida);
+      terminou = TITULO.test(texto) || DIVISORIA.test(texto);
+      return saida;
     })
     .join("\n")
     .trim();
 }
 
 /** O item como o marked o entregaria: o texto num parágrafo e os blocos de baixo. */
-function tokensDoItem({ recuo, marcador, linhas }: Item, lexer: MarkdownLexerConfiguration): MarkdownToken[] {
+function tokensDoItem({ recuo, marcador, linhas, raw }: Item, lexer: MarkdownLexerConfiguration): MarkdownToken[] {
   const [primeira, ...outras] = linhas;
   // Nas linhas do texto (Shift+Enter) o corte continua o do TipTap, um espaço menor que o dos blocos embaixo de
   // "1.": é assim que o ItemDeLista as grava.
@@ -137,7 +179,7 @@ function tokensDoItem({ recuo, marcador, linhas }: Item, lexer: MarkdownLexerCon
   const dosBlocos = outras.slice(doTexto.length);
 
   const texto = [primeira, ...doTexto.map(comoTexto)].join("\n").trim();
-  const blocos = semRecuo(dosBlocos);
+  const blocos = semRecuo(dosBlocos, andarNoRecuo(raw).coluna + marcador.length + 2);
   return [
     ...(texto ? [{ type: "paragraph", raw: texto, text: texto, tokens: lexer.inlineTokens(texto) }] : []),
     ...(blocos ? lexer.blockTokens(blocos) : []),
