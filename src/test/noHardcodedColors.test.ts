@@ -29,6 +29,8 @@ const SOLID_TAB = /"bg-primary text-primary-foreground"\s*:\s*"text-muted-foregr
 const NON_DATA_VAR = /hsl\(var\(--(?:primary|accent)(?:-[\w-]+)?\)/;
 // `section-label` tem o contraste de `faint` (só rótulo decorativo); texto de conteúdo usa muted-foreground.
 const LABEL_TONE_AS_TEXT = /var\(--section-label\)/;
+// O anel de foco é o cinza `ring` (como no Input e no Button): ciano é de dado e de link.
+const DATA_FOCUS_RING = /\bfocus(?:-visible)?:ring-data\b/;
 const HSL_LITERAL = /hsl\(\s*\d/;
 const RGB_LITERALS = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g;
 const tintedRgb = (src: string) =>
@@ -50,6 +52,7 @@ describe.each(FILES)("%s", (f) => {
   it("não usa a cor de superfície como cor de texto", () => expect(src).not.toMatch(SURFACE_AS_TEXT));
   it("não pinta gráfico, barra ou marcador com primary ou accent", () => expect(src).not.toMatch(NON_DATA_VAR));
   it("não usa o tom de rótulo em texto de conteúdo", () => expect(src).not.toMatch(LABEL_TONE_AS_TEXT));
+  it("o anel de foco não é ciano", () => expect(src).not.toMatch(DATA_FOCUS_RING));
   it("não escreve cor à mão em hsl() ou rgb()", () => {
     expect(src).not.toMatch(HSL_LITERAL);
     expect(tintedRgb(src)).toEqual([]);

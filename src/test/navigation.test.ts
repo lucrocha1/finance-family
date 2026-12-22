@@ -27,7 +27,9 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   },
   Conhecimento: {
     fase: 5,
+    excecoes: { Grafo: "pronto", Notas: "pronto", Aprendizado: "pronto" },
     telas: [
+      ["Grafo", "/conhecimento/grafo"],
       ["Notas", "/conhecimento/notas"],
       ["Diário", "/conhecimento/diario"],
       ["Livros", "/conhecimento/livros"],
@@ -188,10 +190,6 @@ it("searchNavItems ignora acento e maiúscula", () => {
 it("faculdade separada do Aprendizado: FEA USP logo abaixo", () => {
   const conhecimento = space("Conhecimento").items.map((i) => i.label);
   expect(conhecimento.indexOf("FEA USP")).toBe(conhecimento.indexOf("Aprendizado") + 1);
-  // Aprendizado é o que se estuda fora da faculdade.
-  const aprendizado = space("Conhecimento").items.find((i) => i.label === "Aprendizado")!;
-  expect(aprendizado.planned?.join(" ")).toMatch(/fora da faculdade/);
-  expect(aprendizado.planned?.join(" ")).not.toMatch(/cursos e faculdade/i);
   expect(searchNavItems("faculdade")[0]?.item.label).toBe("FEA USP");
   expect(searchNavItems("usp")[0]?.item.label).toBe("FEA USP");
 });

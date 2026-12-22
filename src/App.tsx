@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -26,11 +27,19 @@ import { CronometroProvider } from "@/modules/habitos/hooks/useCronometro.tsx";
 import { SeloDoCronometro } from "@/modules/habitos/components/SeloDoCronometro.tsx";
 import HabitosPage from "@/modules/habitos/pages/Habitos.tsx";
 import MetricasPage from "@/modules/habitos/pages/Metricas.tsx";
+import { PageSkeleton } from "@/components/base/PageSkeleton";
 import SettingsPage from "./pages/Settings.tsx";
 import EmBrevePage from "./pages/EmBreve.tsx";
 import { emBreveItems } from "@/components/layout/navigation";
 import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
+
+// O Conhecimento carrega só quando entra: o editor (TipTap) e o grafo (d3-force) são pesados.
+const GrafoPage = lazy(() => import("@/modules/conhecimento/pages/Grafo.tsx"));
+const NotasPage = lazy(() => import("@/modules/conhecimento/pages/Notas.tsx"));
+const AprendizadoPage = lazy(() => import("@/modules/conhecimento/pages/Aprendizado.tsx"));
+const PaginaPage = lazy(() => import("@/modules/conhecimento/pages/Pagina.tsx"));
+const carregando = (tela: ReactNode) => <Suspense fallback={<PageSkeleton />}>{tela}</Suspense>;
 
 const App = () => (
       <AuthProvider>
@@ -75,6 +84,11 @@ const App = () => (
               <Route path="/tarefas/projetos/:id" element={<ProjetoPage />} />
               <Route path="/habitos" element={<HabitosPage />} />
               <Route path="/metricas" element={<MetricasPage />} />
+              <Route path="/conhecimento/grafo" element={carregando(<GrafoPage />)} />
+              <Route path="/conhecimento/notas" element={carregando(<NotasPage />)} />
+              <Route path="/conhecimento/notas/:id" element={carregando(<PaginaPage />)} />
+              <Route path="/conhecimento/aprendizado" element={carregando(<AprendizadoPage />)} />
+              <Route path="/conhecimento/aprendizado/:id" element={carregando(<PaginaPage />)} />
               <Route path="/settings" element={<SettingsPage />} />
               {emBreveItems().map((item) => (
                 <Route key={item.path} path={item.path} element={<EmBrevePage />} />

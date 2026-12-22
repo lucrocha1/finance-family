@@ -53,7 +53,8 @@ it("todo componente de ui é usado fora de ui", () => {
 
 it("toda dependência é importada", () => {
   // date-fns: o calendário (react-day-picker) depende dele.
-  const EXCECOES = new Set(["date-fns"]);
+  // @tiptap/extension-text-style: exigido pelo @tiptap/extension-file-handler.
+  const EXCECOES = new Set(["date-fns", "@tiptap/extension-text-style"]);
   const sources = [...APP, "vite.config.ts"].map((f) => read(f));
   for (const dep of Object.keys(pkg.dependencies)) {
     if (EXCECOES.has(dep)) continue;

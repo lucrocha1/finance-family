@@ -45,6 +45,7 @@ import {
   TrendingUp,
   Users,
   Wallet,
+  Waypoints,
   type LucideIcon,
 } from "lucide-react";
 
@@ -151,9 +152,8 @@ export const NAV_SPACES: NavSpace[] = [
     label: "Conhecimento",
     icon: Brain,
     items: [
-      emBreve("Notas", "/conhecimento/notas", NotebookPen, 5, [
-        "Notas com texto rico, links entre elas, tags e busca",
-      ]),
+      pronto("Grafo", "/conhecimento/grafo", Waypoints, ["Rede", "Grafo de notas"]),
+      pronto("Notas", "/conhecimento/notas", NotebookPen),
       emBreve("Diário", "/conhecimento/diario", BookText, 5, [
         "Uma nota por dia, ligada à tela Hoje",
       ]),
@@ -161,10 +161,7 @@ export const NAV_SPACES: NavSpace[] = [
         "Quero ler, lendo e lidos",
         "Notas e frases de cada livro",
       ]),
-      emBreve("Aprendizado", "/conhecimento/aprendizado", Lightbulb, 5, [
-        "Tudo o que você estuda fora da faculdade: cursos e assuntos",
-        "O que ficou de cada um",
-      ]),
+      pronto("Aprendizado", "/conhecimento/aprendizado", Lightbulb),
       emBreve(
         "FEA USP",
         "/conhecimento/faculdade",
