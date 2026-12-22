@@ -2,7 +2,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ErroDoCampo } from "./ErroDoCampo";
 import { CAMPO } from "./estilos";
-import { useEdicaoNoLugar } from "./useEdicaoNoLugar";
+import { useEdicaoNoLugar, type OutroCampo } from "./useEdicaoNoLugar";
 
 type Props = {
   rotulo: string;
@@ -12,12 +12,14 @@ type Props = {
   /** Por que a data não vale, ou nulo. */
   validar(dia: string): string | null;
   onGravar(valor: string | null): Promise<boolean>;
+  /** A outra data que `validar` lê. */
+  outro?: OutroCampo;
 };
 
 // Digitar o ano passa por 0002, 0020 e 0202, que o navegador já entrega como datas inteiras.
 const ANO_PELA_METADE = /^0/;
 
-export function CampoData({ rotulo, valor, max, validar, onGravar }: Props) {
+export function CampoData({ rotulo, valor, max, validar, onGravar, outro }: Props) {
   const { campo, erro, idDoErro } = useEdicaoNoLugar<string>({
     valor,
     ler: (el) => {
@@ -27,6 +29,7 @@ export function CampoData({ rotulo, valor, max, validar, onGravar }: Props) {
       return motivo ? { erro: motivo } : { valor: el.value };
     },
     onGravar,
+    outro,
   });
   return (
     <>

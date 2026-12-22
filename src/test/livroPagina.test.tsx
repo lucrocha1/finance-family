@@ -83,9 +83,9 @@ function mockPagina(inicial: PaginaCompleta, { doBanco = {}, ...over }: { doBanc
 }
 
 /** A página como está, sem guardar mudança: para trocar a página aberta e desenhar de novo. */
-const abrirParada = (p: PaginaCompleta) =>
+const abrirParada = (p: PaginaCompleta, over: Record<string, unknown> = {}) =>
   vi.mocked(usePagina).mockReturnValue({
-    pagina: p, loading: false, naoExiste: false, erroAoCarregar: false, estado: "salvo", versaoDoTexto: 0, conflito: null,
+    pagina: p, loading: false, naoExiste: false, erroAoCarregar: false, estado: "salvo", versaoDoTexto: 0, conflito: null, ...over,
   } as unknown as ReturnType<typeof usePagina>);
 
 /** A lista de páginas: a criada entra nela, como no hook de verdade. */
@@ -391,6 +391,111 @@ describe("Página do livro", () => {
     fireEvent.keyDown(terminou, { key: "Escape" });
     expect(terminou).toHaveValue("2026-12-05");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  describe("a data recusada pela outra é conferida de novo quando a outra grava", () => {
+    const ORDEM = "Terminou não pode ser antes de Começou.";
+    const HOJE_NAS_DUAS = { ...LIVRO, started_on: "2026-12-22", finished_on: "2026-12-22" };
+
+    it("Terminou primeiro, depois Começou: as duas gravam, uma vez cada", async () => {
+      const api = mockPagina(inteira(HOJE_NAS_DUAS));
+      renderizar();
+      await preencher(campo("Terminou"), "2020-03-10");
+      expect(screen.getByRole("alert")).toHaveTextContent(ORDEM);
+      await preencher(campo("Começou"), "2020-02-01");
+      expect(api.atualizar.mock.calls).toEqual([[{ started_on: "2020-02-01" }], [{ finished_on: "2020-03-10" }]]);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(campo("Começou")).toHaveValue("2020-02-01");
+      expect(campo("Terminou")).toHaveValue("2020-03-10");
+      // Entrar e sair depois não grava de novo.
+      await preencher(campo("Terminou"), "2020-03-10");
+      expect(api.atualizar).toHaveBeenCalledTimes(2);
+    });
+
+    it("Começou primeiro, depois Terminou", async () => {
+      const api = mockPagina(inteira(LIVRO));
+      renderizar();
+      await preencher(campo("Começou"), "2026-12-10");
+      expect(screen.getByRole("alert")).toHaveTextContent(ORDEM);
+      await preencher(campo("Terminou"), "2026-12-20");
+      expect(api.atualizar.mock.calls).toEqual([[{ finished_on: "2026-12-20" }], [{ started_on: "2026-12-10" }]]);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(campo("Começou")).toHaveValue("2026-12-10");
+    });
+
+    it("se a outra continua sem servir, ou o motivo é outro, a recusa fica", async () => {
+      const api = mockPagina(inteira(HOJE_NAS_DUAS));
+      renderizar();
+      await preencher(campo("Terminou"), "2020-03-10");
+      await preencher(campo("Começou"), "2020-05-01");
+      expect(screen.getByRole("alert")).toHaveTextContent(ORDEM);
+      await preencher(campo("Terminou"), "2026-12-23");
+      await preencher(campo("Começou"), "2020-04-01");
+      expect(screen.getByRole("alert")).toHaveTextContent("A data não pode ser depois de hoje.");
+      Object.defineProperty(campo("Terminou"), "validity", { configurable: true, value: { badInput: true } });
+      await preencher(campo("Terminou"), "");
+      await preencher(campo("Começou"), "2020-02-01");
+      expect(screen.getByRole("alert")).toHaveTextContent("Complete a data.");
+      expect(api.atualizar.mock.calls).toEqual([[{ started_on: "2020-05-01" }], [{ started_on: "2020-04-01" }], [{ started_on: "2020-02-01" }]]);
+    });
+
+    it("espera a outra gravar; se ela falha e volta, a recusada não grava", async () => {
+      const api = mockPagina(inteira(HOJE_NAS_DUAS));
+      const { promessa, resolver } = adiado<boolean>();
+      api.atualizar.mockReturnValueOnce(promessa);
+      renderizar();
+      await preencher(campo("Terminou"), "2020-03-10");
+      await preencher(campo("Começou"), "2020-02-01");
+      expect(campo("Começou")).toHaveValue("2020-02-01");
+      // Passar pela recusada com o Tab, com a outra ainda a caminho, também não grava.
+      act(() => campo("Terminou").focus());
+      await act(async () => campo("Terminou").blur());
+      expect(api.atualizar).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        resolver(false);
+        await promessa;
+      });
+      expect(campo("Começou")).toHaveValue("2026-12-22");
+      expect(campo("Terminou")).toHaveValue("2020-03-10");
+      expect(screen.getByRole("alert")).toHaveTextContent(ORDEM);
+      expect(api.atualizar.mock.calls).toEqual([[{ started_on: "2020-02-01" }]]);
+    });
+
+    it("com o foco na recusada, ela só grava ao sair", async () => {
+      const api = mockPagina(inteira(HOJE_NAS_DUAS));
+      const { promessa, resolver } = adiado<boolean>();
+      api.atualizar.mockReturnValueOnce(promessa);
+      renderizar();
+      await preencher(campo("Terminou"), "2020-03-10");
+      await preencher(campo("Começou"), "2020-02-01");
+      act(() => campo("Terminou").focus());
+      await act(async () => {
+        resolver(true);
+        await promessa;
+      });
+      expect(api.atualizar).toHaveBeenCalledTimes(1);
+      await act(async () => campo("Terminou").blur());
+      expect(api.atualizar.mock.calls).toEqual([[{ started_on: "2020-02-01" }], [{ finished_on: "2020-03-10" }]]);
+    });
+
+    it("trocar de página com a outra a caminho não grava a recusada", async () => {
+      const { promessa, resolver } = adiado<boolean>();
+      const atualizar = vi.fn(() => promessa);
+      abrirParada(inteira(HOJE_NAS_DUAS), { atualizar });
+      const { rerender } = render(arvore());
+      await preencher(campo("Terminou"), "2020-03-10");
+      await preencher(campo("Começou"), "2020-02-01");
+      abrirParada(inteira({ ...HOJE_NAS_DUAS, started_on: "2020-02-01" }), { atualizar });
+      rerender(arvore());
+      abrirParada(inteira({ ...LIVRO, id: "l2", title: "Cartas", started_on: "2019-01-01" }), { atualizar });
+      rerender(arvore());
+      await act(async () => {
+        resolver(true);
+        await promessa;
+      });
+      expect(campo("Título da página")).toHaveValue("Cartas");
+      expect(atualizar.mock.calls).toEqual([[{ started_on: "2020-02-01" }]]);
+    });
   });
 
   it("uma data escondida pelo status não trava Começou", async () => {

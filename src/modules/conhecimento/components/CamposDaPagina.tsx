@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { format, parseISO } from "date-fns";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,13 +27,22 @@ type Props = {
 };
 
 // O que só o livro tem. Começou aparece em Lendo e Lido, e Terminou em Lido: a data que o status esconde
-// continua guardada.
+// continua guardada. Uma data se confere com a outra: a recusada volta a ser conferida quando a outra muda.
 function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtualizar">) {
   const hoje = diaDeSaoPaulo();
   const { started_on, finished_on } = pagina;
   const status = pagina.status ?? "quero";
   const validar = (data: Partial<Pick<Pagina, "started_on" | "finished_on">>) =>
     erroNasDatas({ status, started_on, finished_on, ...data }, hoje)?.erro ?? null;
+  const [datasGravando, setDatasGravando] = useState(0);
+  const gravarData = async (data: Partial<Pick<Pagina, "started_on" | "finished_on">>) => {
+    setDatasGravando((n) => n + 1);
+    try {
+      return await onAtualizar(data);
+    } finally {
+      setDatasGravando((n) => n - 1);
+    }
+  };
   return (
     <>
       <Linha rotulo="Status">
@@ -51,7 +61,8 @@ function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtuali
             valor={started_on}
             max={hoje}
             validar={(dia) => validar({ started_on: dia })}
-            onGravar={(dia) => onAtualizar({ started_on: dia })}
+            onGravar={(dia) => gravarData({ started_on: dia })}
+            outro={{ valor: finished_on, gravando: datasGravando > 0 }}
           />
         </Linha>
       )}
@@ -62,7 +73,8 @@ function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtuali
             valor={finished_on}
             max={hoje}
             validar={(dia) => validar({ finished_on: dia })}
-            onGravar={(dia) => onAtualizar({ finished_on: dia })}
+            onGravar={(dia) => gravarData({ finished_on: dia })}
+            outro={{ valor: started_on, gravando: datasGravando > 0 }}
           />
         </Linha>
       )}
