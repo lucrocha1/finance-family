@@ -74,7 +74,7 @@
   - `src/test/migrationLivrosFrases.test.ts`, no molde de `migrationConhecimento.test.ts`: `begin;` e `commit;`, `notify pgrst, 'reload schema';`, `add column` das oito colunas, `on delete set null` em `source_note_id`, sem `security definer`, sem `family_id`, sem `drop table` e sem `delete from`.
   - `src/test/livrosFrasesBanco.test.ts` (`// @vitest-environment node`, molde de `conhecimentoBanco.test.ts`, com helpers próprios). Cada `it`:
     - `"entra por cima da entrega 1 com páginas gravadas"`: banco só com a primeira migration, uma nota e um conteúdo com `[[link]]`; aplica a segunda; as duas continuam iguais (título, texto, status, `updated_at`), `search_notes('…')` acha as duas, e o insert e o update que o app de hoje faz (`kind`, `title`, `content`, `status`; trocar nota por conteúdo com `status: 'quero'` e voltar com `status` e `source` nulos) funcionam.
-    - `"regras por tipo"`: recusa (código `23514`) nota com `author`; conteúdo com `pages`; livro sem status; livro com `quote`, `place`, `source` ou `source_note_id`; frase sem `quote`; frase com `status`, `cover`, `rating` ou `started_on`; `rating` 0 e 6; `pages` 0 e 20001; `quote` vazia, com espaço ou quebra de linha na ponta e com 2.001 caracteres; `place` com 41. Aceita um livro e uma frase com tudo preenchido.
+    - `"regras por tipo"`: recusa (código `23514`) nota com `pages`; conteúdo com `pages`; livro sem status; livro com `quote`, `place`, `source` ou `source_note_id`; frase sem `quote`; frase com `status`, `cover`, `rating` ou `started_on`; `rating` 0 e 6; `pages` 0 e 20001; `quote` vazia, com espaço ou quebra de linha na ponta e com 2.001 caracteres; `place` com 41. Aceita nota e conteúdo com `author`, e um livro e uma frase com tudo preenchido.
     - `"origem"`: livro e conteúdo valem; outra frase, a própria página, id que não existe e página de outro usuário são recusados; conteúdo que vira nota não quebra a frase dele; apagar a origem deixa `source_note_id` nulo e a frase fica.
     - `"apaga tudo de uma vez"`: com livros, frases ligadas e notas citando, `delete from public.notes` de um usuário funciona; `delete from auth.users` também.
     - `"datas do livro"`: a tabela do Step 2, uma linha por caso, com `hoje` = `select (now() at time zone 'America/Sao_Paulo')::date`.
@@ -247,7 +247,7 @@ useBuscaDeLivros(q: string): { estado: "parado" | "buscando" | "pronto" | "erro"
     - `criar({ kind: "livro", title: "X" })` insere `status: "quero"` e `content: ""`; com `status: "concluido"` respeita; frase não manda `status`.
     - `title` como função recebe os títulos da lista; se o insert der `23505`, a lista é relida e a função é chamada de novo com os títulos novos, uma vez só; se falhar outra vez, avisa e devolve `null`. Com `title` texto não tenta de novo.
     - `atualizar(id, { status: "em_andamento" })` em livro põe na lista o `started_on` que o banco devolveu; sem `status` no envio, as datas da lista não mudam.
-    - `previa` da frase usa `quote` como trecho e `linhaDaOrigem` como `detalhe`, sem ler `content`; no livro, `detalhe` é o autor.
+    - `previa` da frase usa `quote` como trecho e `linhaDaOrigem` como `detalhe`, sem ler `content`; nas outras páginas, `detalhe` é o autor, quando houver.
   - `usePagina`:
     - `mudarFrase` muda `pagina.quote` na tela na hora e grava `{ quote }` 1 s depois da última tecla; `sairDaFrase` grava na hora; o texto vai por `limparFrase`.
     - **trocar de página antes de 1 s grava na página antiga**: `mudarFrase("nova")` em `p1`, muda o `id` para `p2` → um update com `eq:id` = `p1` e nenhum em `p2`. O mesmo ao desmontar, no `pagehide` e ao esconder o app.
@@ -319,7 +319,7 @@ const PROXIMA = /(?:^|\n) {0,3}!\[\[[^[\]|#^\n]+(?:[#^][^[\]|\n]*)?(?:\|[^[\]\n]
   - escolher uma nota continua inserindo o link.
   - digitar `![[Conhece-te a ti mesmo]]` inteiro numa linha vazia cria o bloco, também com nome que não existe; digitar no meio de um texto dá `!` e link; `[[Nome]]` continua dando link.
   - abrir e desmontar com o bloco não chama `onMudar`.
-  - a prévia da frase mostra o texto e a linha da origem; a do livro mostra também o autor.
+  - a prévia da frase mostra o texto e a linha da origem; a das outras páginas mostra também o autor, quando houver.
 - [ ] **Step 2: Run** `npx vitest run src/test/conhecimentoEditor.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement.** A vista é DOM puro, no molde de `vistaDaImagem`: cada bloco registra uma função em `citacoes`, e o efeito que repinta os links quando as páginas mudam chama todas. Aparência: `glass-inner`, a frase em itálico e a origem em `text-muted-foreground`. `cabeFraseInteira`: o pai é parágrafo e, dentro de `listItem` ou `taskItem`, não é o primeiro filho vazio. A regra de digitação do bloco vem antes da do link.
 - [ ] **Step 4: Run** `npm test`. Expected: PASS.

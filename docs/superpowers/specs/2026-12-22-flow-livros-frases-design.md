@@ -104,7 +104,7 @@ citá-las em outras notas**. Por isso a frase é uma página da rede, como uma n
     ano" conta livros Lidos com Terminou no ano; livro sem páginas soma zero.
 17. **O livro nasce com o texto vazio**, como no mockup, sem o modelo do Aprendizado.
 18. **Apagar um livro ou conteúdo não apaga as frases dele.** Antes de apagar, o app grava em "quem disse" das
-    frases que não têm o autor do livro (ou o título, se não houver autor). O aviso diz quantas frases ficam
+    frases que não têm o autor da página apagada (livro ou conteúdo; o título, se não houver autor). O aviso diz quantas frases ficam
     sem a origem.
 19. **Livro e frase não mudam de tipo.** O "Mudar para" continua só entre nota e conteúdo.
 20. **No Grafo**, nota é círculo, conteúdo é quadrado, **livro é retângulo em pé e frase é losango**, em tons

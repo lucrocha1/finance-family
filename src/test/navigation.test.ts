@@ -27,7 +27,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   },
   Conhecimento: {
     fase: 5,
-    excecoes: { Grafo: "pronto", Notas: "pronto", Aprendizado: "pronto" },
+    excecoes: { Grafo: "pronto", Notas: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
     telas: [
       ["Grafo", "/conhecimento/grafo"],
       ["Notas", "/conhecimento/notas"],
@@ -185,6 +185,18 @@ it("searchNavItems ignora acento e maiúscula", () => {
   expect(labels("filmes")[0]).toBe("Filmes & Séries");
   expect(labels("esportes")).toEqual(expect.arrayContaining(["Academia", "Jiu-jitsu", "Corpo", "Performance"]));
   expect(labels("  ")).toEqual([]);
+});
+
+it("Livros e Frases prontos, com o título também na página de cada um", () => {
+  const emBreve = emBreveItems().map((i) => i.path);
+  for (const [label, path] of [["Livros", "/conhecimento/livros"], ["Frases", "/conhecimento/frases"]]) {
+    expect(emBreve).not.toContain(path);
+    expect(findNavItem(path)?.item.label).toBe(label);
+    expect(findNavItem(`${path}/abc`)?.item.label).toBe(label);
+    expect(searchNavItems(label)[0]?.item.path).toBe(path);
+  }
+  expect(searchNavItems("citacoes")[0]?.item.label).toBe("Frases");
+  expect(searchNavItems("caderno de frases")[0]?.item.label).toBe("Frases");
 });
 
 it("faculdade separada do Aprendizado: FEA USP logo abaixo", () => {

@@ -157,10 +157,7 @@ export const NAV_SPACES: NavSpace[] = [
       emBreve("Diário", "/conhecimento/diario", BookText, 5, [
         "Uma nota por dia, ligada à tela Hoje",
       ]),
-      emBreve("Livros", "/conhecimento/livros", BookOpen, 5, [
-        "Quero ler, lendo e lidos",
-        "Notas e frases de cada livro",
-      ]),
+      pronto("Livros", "/conhecimento/livros", BookOpen),
       pronto("Aprendizado", "/conhecimento/aprendizado", Lightbulb),
       emBreve(
         "FEA USP",
@@ -170,10 +167,7 @@ export const NAV_SPACES: NavSpace[] = [
         ["Matérias do semestre, aulas e provas", "Trabalhos e entregas, ligados a Tarefas & Projetos", "Anotações de cada matéria"],
         ["Faculdade"],
       ),
-      emBreve("Frases", "/conhecimento/frases", Quote, 5, [
-        "Caderno de frases marcantes",
-        "Uma frase do dia na tela Hoje",
-      ]),
+      pronto("Frases", "/conhecimento/frases", Quote, ["Citações", "Caderno de frases"]),
     ],
   },
   {

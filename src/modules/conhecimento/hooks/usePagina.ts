@@ -587,7 +587,7 @@ function criarMotor(tela: Tela) {
     });
   };
 
-  // As frases que vieram daqui vão ficar sem a origem: "quem disse" guarda o autor do livro, ou o título.
+  // As frases que vieram daqui vão ficar sem a origem: "quem disse" guarda o autor desta página, ou o título.
   // Devolve false se não deu para guardar.
   const guardarAutorNasFrases = async (p: PaginaCompleta): Promise<boolean> => {
     if (p.kind === "frase") return true;

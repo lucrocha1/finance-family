@@ -130,7 +130,7 @@ it("CLAUDE.md explica os módulos", () => {
 });
 
 it("telas do Conhecimento ficam no módulo", () => {
-  for (const tela of ["Grafo", "Notas", "Aprendizado", "Pagina"]) {
+  for (const tela of ["Grafo", "Notas", "Aprendizado", "Livros", "Frases", "Pagina"]) {
     expect(existsSync(`src/modules/conhecimento/pages/${tela}.tsx`), tela).toBe(true);
   }
   const app = read("src/App.tsx");
@@ -140,6 +140,10 @@ it("telas do Conhecimento ficam no módulo", () => {
     "/conhecimento/notas/:id",
     "/conhecimento/aprendizado",
     "/conhecimento/aprendizado/:id",
+    "/conhecimento/livros",
+    "/conhecimento/livros/:id",
+    "/conhecimento/frases",
+    "/conhecimento/frases/:id",
   ]) {
     expect(app, rota).toContain(`path="${rota}"`);
   }
