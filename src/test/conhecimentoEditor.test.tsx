@@ -59,6 +59,14 @@ describe("EditorDeTexto", () => {
     expect(link).not.toHaveClass("decoration-dashed");
   });
 
+  it("o realce é cinza: ciano fica para o link", () => {
+    montar({ markdown: "Um ==realce== e [[Discurso]]" });
+    expect(screen.getByText("realce").tagName).toBe("MARK");
+    const texto = screen.getByRole("textbox", { name: "Texto da página" });
+    expect(texto.className).toContain("[&_mark]:bg-white/10");
+    expect(texto.className).not.toMatch(/\[&_mark\]:bg-data/);
+  });
+
   it("link sem destino fica pontilhado", () => {
     montar({ markdown: "Veja [[Nada]] e [[Discurso]]" });
     const link = screen.getByText("Nada");

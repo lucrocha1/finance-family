@@ -51,7 +51,7 @@ function Secao({ titulo, recolhivel, children }: { titulo: string; recolhivel: b
           onClick={() => setAberta((a) => !a)}
           className={cn(
             ROTULO,
-            "flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data",
+            "flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
           <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 transition-transform", !aberta && "-rotate-90")} />
@@ -102,7 +102,7 @@ export function LateralDaPagina(props: Props) {
                   type="button"
                   onClick={() => props.onIrParaTitulo(t.indice)}
                   className={cn(
-                    "w-full truncate rounded-md px-2 py-1 text-left text-[13px] transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data",
+                    "w-full truncate rounded-md px-2 py-1 text-left text-[13px] transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     t.nivel === 1 ? "text-foreground/90" : "text-muted-foreground",
                     t.nivel === 2 && "pl-5",
                     t.nivel === 3 && "pl-8",
@@ -139,7 +139,7 @@ export function LateralDaPagina(props: Props) {
               key={c.id}
               type="button"
               onClick={() => props.onAbrirPagina(c)}
-              className="glass-inner flex flex-col gap-1 rounded-lg p-3 text-left transition-colors hover:border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+              className="glass-inner flex flex-col gap-1 rounded-lg p-3 text-left transition-colors hover:border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="text-[13px] font-medium text-foreground">{c.title}</span>
               {c.trecho && <span className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">{c.trecho}</span>}
@@ -155,7 +155,7 @@ export function LateralDaPagina(props: Props) {
               <button
                 type="button"
                 onClick={() => props.onAbrirPagina(m)}
-                className="self-start rounded-sm text-left text-[13px] font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+                className="self-start rounded-sm text-left text-[13px] font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {m.title}
               </button>
@@ -185,7 +185,7 @@ export function LateralDaPagina(props: Props) {
                 key={p.id}
                 type="button"
                 onClick={() => props.onAbrirPagina(p)}
-                className="max-w-full truncate rounded-full bg-white/7 px-2.5 py-0.5 text-xs text-data underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+                className="max-w-full truncate rounded-full bg-white/7 px-2.5 py-0.5 text-xs text-data underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {p.title}
               </button>
@@ -196,7 +196,7 @@ export function LateralDaPagina(props: Props) {
                 type="button"
                 title="Ainda não existe: tocar cria a nota"
                 onClick={() => props.onAbrirLink(t)}
-                className="max-w-full truncate rounded-full border border-dashed border-white/15 px-2.5 py-0.5 text-xs text-faint transition-colors hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+                className="max-w-full truncate rounded-full border border-dashed border-white/15 px-2.5 py-0.5 text-xs text-faint transition-colors hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t}
               </button>

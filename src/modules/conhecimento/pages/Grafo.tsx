@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/base/PageHeader";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { usePreferencia } from "@/hooks/usePreferencia";
 import { cn } from "@/lib/utils";
 import { Grafo, type ControlesDoGrafo } from "../components/grafo/Grafo";
@@ -42,6 +43,8 @@ const GrafoPage = () => {
   const [pairada, setPairada] = useState<string | null>(null);
   const [trecho, setTrecho] = useState<{ id: string; texto: string } | null>(null);
   const controles = useRef<ControlesDoGrafo>(null);
+  const [criando, setCriando] = useState(false);
+  const criandoEmVoo = useRef(false);
 
   const modo: Modo = modoSalvo === "ao-redor" ? "ao-redor" : "tudo";
   const tipos = useMemo(() => tiposDe(tiposSalvos), [tiposSalvos]);
@@ -95,9 +98,18 @@ const GrafoPage = () => {
     salvarTipos(TIPOS.filter((x) => novo.has(x.value)).map((x) => x.value).join(","));
   };
 
+  // Uma criação por vez (clique duplo não cria duas); a página nova abre com o foco no título.
   const novaPagina = async (kind: TipoDePagina) => {
-    const p = await criar({ kind });
-    if (p) navigate(caminhoDaPagina(p));
+    if (criandoEmVoo.current) return;
+    criandoEmVoo.current = true;
+    setCriando(true);
+    try {
+      const p = await criar({ kind });
+      if (p) navigate(caminhoDaPagina(p), { state: { focoNoTitulo: true } });
+    } finally {
+      criandoEmVoo.current = false;
+      setCriando(false);
+    }
   };
 
   if (loading) return <PageSkeleton />;
@@ -110,10 +122,10 @@ const GrafoPage = () => {
         description="Crie páginas e ligue-as com [[títulos]] para ver a rede aparecer."
         action={
           <div className="flex flex-wrap justify-center gap-2">
-            <Button className="rounded-full" onClick={() => void novaPagina("nota")}>
+            <Button className="rounded-full" disabled={criando} onClick={() => void novaPagina("nota")}>
               <Plus aria-hidden="true" /> Nova nota
             </Button>
-            <Button variant="outline" className="rounded-full" onClick={() => void novaPagina("conteudo")}>
+            <Button variant="outline" className="rounded-full" disabled={criando} onClick={() => void novaPagina("conteudo")}>
               <Plus aria-hidden="true" /> Novo conteúdo
             </Button>
           </div>
@@ -158,13 +170,13 @@ const GrafoPage = () => {
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative inline-flex items-center">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
-            <input
+            <Input
               type="search"
               aria-label="Buscar no grafo"
               placeholder="Buscar no grafo"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              className="h-10 w-56 rounded-full border border-white/9 bg-white/4 pl-9 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-data"
+              className="h-10 w-56 rounded-full border-white/9 bg-white/4 pl-9 pr-4 text-sm"
             />
           </label>
           <div role="group" aria-label="Tipos" className="flex flex-wrap gap-1.5">

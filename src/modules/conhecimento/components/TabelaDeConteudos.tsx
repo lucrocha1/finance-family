@@ -31,7 +31,7 @@ export const TabelaDeConteudos = ({ paginas, nomeDoAssunto, ligacoes }: Props) =
         {paginas.map((p) => (
           <tr key={p.id}>
             <td className="max-w-xs px-4 py-3">
-              <Link to={caminhoDaPagina(p)} className="block truncate font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data">
+              <Link to={caminhoDaPagina(p)} className="block truncate font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {p.title}
               </Link>
             </td>

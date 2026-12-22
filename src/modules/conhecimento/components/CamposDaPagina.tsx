@@ -24,9 +24,9 @@ const MAX_ASSUNTO = 40;
 // O valor de um campo (como no mockup): chip cinza. Vazio é só o texto apagado.
 const CHIP = "inline-flex max-w-full items-center truncate rounded-full bg-white/7 px-2.5 py-0.5 text-xs text-foreground";
 const GATILHO =
-  "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full px-1.5 text-[13px] transition-colors hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data";
+  "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full px-1.5 text-[13px] transition-colors hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const GATILHO_DO_SELECT =
-  "h-7 w-auto gap-1.5 rounded-full border-0 bg-transparent px-1.5 text-[13px] hover:bg-white/6 focus:ring-2 focus:ring-data focus:ring-offset-0 data-[placeholder]:text-faint";
+  "h-7 w-auto gap-1.5 rounded-full border-0 bg-transparent px-1.5 text-[13px] hover:bg-white/6 focus:ring-2 focus:ring-ring focus:ring-offset-0 data-[placeholder]:text-faint";
 const ITEM =
   "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-white/6 focus-visible:bg-white/6 focus-visible:outline-none disabled:opacity-50";
 const VAZIO = <span className="text-faint">Vazio</span>;
@@ -124,7 +124,7 @@ function CampoAssunto({
             if (escolhido) escolher(escolhido.id);
             else void criar();
           }}
-          className="h-8 w-full rounded-md bg-white/4 px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-data"
+          className="h-8 w-full rounded-md bg-white/4 px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
         <div className="mt-1 flex max-h-60 flex-col overflow-y-auto">
           {achados.map((a) => (
@@ -196,7 +196,7 @@ function CampoLink({ url, onGravar }: { url: string | null; onGravar(url: string
             }
           }}
           onBlur={(e) => gravar(e.currentTarget.value)}
-          className="h-7 w-full min-w-0 rounded-md bg-white/4 px-2 text-[13px] text-foreground outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-data"
+          className="h-7 w-full min-w-0 rounded-md bg-white/4 px-2 text-[13px] text-foreground outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring"
         />
         {erro && (
           <p role="alert" className="w-full text-xs text-destructive">
@@ -220,7 +220,7 @@ function CampoLink({ url, onGravar }: { url: string | null; onGravar(url: string
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="min-w-0 truncate px-1.5 text-[13px] text-data underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+          className="min-w-0 truncate px-1.5 text-[13px] text-data underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {semEsquema(url)}
         </a>
@@ -231,7 +231,7 @@ function CampoLink({ url, onGravar }: { url: string | null; onGravar(url: string
         type="button"
         aria-label="Editar link"
         onClick={editar}
-        className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/6 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/6 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Pencil aria-hidden="true" className="size-3.5" />
       </button>
@@ -258,7 +258,7 @@ function CampoTags({ tags, onGravar }: { tags: string[]; onGravar(tags: string[]
             type="button"
             aria-label={`Tirar a tag ${t}`}
             onClick={() => void onGravar(tags.filter((x) => x !== t))}
-            className="flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-white/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+            className="flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-white/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X aria-hidden="true" className="size-3" />
           </button>

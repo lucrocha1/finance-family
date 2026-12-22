@@ -79,7 +79,7 @@ export const AssuntosDialog = ({ aberto, onFechar, assuntos, paginasPorAssunto, 
                     onKeyDown={(e) => {
                       if (e.key === "Enter") e.currentTarget.blur();
                     }}
-                    className="h-9 min-w-0 flex-1 rounded-lg border border-white/9 bg-white/4 px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-data"
+                    className="h-9 min-w-0 flex-1 rounded-lg border border-white/9 bg-white/4 px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <Button type="button" variant="ghost" size="icon" aria-label={`Subir ${a.name}`} disabled={i === 0} onClick={() => mover(i, -1)}>
                     <ArrowUp aria-hidden="true" />

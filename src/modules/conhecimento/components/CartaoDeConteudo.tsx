@@ -15,7 +15,7 @@ type Props = {
 export const CartaoDeConteudo = ({ pagina, urlDe, ligacoes }: Props) => (
   <Link
     to={caminhoDaPagina(pagina)}
-    className="glass-inner flex flex-col overflow-hidden rounded-xl transition-colors hover:border-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+    className="glass-inner flex flex-col overflow-hidden rounded-xl transition-colors hover:border-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
   >
     <Capa pagina={pagina} urlDe={urlDe} tamanho="cartao" />
     <span className="flex flex-col gap-1.5 px-3 py-2.5">

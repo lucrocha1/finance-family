@@ -47,7 +47,7 @@ import type { PaginaResumo, TipoDePagina } from "../lib/tipos";
 // Desenho: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("A página"; chamadas 17 a 21, 25 e 28).
 
 const BOTAO_NA_CAPA =
-  "h-8 rounded-full border border-white/10 bg-background/70 px-3 text-xs font-medium text-foreground backdrop-blur-sm transition-colors hover:bg-background/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data disabled:opacity-60";
+  "h-8 rounded-full border border-white/10 bg-background/70 px-3 text-xs font-medium text-foreground backdrop-blur-sm transition-colors hover:bg-background/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 function avisoDeExclusao(citam: number): string {
   if (citam === 0) return "Nenhuma página cita esta.";
@@ -79,7 +79,7 @@ function Gravacao({ estado, onTentar }: { estado: EstadoDaGravacao; onTentar(): 
         <button
           type="button"
           onClick={onTentar}
-          className="rounded-full px-2 py-1 font-medium text-foreground transition-colors hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+          className="rounded-full px-2 py-1 font-medium text-foreground transition-colors hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Tentar de novo
         </button>
@@ -98,7 +98,7 @@ const PaginaPage = () => {
     pagina, naoExiste, erroAoCarregar, estado, versaoDoTexto, conflito,
     mudarTexto, salvarAgora, renomear, atualizar, mudarTipo, excluir, resolverConflito, recarregar,
   } = usePagina(id);
-  const { paginas, links, criar, previa, recarregar: recarregarPaginas } = usePaginas();
+  const { paginas, links, loading: carregandoPaginas, criar, previa, recarregar: recarregarPaginas } = usePaginas();
   const { assuntos, criar: criarAssunto } = useAssuntos();
   const { urlDe, enviar, apagar } = useArquivos();
   const citacoes = useCitacoes(pagina ? { id: pagina.id, title: pagina.title } : null);
@@ -163,11 +163,32 @@ const PaginaPage = () => {
     if (caminhoCerto && location.pathname !== caminhoCerto) navigate(caminhoCerto, { replace: true, state: location.state });
   }, [caminhoCerto, location.pathname, location.state, navigate]);
 
+  // Chegou de "Nova nota" ou "Novo conteúdo": o título abre em foco (TituloDaPagina). O pedido vale uma
+  // vez: depois de usado sai do histórico, e voltar a esta página não rouba o foco de novo. Sai só no
+  // endereço certo (a troca de endereço acima leva o pedido junto) e sem remontar nada: a página e o editor
+  // ficam como estão.
+  const focoNoTitulo = (location.state as { focoNoTitulo?: unknown } | null)?.focoNoTitulo === true;
+  useEffect(() => {
+    if (!focoNoTitulo || caminhoCerto === null || location.pathname !== caminhoCerto) return;
+    navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
+  }, [focoNoTitulo, caminhoCerto, location.pathname, location.search, location.hash, navigate]);
+
+  // Trocou de página (a tela continua montada): a lista é relida, porque a anterior pode ter ganhado ou
+  // perdido ligações. Ao abrir a tela, o usePaginas já lê.
+  const idDaLista = useRef(id);
+  useEffect(() => {
+    if (idDaLista.current === id) return;
+    idDaLista.current = id;
+    void recarregarPaginas();
+  }, [id, recarregarPaginas]);
+
   const abrirPagina = useCallback((p: { id: string; kind: TipoDePagina }) => navigate(caminhoDaPagina(p)), [navigate]);
 
-  // Um link do texto: abre a página com esse título; sem ela, cria a nota e abre (chamada 6).
+  // Um link do texto: abre a página com esse título; sem ela, cria a nota e abre (chamada 6). Só com a
+  // lista lida: antes dela, toda página pareceria não existir (e criar daria nome repetido).
   const abrirLink = useCallback(
     async (alvo: string) => {
+      if (carregandoPaginas) return;
       const existente = porTitulo.get(normalizarTitulo(alvo));
       if (existente) {
         navigate(caminhoDaPagina(existente));
@@ -188,7 +209,7 @@ const PaginaPage = () => {
         criandoDoLink.current = false;
       }
     },
-    [porTitulo, navigate, criar],
+    [carregandoPaginas, porTitulo, navigate, criar],
   );
 
   const previaDoLink = useCallback(
@@ -308,7 +329,6 @@ const PaginaPage = () => {
   }
 
   const tela = TELA_DO_TIPO[pagina.kind];
-  const focoNoTitulo = (location.state as { focoNoTitulo?: unknown } | null)?.focoNoTitulo === true;
   // Enquanto as citações carregam, conta pelas ligações já lidas.
   const citam = citacoes.loading ? ligacoesDe(rede, pagina.id).citadoEm.length : citacoes.citadoEm.length;
 
@@ -347,7 +367,7 @@ const PaginaPage = () => {
             <nav aria-label="Caminho" className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] text-muted-foreground">
               <Link
                 to={tela.path}
-                className="shrink-0 rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+                className="shrink-0 rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {tela.label}
               </Link>

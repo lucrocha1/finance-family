@@ -199,6 +199,28 @@ describe("Grafo", () => {
     });
     expect(api.criar).toHaveBeenCalledWith({ kind: "conteudo" });
     await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/aprendizado/novo"));
+    // Como em Notas e Aprendizado, a página nova abre com o foco no título.
+    expect(screen.getByTestId("estado")).toHaveTextContent('{"focoNoTitulo":true}');
+  });
+
+  it("vazio: clique duplo cria uma página só", async () => {
+    let solta!: () => void;
+    const criar = vi.fn(
+      () => new Promise<Pagina>((r) => (solta = () => r(pagina({ id: "novo", kind: "nota", title: "Sem título" })))),
+    );
+    mockPaginas({ paginas: [], links: [], criar });
+    renderizar();
+    const nova = screen.getByRole("button", { name: "Nova nota" });
+    await act(async () => {
+      fireEvent.click(nova);
+      fireEvent.click(nova);
+      fireEvent.click(screen.getByRole("button", { name: "Novo conteúdo" }));
+    });
+    expect(criar).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      solta();
+    });
+    await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/notas/novo"));
   });
 
   it("a prévia não entra em laço quando a função muda a cada render", async () => {
@@ -811,6 +833,53 @@ describe("Página", () => {
     mockPagina();
     renderizar("/conhecimento/notas/n1", { focoNoTitulo: true });
     expect(screen.getByRole("textbox", { name: "Título da página" })).toHaveFocus();
+  });
+
+  it("o pedido de foco no título sai do histórico depois de usado, sem reabrir o editor", async () => {
+    mockPagina();
+    renderizar("/conhecimento/notas/n1", { focoNoTitulo: true });
+    const titulo = screen.getByRole("textbox", { name: "Título da página" });
+    expect(titulo).toHaveFocus();
+    await waitFor(() => expect(screen.getByTestId("estado")).toHaveTextContent("null"));
+    expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas\/n1$/);
+    expect(titulo).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Título da página" })).toBe(titulo);
+    expect(editorMock.montagens).toBe(1);
+  });
+
+  it("endereço do tipo errado com foco no título: troca o endereço, foca e depois limpa", async () => {
+    mockPagina({ pagina: NOTA });
+    renderizar("/conhecimento/aprendizado/n1", { focoNoTitulo: true });
+    expect(screen.getByRole("textbox", { name: "Título da página" })).toHaveFocus();
+    await waitFor(() => expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas\/n1$/));
+    await waitFor(() => expect(screen.getByTestId("estado")).toHaveTextContent("null"));
+    expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas\/n1$/);
+    expect(screen.getByRole("textbox", { name: "Título da página" })).toHaveFocus();
+  });
+
+  it("trocar de página relê a lista de páginas (as ligações da anterior mudaram)", async () => {
+    const api = mockPaginas();
+    mockPagina();
+    renderizar();
+    expect(api.recarregar).not.toHaveBeenCalled();
+    const grafo = within(lateral()).getByRole("group", { name: "Grafo local" });
+    await act(async () => {
+      fireEvent.click(within(grafo).getByRole("button", { name: /^Beta,/ }));
+    });
+    expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas\/n2$/);
+    expect(api.recarregar).toHaveBeenCalledTimes(1);
+  });
+
+  it("link clicado com a lista ainda carregando não cria nem abre", async () => {
+    const api = mockPaginas({ loading: true, paginas: [], links: [] });
+    mockPagina();
+    renderizar();
+    await act(async () => {
+      editorMock.props!.onAbrirLink("Nova ideia");
+      editorMock.props!.onAbrirLink("Beta");
+    });
+    expect(api.criar).not.toHaveBeenCalled();
+    expect(endereco()).toHaveTextContent(/^\/conhecimento\/notas\/n1$/);
   });
 
   it("link para página que não existe cria a nota e abre", async () => {

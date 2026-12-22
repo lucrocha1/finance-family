@@ -46,7 +46,7 @@ type Props = {
   comandos?: Ref<ComandosDoEditor>;
 };
 
-// O texto, no tom do Flow (sem a tipografia do Tailwind): cor só no link e no realce (ciano, dado).
+// O texto, no tom do Flow (sem a tipografia do Tailwind): cor só no link (ciano); o realce é cinza, como um marca-texto.
 const ESTILO_DO_TEXTO = [
   "min-h-32 text-[15px] leading-[1.65] text-foreground/90 outline-none",
   "[&>*:first-child]:mt-0 [&_p]:my-1.5",
@@ -69,7 +69,7 @@ const ESTILO_DO_TEXTO = [
   "[&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-white/8 [&_pre]:bg-white/4",
   "[&_pre]:px-3.5 [&_pre]:py-3 [&_pre]:font-mono [&_pre]:text-[13px] [&_pre]:leading-relaxed",
   "[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-[length:inherit]",
-  "[&_mark]:rounded-sm [&_mark]:bg-data/20 [&_mark]:px-0.5 [&_mark]:text-foreground",
+  "[&_mark]:rounded-sm [&_mark]:bg-white/10 [&_mark]:px-0.5 [&_mark]:text-foreground",
   "[&_a]:text-data [&_a]:underline [&_a]:underline-offset-2",
   "[&_.ProseMirror-selectednode]:rounded-lg [&_.ProseMirror-selectednode]:outline-2 [&_.ProseMirror-selectednode]:outline-white/25",
   // O texto de ajuda: no texto vazio sempre; na linha vazia, com o cursor nela.

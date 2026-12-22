@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/base/PageHeader";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePreferencia } from "@/hooks/usePreferencia";
@@ -173,13 +174,13 @@ const AprendizadoPage = () => {
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative inline-flex items-center">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
-            <input
+            <Input
               type="search"
               aria-label="Buscar por título"
               placeholder="Buscar por título"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              className="h-10 w-56 rounded-full border border-white/9 bg-white/4 pl-9 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-data"
+              className="h-10 w-56 rounded-full border-white/9 bg-white/4 pl-9 pr-4 text-sm"
             />
           </label>
           <span className="ml-1 text-xs text-muted-foreground">Fonte</span>
@@ -188,7 +189,7 @@ const AprendizadoPage = () => {
             aria-pressed={fonte === null}
             onClick={() => setFonte(null)}
             className={cn(
-              "h-8 rounded-full border border-white/9 px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data",
+              "h-8 rounded-full border border-white/9 px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               fonte === null ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -201,7 +202,7 @@ const AprendizadoPage = () => {
               aria-pressed={fonte === f}
               onClick={() => setFonte(fonte === f ? null : f)}
               className={cn(
-                "h-8 rounded-full border border-white/9 px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data",
+                "h-8 rounded-full border border-white/9 px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 fonte === f ? "bg-white/10 text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -223,7 +224,7 @@ const AprendizadoPage = () => {
                   type="button"
                   aria-expanded={aberto}
                   onClick={() => alternarGrupo(g.id)}
-                  className="flex items-center gap-2 self-start rounded-md py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+                  className="flex items-center gap-2 self-start rounded-md py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !aberto && "-rotate-90")} />
                   {`${g.nome} · ${g.itens.length}`}
@@ -249,7 +250,7 @@ const AprendizadoPage = () => {
             <Link
               to={caminhoDaPagina(p)}
               draggable={false}
-              className="glass-inner block rounded-lg p-3 transition-colors hover:border-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+              className="glass-inner block rounded-lg p-3 transition-colors hover:border-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="block text-sm font-medium text-foreground">{p.title}</span>
               <span className="mt-1 block text-xs text-muted-foreground">

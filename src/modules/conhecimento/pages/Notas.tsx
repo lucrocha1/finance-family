@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/base/PageHeader";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePreferencia } from "@/hooks/usePreferencia";
 import { useAssuntos } from "../hooks/useAssuntos";
@@ -139,13 +140,13 @@ const NotasPage = () => {
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative inline-flex items-center">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
-            <input
+            <Input
               type="search"
               aria-label="Buscar nas notas"
               placeholder="Buscar no título e no texto"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              className="h-10 w-64 rounded-full border border-white/9 bg-white/4 pl-9 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-data"
+              className="h-10 w-64 rounded-full border-white/9 bg-white/4 pl-9 pr-4 text-sm"
             />
           </label>
           <Select value={assunto} onValueChange={setAssunto}>
@@ -196,7 +197,7 @@ const NotasPage = () => {
                 <button
                   type="button"
                   onClick={() => navigate(caminhoDaPagina(p))}
-                  className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-white/4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-data"
+                  className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-white/4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1 basis-48">
                     <span className="block truncate text-sm font-medium text-foreground">{p.title}</span>
