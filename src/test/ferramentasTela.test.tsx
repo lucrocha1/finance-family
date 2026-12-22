@@ -1,8 +1,22 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AVistaOuParcelado } from "@/modules/financas/components/ferramentas/AVistaOuParcelado";
 import { FaixaTaxa } from "@/modules/financas/components/ferramentas/FaixaTaxa";
+import { QuitarOuInvestir } from "@/modules/financas/components/ferramentas/QuitarOuInvestir";
+import { brl } from "@/modules/financas/components/ferramentas/formato";
+import type { Divida } from "@/modules/financas/lib/dividas";
+import { pagamentosDaDivida, valorPresente } from "@/modules/financas/lib/ferramentas";
+
+// O jsdom não tem estes dois, que a lista do Radix usa.
+beforeAll(() => {
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.scrollIntoView ??= () => {};
+});
+
+const HOJE = "2026-12-22";
+const nbsp = (s: string) => s.replace(/\u00a0/g, " ");
 
 // As peças da tela Ferramentas. Desenho: docs/superpowers/specs/2026-12-22-flow-financas-ferramentas-design.md
 // ("Tela") e o mockup "Flow · Ferramentas".
@@ -107,5 +121,117 @@ describe("À vista ou parcelado", () => {
     digitar("Quantas parcelas", "121");
     expect(resposta()).toHaveTextContent("de 1 a 120 parcelas");
     expect(resposta()).not.toHaveTextContent("R$");
+  });
+});
+
+describe("Quitar ou investir", () => {
+  // A 19ª de 36 parcelas de R$ 980,00 vence daqui a um mês.
+  const carro = (campos: Partial<Divida> = {}): Divida => ({
+    id: "d1",
+    name: "Financiamento do carro",
+    description: null,
+    type: "loan",
+    direction: "i_owe",
+    counterpart_name: "Banco",
+    counterpart_type: "company",
+    original_amount: 28000,
+    total_with_interest: 35280,
+    iof_amount: null,
+    amount_paid: 17640,
+    has_interest: true,
+    interest_rate: 1.89,
+    interest_type: "monthly",
+    has_installments: true,
+    total_installments: 36,
+    installments_paid: 18,
+    installment_amount: 980,
+    start_date: "2025-06-22",
+    due_date: "2027-01-22",
+    status: "active",
+    priority: "medium",
+    created_at: "2025-06-22T12:00:00Z",
+    renegotiated_from: null,
+    ...campos,
+  });
+  const moto = carro({ id: "d2", name: "Moto", total_installments: 12, installments_paid: 6, installment_amount: 500, total_with_interest: 6000, amount_paid: 3000, original_amount: 5200, start_date: "2026-06-25", due_date: "2027-01-25" });
+  const estimativa = (d: Divida, juro: number) => nbsp(brl(valorPresente(pagamentosDaDivida(d, HOJE), juro)));
+
+  const abrir = (dividas: Divida[], anoPct: number | null = 12) =>
+    render(
+      <MemoryRouter>
+        <QuitarOuInvestir anoPct={anoPct} dividas={dividas} hojeIso={HOJE} />
+      </MemoryRouter>,
+    );
+  const resposta = () => screen.getByRole("region", { name: "Resposta" });
+  const campoQuitar = () => screen.getByLabelText("Para quitar hoje") as HTMLInputElement;
+  const escolher = async (nome: string) => {
+    fireEvent.click(screen.getByRole("combobox", { name: "Qual dívida" }));
+    fireEvent.click(await screen.findByRole("option", { name: nome }));
+  };
+
+  it("a dívida do mockup: fatos, estimativa e a resposta", () => {
+    abrir([carro()]);
+    expect(screen.getByRole("combobox", { name: "Qual dívida" })).toHaveTextContent("Financiamento do carro");
+    const fatos = screen.getByRole("list", { name: "A dívida" });
+    expect(fatos).toHaveTextContent("R$ 980,00");
+    expect(fatos).toHaveTextContent("18 de 36 · R$ 17.640,00");
+    expect(fatos).toHaveTextContent("1,89% ao mês");
+    expect(nbsp(campoQuitar().value)).toBe(estimativa(carro(), 0.0189));
+    expect(screen.getByText("Estimado pelos juros da dívida. Peça ao credor o valor exato e troque aqui.")).toBeInTheDocument();
+    expect(resposta()).toHaveTextContent("Quitar agora");
+    expect(resposta()).toHaveTextContent("Você economiza");
+    const taxas = within(resposta()).getByRole("list", { name: "Taxas" });
+    expect(taxas).toHaveTextContent("A dívida cobra");
+    expect(taxas).toHaveTextContent("1,89% ao mês");
+    expect(taxas).toHaveTextContent("0,95% ao mês");
+    expect(screen.getByRole("link", { name: /Ver a dívida/ })).toHaveAttribute("href", "/debts/d1");
+  });
+
+  it("valor digitado volta à estimativa ao trocar de dívida", async () => {
+    abrir([carro(), moto]);
+    fireEvent.change(campoQuitar(), { target: { value: "1000000" } });
+    expect(nbsp(campoQuitar().value)).toBe("R$ 10.000,00");
+    await escolher("Moto");
+    expect(nbsp(campoQuitar().value)).toBe(estimativa(moto, 0.0189));
+  }, 15000);
+
+  it("dívida sem taxa conhecida pede o valor ao credor, sem resposta", () => {
+    abrir([carro({ interest_rate: null, interest_type: null, total_with_interest: null })]);
+    expect(campoQuitar().value).toBe("");
+    expect(screen.getByText("Pergunte ao credor quanto fica para quitar hoje e digite aqui.")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "A dívida" })).toHaveTextContent("não informados");
+    expect(resposta()).not.toHaveTextContent("Sai mais barato");
+    expect(resposta()).not.toHaveTextContent("R$");
+  });
+
+  it("valor para quitar acima do papel não dá desconto", () => {
+    abrir([carro()]);
+    fireEvent.change(campoQuitar(), { target: { value: "1800000" } });
+    expect(resposta()).toHaveTextContent("Quitar hoje não dá desconto");
+    expect(resposta()).toHaveTextContent("Manter as parcelas");
+    expect(resposta()).toHaveTextContent("deixando o dinheiro rendendo");
+  });
+
+  it("sem dívidas, começa em Outra", () => {
+    abrir([]);
+    expect(screen.getByRole("combobox", { name: "Qual dívida" })).toHaveTextContent("Outra");
+    expect(screen.getByText("Você não tem dívidas em aberto com parcelas ou vencimento. Digite os números de uma.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Ver a dívida/ })).toBeNull();
+  });
+
+  it("Outra: o campo acompanha a estimativa pelos juros digitados", () => {
+    abrir([]);
+    digitar("Parcela", "98000");
+    digitar("Quantas faltam", "18");
+    expect(resposta()).toHaveTextContent("Digite os juros da dívida ou o valor para quitar hoje.");
+    digitar("Juros ao mês", "1,89");
+    expect(nbsp(campoQuitar().value)).toBe("R$ 14.835,28");
+    expect(resposta()).toHaveTextContent("Quitar agora");
+    expect(within(resposta()).getByText("R$ 1.310,37")).toHaveClass("text-success");
+  });
+
+  it("sem a taxa da pessoa, pede a taxa", () => {
+    abrir([carro()], null);
+    expect(resposta()).toHaveTextContent("Digite quanto o seu dinheiro rende, de 0 a 100% ao ano.");
   });
 });
