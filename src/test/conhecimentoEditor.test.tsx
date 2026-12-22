@@ -348,6 +348,62 @@ describe("EditorDeTexto", () => {
     expect(oEditor().getJSON().content?.map((n) => n.type)).toContain("markdownCru");
   });
 
+  it("copiar e colar a frase citada preserva o nome, a âncora e o texto", () => {
+    const { p } = montar({ markdown: "![[Ação#x|y]]\n\nfim" });
+    act(() => {
+      oEditor().commands.setNodeSelection(0);
+    });
+    const dados = new Map<string, string>();
+    const clipboardData = {
+      types: ["text/html", "text/plain"],
+      files: [],
+      clearData: () => dados.clear(),
+      setData: (t: string, v: string) => dados.set(t, v),
+      getData: (t: string) => dados.get(t) ?? "",
+    };
+    fireEvent.copy(oTexto(), { clipboardData });
+    expect(dados.get("text/html")).toContain("data-frase-citada");
+    act(() => {
+      oEditor().commands.focus("end");
+    });
+    fireEvent.paste(oTexto(), { clipboardData });
+    expect(p.onMudar).toHaveBeenLastCalledWith("![[Ação#x|y]]\n\nfim\n\n![[Ação#x|y]]");
+  });
+
+  it("colar o Markdown da frase citada cria o bloco", () => {
+    const { p } = montar({ markdown: "" });
+    act(() => {
+      oEditor().commands.focus();
+    });
+    const texto = "antes\n![[Ação#x|y]]\n- ![[B]]";
+    fireEvent.paste(oTexto(), {
+      clipboardData: { types: ["text/plain"], files: [], getData: (t: string) => (t === "text/plain" ? texto : "") },
+    });
+    expect(p.onMudar).toHaveBeenLastCalledWith("antes\n\n![[Ação#x|y]]\n\n- ![[B]]");
+  });
+
+  it("a frase citada segue a regra do link: nome sem os caracteres proibidos, e sem nome o bloco sai", () => {
+    const { p } = montar({ markdown: "> texto" });
+    const citar = (titulo: string) =>
+      act(() => {
+        oEditor().commands.insertContentAt(oEditor().state.doc.content.size, { type: "fraseCitada", attrs: { titulo } });
+      });
+    citar(" A [b]|c#d^ ");
+    expect(p.onMudar).toHaveBeenLastCalledWith("> texto\n\n![[A bcd]]");
+    citar("[]");
+    expect(p.onMudar).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(oEditor().getJSON()).match(/fraseCitada/g)).toHaveLength(1);
+  });
+
+  it("a frase sem nome que era o único bloco de uma citação sai com ela", () => {
+    montar({ markdown: "> ![[A]]" });
+    act(() => {
+      oEditor().view.dispatch(oEditor().state.tr.setNodeMarkup(1, undefined, { titulo: "#" }));
+    });
+    expect(oEditor().getMarkdown()).toBe("");
+    expect(() => oEditor().state.doc.check()).not.toThrow();
+  });
+
   it("colar uma imagem envia e insere", async () => {
     const enviarImagem = vi.fn(async () => "flow-arquivo:u1/foto.png");
     const { p } = montar({ markdown: "", enviarImagem });

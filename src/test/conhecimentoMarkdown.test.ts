@@ -11,6 +11,32 @@ import { MODELO } from "@/modules/conhecimento/editor/modelos";
 
 const TABELA = "| a | b |\n|---|---|\n| 1 | 2 |";
 
+// A frase citada (desenho de Livros e Frases, "O Markdown"): sozinha na linha é um bloco; no meio do
+// texto, ou como texto de um item de lista, é um "!" e o link de sempre.
+const CITA_EM_BLOCO = [
+  "![[A]]",
+  "antes\n\n![[A]]\n\ndepois",
+  "![[A#x|y]]",
+  "> ![[A]]",
+  "> [!ideia] T\n> ![[A]]",
+  "- texto\n  ![[A]]",
+  "1. texto\n   ![[A]]\n2. b",
+  "- [ ] texto\n  ![[A]]",
+  "![[Não existe]]",
+];
+const CITA_NO_TEXTO = [
+  "Veja ![[A]] aqui.",
+  "![[A]] aqui",
+  "![[A]] ![[B]]",
+  "- ![[A]]",
+  "1. ![[A]]",
+  "- [ ] ![[A]]",
+  "- a\n- ![[A]]\n- b",
+  "# ![[A]]",
+  "Fim![[A|x]]",
+];
+const CITA_NO_CODIGO = ["`![[A]]` x", "```\n![[A]]\n```"];
+
 const NA_FORMA = [
   "# Título\n\nTexto com **negrito**, *itálico*, ~~riscado~~, `código` e ==realce==.",
   "- um\n- dois\n  - dois.um\n\n1. primeiro\n2. segundo",
@@ -25,6 +51,9 @@ const NA_FORMA = [
   TABELA,
   "<aside>\nnota do Notion\n</aside>",
   MODELO.conteudo,
+  ...CITA_EM_BLOCO,
+  ...CITA_NO_TEXTO,
+  ...CITA_NO_CODIGO,
 ];
 
 // Também na forma do contrato, além do pedido: quebra de linha dentro de item (2 espaços), aninhado sob
@@ -85,6 +114,8 @@ describe("o contrato do Markdown", () => {
     ["* a\n* b", "- a\n- b"],
     ["__forte__", "**forte**"],
     ["texto\n\n\n\nmais", "texto\n\nmais"],
+    ["colado\n![[A]]\ndepois", "colado\n\n![[A]]\n\ndepois"],
+    ["![[A]]\n![[B]]", "![[A]]\n\n![[B]]"],
   ])("normaliza %j para %j", (fora, canonico) => {
     expect(paraMarkdown(deMarkdown(fora))).toBe(canonico);
   });
@@ -104,6 +135,45 @@ describe("o contrato do Markdown", () => {
   it("lê o link simples sem âncora nem texto", () => {
     const [link] = nos(deMarkdown("[[Discurso]]"), "wikiLink");
     expect(link.attrs).toEqual({ titulo: "Discurso", ancora: null, texto: null });
+  });
+
+  it.each(CITA_EM_BLOCO)("a citação sozinha na linha é um bloco: %j", (md) => {
+    const doc = deMarkdown(md);
+    expect(nos(doc, "fraseCitada")).toHaveLength(1);
+    expect(nos(doc, "wikiLink")).toEqual([]);
+  });
+
+  it.each(CITA_NO_TEXTO)("a citação no meio do texto é um ! e o link: %j", (md) => {
+    const doc = deMarkdown(md);
+    expect(nos(doc, "fraseCitada")).toEqual([]);
+    expect(nos(doc, "wikiLink").length).toBeGreaterThan(0);
+    expect(nos(doc, "text").some((t) => t.text?.endsWith("!"))).toBe(true);
+  });
+
+  it.each(CITA_NO_CODIGO)("em código a citação é só texto: %j", (md) => {
+    const doc = deMarkdown(md);
+    expect([...nos(doc, "fraseCitada"), ...nos(doc, "wikiLink")]).toEqual([]);
+  });
+
+  it("lê o nome, a âncora e o texto da citação", () => {
+    expect(nos(deMarkdown("![[A#x|y]]"), "fraseCitada")[0].attrs).toEqual({ titulo: "A", ancora: "#x", texto: "y" });
+    expect(nos(deMarkdown("![[A]]"), "fraseCitada")[0].attrs).toEqual({ titulo: "A", ancora: null, texto: null });
+  });
+
+  it("numa numerada, a citação entre linhas do item separa dois parágrafos", () => {
+    const [item] = nos(deMarkdown("1. a\n   ![[A]]\n   b"), "listItem");
+    expect(item.content?.map((b) => b.type)).toEqual(["paragraph", "fraseCitada", "paragraph"]);
+    expect(nos(item, "text").map((t) => t.text)).toEqual(["a", "b"]);
+  });
+
+  it("a barra antes do ! continua onde sem ela viraria imagem", () => {
+    const md = "Ei\\![x](https://a.b)";
+    expect(paraMarkdown(deMarkdown(md))).toBe(md);
+  });
+
+  it("o ! com barra da entrega 1 lê como ! e link", () => {
+    const [paragrafo] = deMarkdown("Veja \\![[A]] aqui.").content ?? [];
+    expect(paragrafo.content?.map((n) => n.text ?? n.attrs?.titulo)).toEqual(["Veja !", "A", " aqui."]);
   });
 
   it("a tabela vira um bloco de Markdown cru igual à entrada", () => {
@@ -177,6 +247,87 @@ describe("o contrato do Markdown", () => {
       recusa.mockRestore();
     }
     expect(paraMarkdown(deMarkdown("# Título"))).toBe("# Título");
+  });
+});
+
+// Onde a citação mudaria de lugar, perderia o link ou ganharia espaços a cada gravação.
+describe("a frase citada perto de outros blocos", () => {
+  const MESMO_DOCUMENTO = [
+    "![[Ação e reação]]",
+    // o marked procura a próxima citação a partir do 2º caractere: não pode cortar a primeira linha ali
+    "a![[A]]",
+    // "!" e link sozinhos na linha (o que a entrega 1 gravou) não viram citação sem ninguém pedir
+    "\\![[A]]",
+    "a\n\\![[A]]\nb",
+    // sem a barra seria uma imagem; com espaço no endereço, não
+    "\\![[A]](nota)",
+    "![[A]](p. 10)",
+    // citação em citação
+    "> > ![[A]]",
+    "- a\n  > [!nota] x\n  > ![[A]]",
+    // depois de uma lista ou citação, sem a linha em branco ela entraria no bloco de cima
+    "- a\n  - b\n    ![[A]]",
+    "- a\n  - b\n\n  ![[A]]",
+    "- a\n  > q\n\n  ![[A]]",
+    "1. a\n   - b\n\n   ![[A]]",
+    "- [ ] a\n  - [ ] b\n\n  ![[A]]",
+    // e a divisória colada embaixo faria um título
+    "- a\n  ![[A]]\n\n  ---",
+    "1. a\n   ![[A]]\n\n   ---",
+    "| x |\n|---|\n| 1 |\n\n![[A]]",
+    // a citação na linha do marcador é o texto do item, com as linhas coladas nela
+    "- ![[A]]\n  texto",
+    "- ![[A]]\n  ![[B]]",
+    "- ![[A]]\n\n  texto\n- b",
+    // item que ficou sem texto em cima da citação
+    "-\n  ![[A]]",
+    "1. \n   ![[A]]",
+    "- [ ] \n  ![[A]]",
+    // o texto depois dela é outro parágrafo
+    "- a\n  ![[A]]\n\n  b",
+    "1. a\n   ![[A]]\n\n   b\n   c",
+  ];
+
+  it.each(MESMO_DOCUMENTO)("ida e volta igual, com o mesmo documento: %j", (md) => {
+    const doc = deMarkdown(md);
+    expect(paraMarkdown(doc)).toBe(md);
+    expect(nos(doc, "fraseCitada").length + nos(doc, "wikiLink").length).toBe(md.split("![[").length - 1);
+  });
+
+  it.each([
+    ["a\n![[A]]  \n- b", "a\n\n![[A]]\n\n- b"],
+    ["a\n![[A]]\n| x |\n|---|", "a\n\n![[A]]\n\n| x |\n|---|"],
+    ["- a\n  ![[A]]\n  b", "- a\n  ![[A]]\n\n  b"],
+    ["- a\n![[A]]", "- a\n  ![[A]]"],
+    ["- \\![[A]]", "- ![[A]]"],
+  ])("%j vira %j", (fora, canonico) => {
+    expect(paraMarkdown(deMarkdown(fora))).toBe(canonico);
+    expect(deMarkdown(canonico)).toEqual(deMarkdown(fora));
+  });
+
+  it.each(["- x\n  1. a\n     ![[A]]\n     b **c** [[D]]", "- x\n  - [ ] a\n    ![[A]]\n    b **c** [[D]]"])(
+    "em lista dentro de lista, o texto depois da citação mantém a marca e o link: %j",
+    (md) => {
+      const doc = deMarkdown(md);
+      expect(nos(doc, "fraseCitada")).toHaveLength(1);
+      expect(nos(doc, "wikiLink").map((l) => l.attrs?.titulo)).toEqual(["D"]);
+      expect(nos(doc, "text").find((t) => t.text === "c")?.marks).toEqual([{ type: "bold" }]);
+      expect(deMarkdown(paraMarkdown(doc))).toEqual(doc);
+    },
+  );
+
+  it("a marca que segura o ! não sai no Markdown, nem de um pedaço da nota", () => {
+    const pedaco = umParagrafo(umTexto("Veja !"), { type: "wikiLink", attrs: { titulo: "A" } });
+    expect(paraMarkdown(pedaco)).toBe("Veja ![[A]]");
+    const editor = new Editor({ extensions: extensoesDoTexto(), content: umDoc(pedaco) });
+    expect(editor.getMarkdown()).toBe("Veja ![[A]]");
+    expect(editor.markdown?.serialize(pedaco)).toBe("Veja ![[A]]");
+    editor.destroy();
+  });
+
+  it("um texto em que o leitor de Markdown lança erro abre cru, igual", () => {
+    const md = "a\n>     2. y\nb\n\n![[A]]";
+    expect(deMarkdown(md).content).toEqual([{ type: "markdownCru", attrs: { md } }]);
   });
 });
 

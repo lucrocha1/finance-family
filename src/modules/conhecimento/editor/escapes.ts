@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { MarkdownManager } from "@tiptap/markdown";
+import { Lexer } from "marked";
+import { LINHA_DE_CITACAO } from "../lib/links";
 
 // O TipTap escapa demais o texto ao escrever Markdown: & < > viram entidades (P&amp;L) e \ ` * _ [ ] ~
 // ganham barra sempre (snake\_case). O Markdown guardado é o que a busca, as menções e o Claude leem,
@@ -100,6 +102,38 @@ export function escaparInicioDeLinha(md: string): string {
     .join("\n");
 }
 
+/**
+ * Vai na frente de cada [[link]] só enquanto o Markdown é escrito (não existe em texto nenhum). O TipTap põe
+ * uma barra no "!" que vem antes de um "[", porque viraria imagem; "![[Nome]]" não vira.
+ */
+export const MARCA_DO_LINK = "\uFDD0";
+const semMarcas = (md: string) => md.split(MARCA_DO_LINK).join("");
+
+/**
+ * Um "!" e um link sozinhos na linha seriam lidos como a frase citada: ali o "!" ganha a barra. O texto do
+ * item de lista não precisa, porque na linha do marcador a citação já é "!" e link.
+ */
+export function escaparCitacao(md: string, textoDoItem: boolean): string {
+  return md
+    .split("\n")
+    .map((linha, i) => {
+      if ((i === 0 && textoDoItem) || !linha.includes(`!${MARCA_DO_LINK}`)) return linha;
+      return LINHA_DE_CITACAO.test(semMarcas(linha)) ? linha.replace("!", "\\!") : linha;
+    })
+    .join("\n");
+}
+
+/** O "!" antes de um link, com o que vem depois quando começa por (: até o fim do parágrafo. */
+const EXCLAMACAO_E_LINK = new RegExp(`!${MARCA_DO_LINK}(?=(\\[\\[[^[\\]]*\\]\\]\\([\\s\\S]*?(?=\\n\\n|$))?)`, "g");
+/** A regra de link e imagem do próprio marked. */
+const LINK_OU_IMAGEM = Lexer.rules.inline.gfm.link;
+
+/** O Markdown pronto, sem as marcas. A barra fica só onde seria mesmo uma imagem: `\![[Nome]](endereço)`. */
+function terminar(md: string): string {
+  const viraImagem = (resto?: string) => !!resto && LINK_OU_IMAGEM.test(`!${semMarcas(resto)}`);
+  return semMarcas(md.replace(EXCLAMACAO_E_LINK, (_, resto?: string) => (viraImagem(resto) ? "\\!" : "!")));
+}
+
 type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => string;
 
 /**
@@ -108,6 +142,8 @@ type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => str
  * O @tiptap/markdown não tem opção para isso: o escape fica no método privado
  * `encodeTextForMarkdown(texto, nó, pai)`. Este é o único lugar que mexe nele. Se o TipTap mudar o
  * método, isto falha alto (e os testes de conhecimentoMarkdown.test.ts também).
+ *
+ * E tira do `serialize` a marca dos links: é por ele que sai todo Markdown, da nota inteira ou de um pedaço.
  */
 export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
   const privado = gerente as unknown as { encodeTextForMarkdown?: EscritaDeTexto };
@@ -122,5 +158,7 @@ export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
     const realce = (no.marks ?? []).some((marca) => marca.type === "highlight");
     return escaparTexto(texto, pai?.type, realce);
   };
+  const escrever = gerente.serialize.bind(gerente);
+  gerente.serialize = (no) => terminar(escrever(no));
   return gerente;
 }
