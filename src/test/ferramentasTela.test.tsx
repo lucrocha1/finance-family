@@ -4,10 +4,19 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AVistaOuParcelado } from "@/modules/financas/components/ferramentas/AVistaOuParcelado";
 import { FaixaTaxa } from "@/modules/financas/components/ferramentas/FaixaTaxa";
+import { QuantoVaiRender } from "@/modules/financas/components/ferramentas/QuantoVaiRender";
 import { QuitarOuInvestir } from "@/modules/financas/components/ferramentas/QuitarOuInvestir";
 import { brl } from "@/modules/financas/components/ferramentas/formato";
 import type { Divida } from "@/modules/financas/lib/dividas";
 import { pagamentosDaDivida, valorPresente } from "@/modules/financas/lib/ferramentas";
+
+// O jsdom não tem ResizeObserver, que o ResponsiveContainer do Recharts usa (o gráfico fica com largura 0).
+class ResizeObserverDeTeste {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverDeTeste);
 
 // O jsdom não tem estes dois, que a lista do Radix usa.
 beforeAll(() => {
@@ -233,5 +242,59 @@ describe("Quitar ou investir", () => {
   it("sem a taxa da pessoa, pede a taxa", () => {
     abrir([carro()], null);
     expect(resposta()).toHaveTextContent("Digite quanto o seu dinheiro rende, de 0 a 100% ao ano.");
+  });
+});
+
+describe("Quanto vai render", () => {
+  const abrir = (anoPct: number | null = 12, valorCarteira = 48320, aporteMedio = 1150) =>
+    render(<QuantoVaiRender anoPct={anoPct} valorCarteira={valorCarteira} aporteMedio={aporteMedio} hojeIso={HOJE} />);
+  const resposta = () => screen.getByRole("region", { name: "Resposta" });
+  const valor = (rotulo: string | RegExp) => nbsp((screen.getByLabelText(rotulo) as HTMLInputElement).value);
+
+  it("os campos vêm com a carteira e o aporte médio", () => {
+    abrir();
+    expect(valor("Hoje você tem")).toBe("R$ 48.320,00");
+    expect(screen.getByText("sua carteira hoje, em Investimentos")).toBeInTheDocument();
+    expect(valor("Põe por mês")).toBe("R$ 1.150,00");
+    expect(screen.getByText("a média do que entrou na carteira nos últimos 6 meses")).toBeInTheDocument();
+    expect(valor("Por quanto tempo")).toBe("10");
+  });
+
+  it("10 anos a 12%: o valor final, o que foi seu e o rendimento", () => {
+    abrir();
+    expect(resposta()).toHaveTextContent("Em 10 anos · dez/2036");
+    expect(resposta()).toHaveTextContent("R$ 405.294,13");
+    expect(resposta()).toHaveTextContent("R$ 186.320,00 seus");
+    expect(resposta()).toHaveTextContent("R$ 218.974,13 de rendimento");
+    expect(screen.getByRole("img", { name: /R\$\s405\.294,13/ })).toBeInTheDocument();
+    const marcos = within(resposta()).getByRole("list", { name: "Marcos" });
+    expect(marcos).toHaveTextContent("Em 1 ano");
+    expect(marcos).toHaveTextContent("Em 5 anos");
+    expect(marcos).toHaveTextContent("Em 10 anos");
+    expect(resposta()).toHaveTextContent("não descontam a inflação");
+  });
+
+  it("a meta: no prazo, já alcançada e depois do prazo", () => {
+    abrir();
+    digitar(/Meta/, "30000000");
+    expect(resposta()).toHaveTextContent("Você chega a R$ 300.000,00 em jan/2035, daqui a 8 anos e 1 mês.");
+    digitar(/Meta/, "4000000");
+    expect(resposta()).toHaveTextContent("Você já tem a meta.");
+    digitar(/Meta/, "50000000");
+    expect(resposta()).toHaveTextContent("No prazo não chega: em 10 anos você tem R$ 405.294,13. Mantendo o plano, chega em jun/2038.");
+  });
+
+  it("sem prazo, ou fora de 1 a 50 anos, pede o prazo", () => {
+    abrir();
+    digitar("Por quanto tempo", "0");
+    expect(resposta()).toHaveTextContent("Digite por quanto tempo, de 1 a 50 anos.");
+    expect(resposta()).not.toHaveTextContent("R$");
+  });
+
+  it("sem a taxa, pede a taxa; sem carteira, os campos vêm vazios", () => {
+    abrir(null, 0, 0);
+    expect(resposta()).toHaveTextContent("Digite quanto o seu dinheiro rende, de 0 a 100% ao ano.");
+    expect(valor("Hoje você tem")).toBe("");
+    expect(screen.queryByText("sua carteira hoje, em Investimentos")).toBeNull();
   });
 });
