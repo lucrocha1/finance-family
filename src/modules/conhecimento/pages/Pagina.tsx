@@ -24,9 +24,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/sonner";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { CabecalhoDoLivro } from "../components/CabecalhoDoLivro";
 import { CamposDaPagina } from "../components/CamposDaPagina";
 import { Capa } from "../components/Capa";
 import { ConflitoDialog } from "../components/ConflitoDialog";
+import { FrasesDaOrigem } from "../components/FrasesDaOrigem";
 import { LateralDaPagina } from "../components/LateralDaPagina";
 import { TituloDaPagina } from "../components/TituloDaPagina";
 import { EditorDeTexto, type ComandosDoEditor } from "../editor/EditorDeTexto";
@@ -36,23 +38,35 @@ import { useCitacoes } from "../hooks/useCitacoes";
 import { usePagina, type EstadoDaGravacao } from "../hooks/usePagina";
 import { usePaginas } from "../hooks/usePaginas";
 import { ehArquivo, TIPOS_DE_IMAGEM } from "../lib/arquivos";
+import { novaFrase, type DadosDaFrase } from "../lib/frases";
 import { erroNoTitulo, extrairLinks, normalizarTitulo } from "../lib/links";
 import { caminhoDaPagina, TELA_DO_TIPO, tipoDoEndereco } from "../lib/nomes";
-import { ligacoesDe, linksSemDestino, montarRede, vizinhanca } from "../lib/rede";
+import { contarCitacoes, ligacoesDe, linksSemDestino, montarRede, vizinhanca } from "../lib/rede";
 import { titulosDoTexto } from "../lib/textos";
-import type { PaginaResumo, TipoDePagina } from "../lib/tipos";
+import type { Pagina, PaginaResumo, TipoDePagina } from "../lib/tipos";
 
-// A página (nota ou conteúdo): capa, caminho, título, campos, o texto e, ao lado, as ligações.
-// A mesma tela para /conhecimento/notas/:id e /conhecimento/aprendizado/:id.
-// Desenho: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("A página"; chamadas 17 a 21, 25 e 28).
+// A página: capa, caminho, título, campos, o texto e, ao lado, as ligações. A mesma tela para a nota, o
+// conteúdo, o livro e a frase; no livro, a capa fica em pé ao lado dos campos, e embaixo do texto do livro e
+// do conteúdo vêm as frases que saíram deles.
+// Desenhos: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("A página"; chamadas 17 a 21, 25 e
+// 28) e 2026-12-22-flow-livros-frases-design.md ("A página do livro").
 
 const BOTAO_NA_CAPA =
   "h-8 rounded-full border border-white/10 bg-background/70 px-3 text-xs font-medium text-foreground backdrop-blur-sm transition-colors hover:bg-background/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
-function avisoDeExclusao(citam: number): string {
-  if (citam === 0) return "Nenhuma página cita esta.";
-  if (citam === 1) return "1 página cita esta. Os links dela ficam sem destino.";
-  return `${citam} páginas citam esta. Os links delas ficam sem destino.`;
+/** `frases`: as que vieram desta página. */
+function avisoDeExclusao(citam: number, frases: number): string {
+  const avisos: string[] = [];
+  if (citam === 1) avisos.push("1 página cita esta. Os links dela ficam sem destino.");
+  if (citam > 1) avisos.push(`${citam} páginas citam esta. Os links delas ficam sem destino.`);
+  if (frases === 1) avisos.push("1 frase fica sem a origem e guarda o autor.");
+  if (frases > 1) avisos.push(`${frases} frases ficam sem a origem e guardam o autor.`);
+  return avisos.join(" ") || "Nenhuma página cita esta.";
+}
+
+/** A lista com a página aberta como está na tela, por cima do que foi lido. */
+function comEsta<T extends PaginaResumo>(paginas: T[], esta: T): T[] {
+  return paginas.some((p) => p.id === esta.id) ? paginas.map((p) => (p.id === esta.id ? esta : p)) : [...paginas, esta];
 }
 
 /** A imagem colada (arquivo) ou, sem ela, um endereço https colado. */
@@ -114,24 +128,21 @@ const PaginaPage = () => {
   const pid = pagina?.id ?? null;
   const titulo = pagina?.title ?? "";
   const kind = pagina?.kind ?? null;
+  const origemDaFrase = pagina?.source_note_id ?? null;
   const texto = pagina?.content ?? "";
   const paginaNaTela = useRef(pid);
   paginaNaTela.current = pid;
 
-  // A lista de páginas com esta como está na tela (renomeada ou com outro tipo depois da leitura).
-  const todas = useMemo<PaginaResumo[]>(() => {
-    if (pid === null || kind === null) return paginas;
-    let achou = false;
-    const lista = paginas.map((p): PaginaResumo => {
-      if (p.id !== pid) return p;
-      achou = true;
-      return p.title === titulo && p.kind === kind ? p : { ...p, title: titulo, kind };
-    });
-    return achou ? lista : [...lista, { id: pid, title: titulo, kind }];
-  }, [paginas, pid, titulo, kind]);
+  // Os campos da página como estão na tela. A chave só muda quando um deles muda: digitar e gravar o texto não
+  // refaz a lista nem mexe no editor. Por isso o texto e o `updated_at`, que ninguém lê aqui, ficam de fora.
+  const chaveDosCampos = pagina ? JSON.stringify({ ...pagina, content: undefined, updated_at: "" }) : "";
+  const todas = useMemo<Pagina[]>(
+    () => (chaveDosCampos === "" ? paginas : comEsta(paginas, JSON.parse(chaveDosCampos) as Pagina)),
+    [paginas, chaveDosCampos],
+  );
 
   const porTitulo = useMemo(() => {
-    const m = new Map<string, PaginaResumo>();
+    const m = new Map<string, Pagina>();
     for (const p of todas) {
       const t = normalizarTitulo(p.title);
       if (!m.has(t)) m.set(t, p);
@@ -142,11 +153,17 @@ const PaginaPage = () => {
   // Os links do texto de agora (o banco só conhece os gravados). A chave só muda quando eles mudam:
   // digitar sem mexer nos links não refaz a rede nem mexe no grafo.
   const citados = useMemo(() => extrairLinks(texto).join("\n"), [texto]);
+  const linksDaTela = useMemo(() => {
+    if (pid === null) return links;
+    const daqui = citados.split("\n").filter((t) => t !== "" && t !== normalizarTitulo(titulo));
+    return [...links.filter((l) => l.from_note_id !== pid), ...daqui.map((t) => ({ from_note_id: pid, to_title: t }))];
+  }, [links, pid, titulo, citados]);
+  // Só com o que liga as páginas: mudar outro campo (o autor, a nota) também não mexe no grafo.
   const rede = useMemo(() => {
-    if (pid === null) return montarRede([], []);
-    const daqui = citados === "" ? [] : citados.split("\n").map((t) => ({ from_note_id: pid, to_title: t }));
-    return montarRede(todas, [...links.filter((l) => l.from_note_id !== pid), ...daqui]);
-  }, [todas, links, pid, citados]);
+    if (pid === null || kind === null) return montarRede([], []);
+    return montarRede(comEsta<PaginaResumo>(paginas, { id: pid, title: titulo, kind, source_note_id: origemDaFrase }), linksDaTela);
+  }, [paginas, linksDaTela, pid, titulo, kind, origemDaFrase]);
+  const citacoesPorTitulo = useMemo(() => contarCitacoes(linksDaTela), [linksDaTela]);
   const grafoLocal = useMemo(() => (pid === null ? rede : vizinhanca(rede, pid, 1)), [rede, pid]);
   const ligaPara = useMemo(() => {
     if (pid === null) return [];
@@ -279,6 +296,9 @@ const PaginaPage = () => {
     return ok;
   };
 
+  const guardarFrase = async (d: DadosDaFrase) =>
+    (await criar(novaFrase(d, todas.find((p) => p.id === d.source_note_id) ?? null))) !== null;
+
   const confirmarExclusao = async () => {
     if (excluindoEmVoo.current || !pagina) return;
     excluindoEmVoo.current = true;
@@ -329,13 +349,20 @@ const PaginaPage = () => {
   }
 
   const tela = TELA_DO_TIPO[pagina.kind];
-  // Enquanto as citações carregam, conta pelas ligações já lidas.
-  const citam = citacoes.loading ? ligacoesDe(rede, pagina.id).citadoEm.length : citacoes.citadoEm.length;
+  const livro = pagina.kind === "livro";
+  // Enquanto as citações carregam, conta pelos links já lidos (as frases que vieram daqui não são citações).
+  const citam = citacoes.loading ? (citacoesPorTitulo.get(normalizarTitulo(titulo)) ?? 0) : citacoes.citadoEm.length;
+  const frasesDaqui = todas.filter((p) => p.source_note_id === pagina.id).length;
+  const escolherCapa = () => seletorDeCapa.current?.click();
+  const tituloDaPagina = <TituloDaPagina key={`titulo:${pagina.id}`} titulo={pagina.title} foco={focoNoTitulo} onRenomear={renomearPagina} />;
+  const camposDaPagina = (
+    <CamposDaPagina key={`campos:${pagina.id}`} pagina={pagina} assuntos={assuntos} onCriarAssunto={criarAssunto} onAtualizar={atualizar} />
+  );
 
   return (
     <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
       <article className="glass min-w-0 flex-1 overflow-hidden rounded-xl">
-        {pagina.cover && (
+        {pagina.cover && !livro && (
           <div className="relative">
             <Capa pagina={pagina} urlDe={urlDe} tamanho="pagina" />
             <div className="absolute bottom-3 right-3 flex gap-2">
@@ -343,7 +370,7 @@ const PaginaPage = () => {
                 type="button"
                 aria-label="Trocar capa"
                 disabled={capaOcupada}
-                onClick={() => seletorDeCapa.current?.click()}
+                onClick={escolherCapa}
                 onPaste={colarNaCapa}
                 className={BOTAO_NA_CAPA}
               >
@@ -377,14 +404,14 @@ const PaginaPage = () => {
               </span>
             </nav>
             <div className="ml-auto flex items-center gap-1.5">
-              {!pagina.cover && (
+              {!pagina.cover && !livro && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   className="h-8 px-3 text-xs text-muted-foreground"
                   disabled={capaOcupada}
-                  onClick={() => seletorDeCapa.current?.click()}
+                  onClick={escolherCapa}
                   onPaste={colarNaCapa}
                 >
                   <ImagePlus aria-hidden="true" />
@@ -427,11 +454,29 @@ const PaginaPage = () => {
             />
           </div>
 
-          <TituloDaPagina key={pagina.id} titulo={pagina.title} foco={focoNoTitulo} onRenomear={renomearPagina} />
-
-          <CamposDaPagina pagina={pagina} assuntos={assuntos} onCriarAssunto={criarAssunto} onAtualizar={atualizar} />
+          {livro ? (
+            <CabecalhoDoLivro
+              key={pagina.id}
+              pagina={pagina}
+              urlDe={urlDe}
+              capaOcupada={capaOcupada}
+              onEscolherCapa={escolherCapa}
+              onColarCapa={colarNaCapa}
+              onRemoverCapa={() => void removerCapa()}
+              onGravarAutor={(author) => atualizar({ author })}
+              titulo={tituloDaPagina}
+              campos={camposDaPagina}
+            />
+          ) : (
+            <>
+              {tituloDaPagina}
+              {camposDaPagina}
+            </>
+          )}
 
           <div aria-hidden="true" className="h-px bg-white/7" />
+
+          {livro && <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Suas anotações</h3>}
 
           {/* Abre outro texto só numa versão nova (conflito resolvido, rascunho do aparelho): o editor não
               troca de texto montado, e o texto que volta da gravação não pode remontá-lo. */}
@@ -447,6 +492,17 @@ const PaginaPage = () => {
             urlDe={urlDe}
             comandos={comandos}
           />
+
+          {!carregandoPaginas && pagina.kind !== "frase" && (
+            <FrasesDaOrigem
+              key={`frases:${pagina.id}`}
+              origem={pagina}
+              paginas={todas}
+              citacoes={citacoesPorTitulo}
+              onGuardar={guardarFrase}
+              onAbrir={abrirPagina}
+            />
+          )}
         </div>
       </article>
 
@@ -472,7 +528,7 @@ const PaginaPage = () => {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir «{pagina.title}»?</AlertDialogTitle>
-            <AlertDialogDescription>{avisoDeExclusao(citam)}</AlertDialogDescription>
+            <AlertDialogDescription>{avisoDeExclusao(citam, frasesDaqui)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={excluindo}>Voltar</AlertDialogCancel>

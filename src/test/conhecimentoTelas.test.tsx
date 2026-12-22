@@ -738,7 +738,7 @@ describe("Página", () => {
     const api = {
       pagina: NOTA, loading: false, naoExiste: false, erroAoCarregar: false, estado: "salvo", versaoDoTexto: 0, conflito: null,
       mudarTexto: vi.fn(), salvarAgora: vi.fn(async () => {}), renomear: vi.fn(async (): Promise<string | null> => null),
-      atualizar: vi.fn(async () => true), mudarTipo: vi.fn(async () => true), excluir: vi.fn(async () => true),
+      atualizar: vi.fn(async (_campos: Partial<Pagina>) => true), mudarTipo: vi.fn(async () => true), excluir: vi.fn(async () => true),
       resolverConflito: vi.fn(async () => {}), recarregar: vi.fn(async () => {}), ...over,
     };
     vi.mocked(usePagina).mockReturnValue(api as unknown as ReturnType<typeof usePagina>);
@@ -846,6 +846,50 @@ describe("Página", () => {
       fireEvent.keyDown(novaTag, { key: "Enter" });
     });
     expect(daNota.atualizar).toHaveBeenCalledWith({ tags: ["ideias-soltas"] });
+  });
+
+  it("nota e conteúdo têm o campo Autor, opcional, que grava e apaga", async () => {
+    for (const [aberta, caminho] of [[NOTA, "/conhecimento/notas/n1"], [CONTEUDO, "/conhecimento/aprendizado/c1"]] as const) {
+      const api = mockPagina({ pagina: aberta });
+      const vazia = renderizar(caminho);
+      expect(within(campos()).getByText("Autor")).toBeInTheDocument();
+      const autor = within(campos()).getByRole("textbox", { name: "Autor" });
+      expect(autor).toHaveValue("");
+      expect(autor).toHaveAttribute("maxlength", "200");
+      // Entrar e sair sem escrever não grava.
+      act(() => autor.focus());
+      act(() => autor.blur());
+      expect(api.atualizar).not.toHaveBeenCalled();
+      fireEvent.change(autor, { target: { value: " Naval Ravikant " } });
+      await act(async () => {
+        fireEvent.keyDown(autor, { key: "Enter" });
+      });
+      expect(api.atualizar.mock.calls).toEqual([[{ author: "Naval Ravikant" }]]);
+      vazia.unmount();
+
+      const comAutor = mockPagina({ pagina: { ...aberta, author: "Naval Ravikant" } });
+      const preenchida = renderizar(caminho);
+      const campo = within(campos()).getByRole("textbox", { name: "Autor" });
+      expect(campo).toHaveValue("Naval Ravikant");
+      fireEvent.change(campo, { target: { value: "" } });
+      await act(async () => {
+        fireEvent.blur(campo);
+      });
+      expect(comAutor.atualizar.mock.calls).toEqual([[{ author: null }]]);
+      preenchida.unmount();
+    }
+  });
+
+  it("o autor escrito e não gravado não passa para a página seguinte", () => {
+    mockPagina({ pagina: NOTA });
+    const { rerender } = renderizar();
+    fireEvent.change(within(campos()).getByRole("textbox", { name: "Autor" }), { target: { value: "Pela metade" } });
+    const outra = mockPagina({ pagina: { ...NOTA, id: "n2", title: "Beta" } });
+    rerender(arvore());
+    const autor = within(campos()).getByRole("textbox", { name: "Autor" });
+    expect(autor).toHaveValue("");
+    fireEvent.blur(autor);
+    expect(outra.atualizar).not.toHaveBeenCalled();
   });
 
   it("o assunto cria um novo pelo nome e liga à página", async () => {

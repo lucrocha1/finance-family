@@ -13,6 +13,8 @@ export const FONTE_LABEL: Record<Fonte, string> = {
 
 export const FONTES: Fonte[] = ["curso", "video", "artigo", "podcast", "pesquisa", "outro"];
 
+export const STATUS: Status[] = ["quero", "em_andamento", "concluido"];
+
 const STATUS_CONTEUDO: Record<Status, string> = {
   quero: "Quero estudar",
   em_andamento: "Estudando",

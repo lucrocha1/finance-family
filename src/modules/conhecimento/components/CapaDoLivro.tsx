@@ -39,9 +39,9 @@ export const CapaDoLivro = ({ pagina, urlDe, className }: Props) => {
           className="absolute inset-0 size-full object-cover"
         />
       ) : (
-        <div className="absolute inset-0 hidden flex-col justify-between gap-2 p-2.5 @min-[5rem]:flex">
-          <span className="line-clamp-2 break-words text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{pagina.author}</span>
-          <span className="line-clamp-4 break-words text-[13px] font-bold leading-tight tracking-tight text-foreground">{pagina.title}</span>
+        <div className="absolute inset-0 hidden flex-col justify-between gap-2 p-2.5 @min-[5rem]:flex @min-[11rem]:p-4">
+          <span className="line-clamp-2 break-words text-[9px] font-semibold uppercase tracking-wider text-muted-foreground @min-[11rem]:text-[10px]">{pagina.author}</span>
+          <span className="line-clamp-4 break-words text-[13px] font-bold leading-tight tracking-tight text-foreground @min-[11rem]:text-xl @min-[11rem]:leading-tight">{pagina.title}</span>
         </div>
       )}
     </div>

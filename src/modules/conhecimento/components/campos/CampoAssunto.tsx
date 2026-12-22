@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { semAcento } from "../../lib/links";
 import type { Assunto } from "../../lib/tipos";
-import { CHIP, GATILHO, ITEM } from "./estilos";
+import { BUSCA, CHIP, GATILHO, ITEM } from "./estilos";
 
 const MAX_ASSUNTO = 40;
 const VAZIO = <span className="text-faint">Vazio</span>;
@@ -73,7 +73,7 @@ export function CampoAssunto({
             if (escolhido) escolher(escolhido.id);
             else void criar();
           }}
-          className="h-8 w-full rounded-md bg-white/4 px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className={BUSCA}
         />
         <div className="mt-1 flex max-h-60 flex-col overflow-y-auto">
           {achados.map((a) => (

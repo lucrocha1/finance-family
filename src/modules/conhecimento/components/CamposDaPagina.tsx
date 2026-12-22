@@ -1,14 +1,22 @@
 import { format, parseISO } from "date-fns";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FONTE_LABEL, FONTES, statusLabel } from "../lib/nomes";
+import { diaDeSaoPaulo } from "../lib/dia";
+import { MAX_AUTOR, MAX_PAGINAS } from "../lib/limites";
+import { erroNasDatas } from "../lib/livros";
+import { FONTE_LABEL, FONTES, STATUS, statusLabel } from "../lib/nomes";
 import type { Assunto, CamposDaPagina as Campos, Fonte, Pagina, Status } from "../lib/tipos";
 import { CampoAssunto } from "./campos/CampoAssunto";
+import { CampoData } from "./campos/CampoData";
 import { CampoLink } from "./campos/CampoLink";
+import { CampoNumero } from "./campos/CampoNumero";
+import { CampoStatus } from "./campos/CampoStatus";
 import { CampoTags } from "./campos/CampoTags";
+import { CampoTexto } from "./campos/CampoTexto";
 import { CHIP, GATILHO_DO_SELECT } from "./campos/estilos";
 import { Linha } from "./campos/Linha";
 import { ChipDeStatus } from "./ChipDeStatus";
+import { Estrelas } from "./Estrelas";
 
 type Props = {
   pagina: Pagina;
@@ -17,14 +25,59 @@ type Props = {
   onAtualizar(campos: Partial<Campos>): Promise<boolean>;
 };
 
-const STATUS: Status[] = ["quero", "em_andamento", "concluido"];
+// O que só o livro tem. Começou aparece em Lendo e Lido, e Terminou em Lido: a data que o status esconde
+// continua guardada.
+function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtualizar">) {
+  const hoje = diaDeSaoPaulo();
+  const { started_on, finished_on } = pagina;
+  const status = pagina.status ?? "quero";
+  const validar = (data: Partial<Pick<Pagina, "started_on" | "finished_on">>) =>
+    erroNasDatas({ status, started_on, finished_on, ...data }, hoje)?.erro ?? null;
+  return (
+    <>
+      <Linha rotulo="Status">
+        <CampoStatus kind={pagina.kind} valor={pagina.status} onEscolher={(s) => void onAtualizar({ status: s })} />
+      </Linha>
+      <Linha rotulo="Sua nota">
+        <Estrelas valor={pagina.rating} onMudar={(rating) => void onAtualizar({ rating })} />
+      </Linha>
+      <Linha rotulo="Páginas">
+        <CampoNumero rotulo="Páginas" valor={pagina.pages} min={1} max={MAX_PAGINAS} onGravar={(pages) => onAtualizar({ pages })} />
+      </Linha>
+      {status !== "quero" && (
+        <Linha rotulo="Começou">
+          <CampoData
+            rotulo="Começou"
+            valor={started_on}
+            max={hoje}
+            validar={(dia) => validar({ started_on: dia })}
+            onGravar={(dia) => onAtualizar({ started_on: dia })}
+          />
+        </Linha>
+      )}
+      {status === "concluido" && (
+        <Linha rotulo="Terminou">
+          <CampoData
+            rotulo="Terminou"
+            valor={finished_on}
+            max={hoje}
+            validar={(dia) => validar({ finished_on: dia })}
+            onGravar={(dia) => onAtualizar({ finished_on: dia })}
+          />
+        </Linha>
+      )}
+    </>
+  );
+}
 
 // Os campos do topo da página, editáveis no lugar como no Notion (desenho, "A página" › Campos):
-// na nota, Assunto e Tags; no conteúdo, também Fonte, Status e Link. Criado em é só leitura.
+// na nota, Assunto, Autor e Tags; no conteúdo, também Fonte, Status e Link; no livro, os dele, e o autor fica
+// embaixo do título (CabecalhoDoLivro). Criado em é só leitura.
 export function CamposDaPagina({ pagina, assuntos, onCriarAssunto, onAtualizar }: Props) {
   const conteudo = pagina.kind === "conteudo";
   return (
     <div role="group" aria-label="Campos da página" className="flex flex-col gap-0.5">
+      {pagina.kind === "livro" && <CamposDoLivro pagina={pagina} onAtualizar={onAtualizar} />}
       <Linha rotulo="Assunto">
         <CampoAssunto
           valor={pagina.subject_id}
@@ -33,6 +86,11 @@ export function CamposDaPagina({ pagina, assuntos, onCriarAssunto, onAtualizar }
           onCriar={onCriarAssunto}
         />
       </Linha>
+      {(conteudo || pagina.kind === "nota") && (
+        <Linha rotulo="Autor">
+          <CampoTexto rotulo="Autor" valor={pagina.author} max={MAX_AUTOR} onGravar={(author) => onAtualizar({ author })} />
+        </Linha>
+      )}
       {conteudo && (
         <Linha rotulo="Fonte">
           <Select value={pagina.source ?? ""} onValueChange={(v) => void onAtualizar({ source: v as Fonte })}>
