@@ -12,7 +12,7 @@ export type PontoComNome = {
   raio: number;
   /** O que pode ser escrito, do mais comprido ao mais curto. Vazio: o ponto só ocupa o lugar dele. */
   textos: string[];
-  /** Aparece mesmo sem espaço (o ponto sob o mouse, a página selecionada). */
+  /** Aparece mesmo sem espaço (o ponto sob o mouse, a página selecionada), de preferência sem sair da área. */
   sempre?: boolean;
   /** Fora do que está aceso: o ponto só tira o lugar de outros nomes apagados. Vem depois dos acesos. */
   apagado?: boolean;
@@ -97,17 +97,18 @@ export function escolherNomes(
   porPontos(false);
 
   const visivel = (c: Caixa) => c.x0 >= area.x0 && c.x1 <= area.x1 && c.y0 >= area.y0 && c.y1 <= area.y1;
-  const achar = (ponto: PontoComNome): Nome | null => {
+  const achar = (ponto: PontoComNome, porCima = false): Nome | null => {
     const atual = antes.get(ponto.id);
     const lugares = atual ? [atual.lugar, ...EM_ORDEM.filter((l) => l !== atual.lugar)] : EM_ORDEM;
     for (const texto of ponto.textos) {
       for (const lugar of lugares) {
         const fica = atual?.texto === texto && atual.lugar === lugar;
         const caixa = caixaDoNome(ponto, lugar, largura(texto), fica ? 0 : FOLGA);
-        if (visivel(caixa) && !ocupado.encosta(caixa, ponto.id)) return { texto, lugar };
+        if (visivel(caixa) && (porCima || !ocupado.encosta(caixa, ponto.id))) return { texto, lugar };
       }
     }
-    return ponto.sempre && ponto.textos.length ? { texto: ponto.textos[0], lugar: lugares[0] } : null;
+    const menor = ponto.textos.at(-1);
+    return porCima && menor ? { texto: menor, lugar: lugares[0] } : null;
   };
 
   let faltamOsApagados = true;
@@ -116,7 +117,7 @@ export function escolherNomes(
       porPontos(true);
       faltamOsApagados = false;
     }
-    const nome = achar(ponto);
+    const nome = achar(ponto) ?? (ponto.sempre ? achar(ponto, true) : null);
     if (!nome) continue;
     nomes.set(ponto.id, nome);
     ocupado.por(caixaDoNome(ponto, nome.lugar, largura(nome.texto)), ponto.id);

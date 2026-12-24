@@ -27,6 +27,8 @@ export type Simulacao = {
   parar(): void;
   /** A rede parou de se mexer. */
   assentada(): boolean;
+  /** Ainda se ajeita, mas os pontos já estão perto de onde vão ficar. */
+  calma(): boolean;
 };
 
 export type OpcoesDaSimulacao = {
@@ -56,6 +58,8 @@ const REPULSAO = -220;
 const ALCANCE_DA_REPULSAO = 250;
 const GRAVIDADE = 0.06;
 const REAQUECER = 0.3;
+/** A energia em que os pontos quase não trocam mais de lugar (uns 2 segundos depois de começar). */
+const CALMA = 0.1;
 // A colisão custa 2 a 3 ms por passo com 1.000 pontos; acima disto a repulsão já os separa.
 const COLISAO_ATE = 400;
 /** Conteúdo e livro: o que tem volume próprio e de onde uma frase pode vir. */
@@ -163,6 +167,9 @@ export function criarSimulacao(rede: Rede, opcoes: OpcoesDaSimulacao = {}): Simu
     },
     assentada() {
       return parada || sim.alpha() < sim.alphaMin();
+    },
+    calma() {
+      return parada || sim.alpha() < CALMA;
     },
   };
 }

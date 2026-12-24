@@ -222,6 +222,10 @@ it("o nome antigo de uma tela ainda acha ela", () => {
   expect(searchNavItems("Metas & Orçamento")[0]?.item.path).toBe("/goals");
 });
 
+it("quem ainda procura por Grafo acha o Second Brain", () => {
+  for (const busca of ["grafo", "second", "Rede"]) expect(searchNavItems(busca)[0]?.item.path).toBe("/conhecimento/grafo");
+});
+
 it("a busca não depende de caractere invisível no código", () => {
   // Acento solto (U+0300 a U+036F) no código-fonte é difícil de ler e de editar.
   expect(readFileSync("src/components/layout/navigation.ts", "utf8")).not.toMatch(/\p{M}/u);

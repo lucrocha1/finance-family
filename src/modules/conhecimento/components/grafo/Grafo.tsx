@@ -53,11 +53,16 @@ const TITULO_CURTO = 24;
 // Com a rede se mexendo, os nomes são escolhidos de novo algumas vezes por segundo, e não a cada quadro.
 const INTERVALO_DOS_NOMES = 120;
 const PASSOS_SEM_ANIMACAO = 300;
+// Com muitas páginas, os pontos trocam tanto de lugar ao começar que os nomes só piscariam: eles esperam.
+const REDE_GRANDE = 60;
 const ARRASTO_MINIMO = 3;
 // Ir de um ponto ao vizinho não passa por "nada aceso" (a rede não pisca).
 const ATRASO_AO_SAIR = 60;
 // O jsdom não mede: sem layout, a vista usa este tamanho.
 const TAMANHO_PADRAO = { w: 800, h: 600 };
+
+/** O anel da selecionada, para fora da borda do ponto. O nome começa depois dele. */
+const ANEL = 4;
 
 const limitar = (k: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k));
 const tituloCurto = (t: string) => (t.length > TITULO_CURTO ? `${t.slice(0, TITULO_CURTO).trimEnd()}…` : t);
@@ -65,6 +70,7 @@ const rotuloAcessivel = (no: No) =>
   `${no.title}, ${TIPO_LABEL[no.kind]}, ${no.ligacoes} ${no.ligacoes === 1 ? "ligação" : "ligações"}`;
 const movimentoReduzido = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const bordaDoPonto = (no: No, selecionado: boolean) => raioDoPonto(no) + (selecionado ? ANEL : 0);
 const posicao = (p: Ponto2) => `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`;
 
 type Nomes = ReadonlyMap<string, Nome>;
@@ -135,9 +141,11 @@ class MotorDoGrafo implements AcoesDoPonto {
   private tamanho = { ...TAMANHO_PADRAO };
   private nomes = SEM_NOMES;
   private zoomDosNomes = 0;
-  private readonly regua = criarRegua();
+  private regua = criarRegua();
   private fonte = "sans-serif";
   private ultimaEscolha = -Infinity;
+  /** Uma rede grande recém-aberta ainda se arranja: só os nomes pedidos aparecem. */
+  private arrumando = false;
   private relogioDosNomes: ReturnType<typeof setTimeout> | null = null;
   /** A vista acompanha a rede até a pessoa mexer nela (o compacto sempre acompanha). */
   private seguir = true;
@@ -189,7 +197,10 @@ class MotorDoGrafo implements AcoesDoPonto {
       this.sim.passo(PASSOS_SEM_ANIMACAO);
       this.enquadrar();
     } else {
-      if (!anterior) this.enquadrar();
+      if (!anterior) {
+        this.arrumando = rede.nos.length > REDE_GRANDE;
+        this.enquadrar();
+      }
       this.animar();
     }
     this.desenhar();
@@ -285,6 +296,7 @@ class MotorDoGrafo implements AcoesDoPonto {
     this.relogioDosNomes = null;
     const pos = this.sim?.posicoes;
     if (!pos) return;
+    if (this.sim?.calma()) this.arrumando = false;
     this.ultimaEscolha = performance.now();
     const { rede, selecionada, compacto } = this.props;
     const { tx, ty, k } = this.vista;
@@ -298,9 +310,10 @@ class MotorDoGrafo implements AcoesDoPonto {
       const inteiro = vez(no) < 3 || k >= ZOOM_TITULO_INTEIRO;
       const curto = tituloCurto(no.title);
       // No compacto só os acesos têm nome; os outros só ocupam o lugar do ponto.
-      const textos = compacto && !this.acesos?.has(no.id) ? [] : inteiro ? [no.title, curto] : [curto];
+      const semNome = (compacto && !this.acesos?.has(no.id)) || (this.arrumando && vez(no) === 3);
+      const textos = semNome ? [] : inteiro ? [no.title, curto] : [curto];
       const apagado = !!this.acesos && vez(no) === 3;
-      pontos.push({ id: no.id, x: p.x * k, y: p.y * k, raio: raioDoPonto(no) * k, textos, sempre, apagado });
+      pontos.push({ id: no.id, x: p.x * k, y: p.y * k, raio: bordaDoPonto(no, no.id === selecionada) * k, textos, sempre, apagado });
     }
     const area = { x0: -w / 2 - tx, x1: w / 2 - tx, y0: -h / 2 - ty, y1: h / 2 - ty };
     const largura = (texto: string) => this.regua(texto, this.fonte);
@@ -335,6 +348,13 @@ class MotorDoGrafo implements AcoesDoPonto {
     const svg = this.svg;
     if (!svg) return;
     this.fonte = getComputedStyle(svg).fontFamily || this.fonte;
+    // A letra do app pode chegar depois da tela: os nomes foram medidos com outra.
+    const remedir = () => {
+      this.regua = criarRegua();
+      this.pedirNomes();
+    };
+    document.fonts?.addEventListener("loadingdone", remedir);
+    const desligar = () => document.fonts?.removeEventListener("loadingdone", remedir);
     const medir = () => {
       const r = svg.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) return;
@@ -343,10 +363,13 @@ class MotorDoGrafo implements AcoesDoPonto {
       else this.aplicarVista();
     };
     medir();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return desligar;
     const observador = new ResizeObserver(medir);
     observador.observe(svg);
-    return () => observador.disconnect();
+    return () => {
+      desligar();
+      observador.disconnect();
+    };
   }
 
   ouvirRoda(): (() => void) | undefined {
@@ -626,6 +649,7 @@ const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, nome, selecionado,
   const registrar = useCallback((el: SVGGElement | null) => acoes.registrar(id, el), [acoes, id]);
   const aceso = estado === "aceso";
   const lugar = nome && LUGARES[nome.lugar];
+  const borda = bordaDoPonto(no, selecionado);
   return (
     <g
       ref={registrar}
@@ -650,12 +674,12 @@ const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, nome, selecionado,
       {/* Área de toque maior que o ponto. */}
       <circle r={Math.max(12, r + 6)} fill="transparent" />
       {selecionado && (
-        <circle r={r + 4} fill="none" strokeWidth={1.5} vectorEffect="non-scaling-stroke" className="stroke-data" />
+        <circle r={borda} fill="none" strokeWidth={1.5} vectorEffect="non-scaling-stroke" className="stroke-data" />
       )}
       <Forma kind={no.kind} r={r} />
       {lugar && (
         // Desfaz o zoom da camada: o nome não cresce nem encolhe com a rede.
-        <g style={{ transform: `translate(${lugar.dx * r}px, ${lugar.dy * r}px) scale(var(--tamanho-do-nome, 1))` }}>
+        <g style={{ transform: `translate(${lugar.dx * borda}px, ${lugar.dy * borda}px) scale(var(--tamanho-do-nome, 1))` }}>
           <text
             x={lugar.x}
             y={lugar.y}

@@ -211,6 +211,7 @@ describe("Grafo", () => {
       const zoom = () => Number(/scale\(([\d.]+)\)/.exec(camada.getAttribute("transform")!)![1]);
       const noTamanhoDaTela = () => zoom() * Number(camada.style.getPropertyValue("--tamanho-do-nome"));
       const nomes = () => container.querySelectorAll("text").length;
+      const grupoDoNome = () => botao("Meio").querySelector("text")!.parentElement!.style.transform;
       const mexer = (direcao: 1 | -1, vezes: number) =>
         act(() => {
           for (let i = 0; i < vezes; i++) ref.current!.zoom(direcao);
@@ -218,6 +219,7 @@ describe("Grafo", () => {
         });
 
       expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
+      expect(grupoDoNome()).toContain("scale(var(--tamanho-do-nome");
       mexer(-1, 6);
       const longe = nomes();
       expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
@@ -226,6 +228,30 @@ describe("Grafo", () => {
       mexer(1, 6);
       expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
       expect(nomes()).toBeGreaterThan(longe);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a selecionada mostra o nome mesmo sem espaço, e o nome começa depois do anel", () => {
+    vi.useFakeTimers();
+    try {
+      const nos = [no("m", "Meio", "nota", 30), ...Array.from({ length: 30 }, (_, i) => no(`v${i}`, `Vizinha número ${i}`, "nota", 1))];
+      const rede: Rede = { nos, arestas: nos.slice(1).map((n) => ({ de: "m", para: n.id })) };
+      const ref = createRef<ControlesDoGrafo>();
+      const { container, rerender } = render(<Grafo {...props({ rede })} ref={ref} />);
+      act(() => {
+        for (let i = 0; i < 12; i++) ref.current!.zoom(-1);
+        vi.runOnlyPendingTimers();
+      });
+      const semNome = nos.find((n) => rotulo(n.title) === null)!;
+      expect(semNome).toBeDefined();
+      rerender(<Grafo {...props({ rede, selecionada: semNome.id })} ref={ref} />);
+      expect(rotulo(semNome.title)).toBe(semNome.title);
+      const anel = Number(container.querySelector("circle.stroke-data")!.getAttribute("r"));
+      const grupo = botao(semNome.title).querySelector("text")!.parentElement!.style.transform;
+      const [x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(grupo)!.slice(1).map(Number);
+      expect(Math.abs(x) + Math.abs(y)).toBeCloseTo(anel, 5);
     } finally {
       vi.useRealTimers();
     }

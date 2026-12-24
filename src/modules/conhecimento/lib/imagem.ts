@@ -16,7 +16,11 @@ export function decidirReducao(
   return { largura: Math.round(largura * escala), altura: Math.round(altura * escala) };
 }
 
-// Encolhe para no máximo `lado` px e grava em WebP. Qualquer falha devolve o arquivo original.
+/** O que fica atrás de uma imagem transparente gravada em JPEG: o fundo do app. */
+const FUNDO = "#050507";
+
+// Encolhe para no máximo `lado` px e grava em WebP. O Safari (todo iPhone) não grava WebP: lá vai em JPEG.
+// Qualquer falha devolve o arquivo original.
 export async function reduzirImagem(f: File, lado = 1600): Promise<Blob> {
   if (f.type === "image/gif") return f;
   try {
@@ -36,8 +40,16 @@ export async function reduzirImagem(f: File, lado = 1600): Promise<Blob> {
     }
     ctx.drawImage(bitmap, 0, 0, novo.largura, novo.altura);
     bitmap.close();
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/webp", 0.85));
-    return blob && blob.type === "image/webp" ? blob : f;
+    const gravar = async (tipo: string) => {
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, tipo, 0.85));
+      return blob?.type === tipo ? blob : null; // o tipo que o navegador não grava volta em PNG
+    };
+    const webp = await gravar("image/webp");
+    if (webp) return webp;
+    ctx.globalCompositeOperation = "destination-over";
+    ctx.fillStyle = FUNDO;
+    ctx.fillRect(0, 0, novo.largura, novo.altura);
+    return (await gravar("image/jpeg")) ?? f;
   } catch {
     return f;
   }

@@ -48,6 +48,16 @@ describe("escolherNomes", () => {
     expect(lugares([ponto("a", 0, 0, { sempre: true }), ...cerco(0, 0)])).toEqual({ a: "abaixo" });
   });
 
+  it("sem espaço, o nome que sempre aparece ainda procura não sair da tela", () => {
+    const area = { x0: 0, x1: 200, y0: 0, y1: 200 };
+    const textos = ["Um título que é bem mais largo do que a tela", "Um título"]; // 264 e 54 px
+    const naBeirada = ponto("a", 10, 100, { sempre: true, textos });
+    expect(escolherNomes([naBeirada, ...cerco(10, 100)], largura, NENHUM, area).get("a")).toEqual({ texto: textos[1], lugar: "direita" });
+    // Nem o menor cabe: fica o menor, e não o mais comprido.
+    const apertada = { x0: 0, x1: 40, y0: 0, y1: 200 };
+    expect(escolherNomes([naBeirada], largura, NENHUM, apertada).get("a")?.texto).toBe(textos[1]);
+  });
+
   it("os pontos apagados não tiram o nome de quem está aceso, só o dos outros apagados", () => {
     const apagados = cerco(0, 0).map((p) => ({ ...p, apagado: true }));
     expect(lugares([ponto("a", 0, 0), ...apagados])).toEqual({ a: "abaixo" });

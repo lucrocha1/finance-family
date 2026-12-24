@@ -1,6 +1,6 @@
 // A imagem que a pessoa copiou: a própria imagem, ou o link dela.
 
-/** O que chegou ao colar: a imagem ou, sem ela, o texto. */
+/** O que chegou ao colar: a imagem ou, sem ela, o texto. Um arquivo de outro tipo volta também, para o aviso. */
 export function oQueFoiColado(dados: DataTransfer): File | string | null {
   const arquivos = [
     ...Array.from(dados.files ?? []),
@@ -9,7 +9,8 @@ export function oQueFoiColado(dados: DataTransfer): File | string | null {
       .map((i) => i.getAsFile())
       .filter((f): f is File => f !== null),
   ];
-  return arquivos.find((f) => f.type.startsWith("image/")) ?? (dados.getData("text/plain").trim() || null);
+  const imagem = arquivos.find((f) => f.type.startsWith("image/"));
+  return imagem ?? (dados.getData("text/plain").trim() || (arquivos[0] ?? null));
 }
 
 /**
@@ -42,7 +43,7 @@ export function imagemDoTexto(texto: string): File | string | null {
       return null;
     }
   }
-  return /^https?:\/\/\S+$/i.test(t) ? t.replace(/^http:/i, "https:") : null;
+  return /^https?:\/\/\S+$/i.test(t) ? t.replace(/^https?:/i, "https:") : null;
 }
 
 /** O link abre como imagem? O site de lá não fica sabendo de onde veio o pedido. */

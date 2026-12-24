@@ -113,6 +113,9 @@ describe("EscolherCapa", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Isso não é uma imagem nem o link de uma.");
     fireEvent.paste(campo(), copiado({ files: [new File(["x"], "a.svg", { type: "image/svg+xml" })] }));
     expect(screen.getByRole("alert")).toHaveTextContent("Só imagens PNG, JPG, WebP ou GIF.");
+    fireEvent.paste(campo(), copiado({ texto: "outra frase" }));
+    fireEvent.paste(campo(), copiado({ files: [new File(["x"], "a.pdf", { type: "application/pdf" })] }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Só imagens PNG, JPG, WebP ou GIF.");
     expect(onEscolher).not.toHaveBeenCalled();
   });
 
@@ -170,6 +173,8 @@ describe("imagemDoTexto", () => {
   it("aceita link https (o http vira https) e a imagem escrita no próprio endereço", async () => {
     expect(imagemDoTexto("  https://a.com/b.png ")).toBe("https://a.com/b.png");
     expect(imagemDoTexto("http://a.com/b.png")).toBe("https://a.com/b.png");
+    // O teclado do celular começa com maiúscula, e o banco só aceita minúscula.
+    expect(imagemDoTexto("Https://a.com/B.png")).toBe("https://a.com/B.png");
     // "Copiar endereço da imagem" no Google Imagens dá isto.
     const arquivo = imagemDoTexto(`data:image/jpeg;base64,${btoa("foto")}`) as File;
     expect(arquivo).toBeInstanceOf(File);

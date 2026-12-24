@@ -148,7 +148,7 @@ Lucas seguiu com ela.
     teclado e o leitor de tela.
 24. **As telas do Conhecimento carregam sob demanda** (`React.lazy`): o editor e o grafo são pesados e quem
     abre Finanças não paga por eles.
-25. **Sem Quadro no celular**, como em Tarefas. No celular a lateral da página (Nesta nota, Grafo local,
+25. **Sem Quadro no celular**, como em Tarefas. No celular a lateral da página (Nesta nota, Second Brain,
     Citado em…) vai para baixo do texto, em seções recolhíveis.
 26. **Testar o SQL num Postgres de verdade (PGlite) dentro dos testes do repositório**, não só ler a
     migration como texto. É a lição das partes anteriores.
@@ -268,7 +268,8 @@ Grafo                         [Tudo | Ao redor da selecionada]  [1 | 2 níveis]
 - **Os nomes nunca se sobrepõem** (24/12/2026): têm sempre o mesmo tamanho na tela e só aparecem os que cabem,
   embaixo, em cima ou ao lado do ponto. Sem espaço para todos, vêm antes o ponto sob o mouse e a selecionada
   (sempre aparecem), os vizinhos acesos e depois as páginas com mais ligações. Aproximar mostra mais nomes. Eles
-  aparecem encurtados e se completam de perto ou com o ponto aceso.
+  aparecem encurtados e se completam de perto ou com o ponto aceso. Com mais de 60 páginas, os nomes esperam a
+  rede se arranjar (uns 2 segundos) para não piscar.
 - Os **filtros por tipo** tiram os pontos e reorganizam a rede.
 - A **busca** acende as páginas cujo título bate (sem acento).
 - **Ao redor da selecionada**: só a página escolhida, no centro, e as ligações dela em 1 ou 2 níveis.
@@ -327,7 +328,7 @@ A Base da Comunicação Efetiva em Negócios – G4
 Assunto  Gestão          Fonte  Curso        Status  Concluído
 Link     https://...     Tags   comunicação  Criado em 12/04/2025
 ┌ Resumo ─────────────────────────────┐   Nesta nota
-│ ...                                 │   Grafo local
+│ ...                                 │   Second Brain
 └─────────────────────────────────────┘   Citado em · 2
 ▾ O que ficou                              Menções sem link · 1  [Ligar]
   • Discurso é ... [[Rapport]]             Liga para · 5
@@ -360,7 +361,7 @@ Link     https://...     Tags   comunicação  Criado em 12/04/2025
     linhas e "citada em N").
 - **Lateral**:
   - **Nesta nota**: os títulos; clicar rola até o título e o abre.
-  - **Grafo local**: a página e os vizinhos de 1 nível; clicar num ponto abre a página.
+  - **Second Brain** (o grafo local): a página e os vizinhos de 1 nível; clicar num ponto abre a página.
   - **Citado em · N**: as páginas que citam esta, cada uma com o trecho em volta do link.
   - **Menções sem link · N**: as de `note_unlinked_mentions`. "Ligar" troca a primeira menção solta
     naquela página por `[[Título]]` e grava.
