@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Grafo, type ControlesDoGrafo } from "@/modules/conhecimento/components/grafo/Grafo";
 import { criarSimulacao } from "@/modules/conhecimento/components/grafo/simulacao";
 import type { No, Rede } from "@/modules/conhecimento/lib/rede";
@@ -254,6 +254,57 @@ describe("Grafo", () => {
       expect(Math.abs(x) + Math.abs(y)).toBeCloseTo(anel, 5);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("numa rede grande os nomes esperam ela se arranjar, e quem já tem nome não o perde", () => {
+    window.matchMedia = matchMediaOriginal; // com animação
+    vi.useFakeTimers();
+    try {
+      const nos = Array.from({ length: 50 }, (_, i) => no(`p${i}`, `Página ${i}`, "nota", 1));
+      const { container, rerender } = render(<Grafo {...props({ rede: { nos, arestas: [] } })} />);
+      const nomes = () => [...container.querySelectorAll("text")].map((t) => t.textContent);
+      const passar = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+      passar(600);
+      expect(nomes()).toEqual([]);
+      // O nome pedido não espera.
+      fireEvent.pointerEnter(botao("Página 7"));
+      expect(nomes()).toEqual(["Página 7"]);
+      fireEvent.pointerLeave(botao("Página 7"));
+      passar(4000);
+      const calmos = nomes();
+      expect(calmos.length).toBeGreaterThan(20);
+      // Chegam páginas com a tela aberta: a rede se arranja de novo, e só as novas esperam.
+      const novas = Array.from({ length: 10 }, (_, i) => no(`n${i}`, `Nova ${i}`, "nota", 1));
+      rerender(<Grafo {...props({ rede: { nos: [...nos, ...novas], arestas: [] } })} />);
+      passar(300);
+      expect(nomes().length).toBeGreaterThan(calmos.length / 2);
+      expect(nomes().some((n) => n?.startsWith("Nova"))).toBe(false);
+      passar(4000);
+      expect(nomes().some((n) => n?.startsWith("Nova"))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["o evento", "a promessa (Safari)"])("a letra do app chega depois da tela: os nomes são medidos de novo, por %s", async (caminho) => {
+    let porLetra = 1;
+    vi.stubGlobal("OffscreenCanvas", class {
+      getContext = () => ({ font: "", measureText: (t: string) => ({ width: t.length * porLetra }) });
+    });
+    let pronta = () => {};
+    const letras = Object.assign(new EventTarget(), { ready: new Promise<void>((ok) => (pronta = ok)) });
+    Object.defineProperty(document, "fonts", { configurable: true, value: letras });
+    try {
+      const { container } = render(<Grafo {...props()} />);
+      expect(container.querySelectorAll("text")).toHaveLength(REDE.nos.length);
+      porLetra = 500; // mais largos que a tela: nenhum cabe
+      if (caminho === "o evento") letras.dispatchEvent(new Event("loadingdone"));
+      else pronta();
+      await waitFor(() => expect(container.querySelectorAll("text")).toHaveLength(0));
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(document, "fonts");
     }
   });
 

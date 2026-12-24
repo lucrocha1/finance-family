@@ -24,7 +24,8 @@ const FUNDO = "#050507";
 export async function reduzirImagem(f: File, lado = 1600): Promise<Blob> {
   if (f.type === "image/gif") return f;
   try {
-    const bitmap = await createImageBitmap(f);
+    // A foto do celular vem deitada, com a marca de como girar.
+    const bitmap = await createImageBitmap(f, { imageOrientation: "from-image" });
     const novo = decidirReducao(bitmap.width, bitmap.height, f.type, lado, f.size);
     if (!novo) {
       bitmap.close();

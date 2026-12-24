@@ -268,8 +268,8 @@ Grafo                         [Tudo | Ao redor da selecionada]  [1 | 2 níveis]
 - **Os nomes nunca se sobrepõem** (24/12/2026): têm sempre o mesmo tamanho na tela e só aparecem os que cabem,
   embaixo, em cima ou ao lado do ponto. Sem espaço para todos, vêm antes o ponto sob o mouse e a selecionada
   (sempre aparecem), os vizinhos acesos e depois as páginas com mais ligações. Aproximar mostra mais nomes. Eles
-  aparecem encurtados e se completam de perto ou com o ponto aceso. Com mais de 60 páginas, os nomes esperam a
-  rede se arranjar (uns 2 segundos) para não piscar.
+  aparecem encurtados e se completam de perto ou com o ponto aceso. Com mais de 40 páginas, os nomes novos
+  esperam a rede se arranjar (uns 2 segundos) para não piscar.
 - Os **filtros por tipo** tiram os pontos e reorganizam a rede.
 - A **busca** acende as páginas cujo título bate (sem acento).
 - **Ao redor da selecionada**: só a página escolhida, no centro, e as ligações dela em 1 ou 2 níveis.

@@ -53,8 +53,9 @@ const TITULO_CURTO = 24;
 // Com a rede se mexendo, os nomes são escolhidos de novo algumas vezes por segundo, e não a cada quadro.
 const INTERVALO_DOS_NOMES = 120;
 const PASSOS_SEM_ANIMACAO = 300;
-// Com muitas páginas, os pontos trocam tanto de lugar ao começar que os nomes só piscariam: eles esperam.
-const REDE_GRANDE = 60;
+// Com muitas páginas, os pontos trocam tanto de lugar ao começar que os nomes só piscariam: os que ainda não
+// estão na tela esperam.
+const REDE_GRANDE = 40;
 const ARRASTO_MINIMO = 3;
 // Ir de um ponto ao vizinho não passa por "nada aceso" (a rede não pisca).
 const ATRASO_AO_SAIR = 60;
@@ -144,7 +145,7 @@ class MotorDoGrafo implements AcoesDoPonto {
   private regua = criarRegua();
   private fonte = "sans-serif";
   private ultimaEscolha = -Infinity;
-  /** Uma rede grande recém-aberta ainda se arranja: só os nomes pedidos aparecem. */
+  /** Uma rede grande nova (ao abrir, ao trocar de modo ou de filtro) ainda se arranja. */
   private arrumando = false;
   private relogioDosNomes: ReturnType<typeof setTimeout> | null = null;
   /** A vista acompanha a rede até a pessoa mexer nela (o compacto sempre acompanha). */
@@ -197,10 +198,8 @@ class MotorDoGrafo implements AcoesDoPonto {
       this.sim.passo(PASSOS_SEM_ANIMACAO);
       this.enquadrar();
     } else {
-      if (!anterior) {
-        this.arrumando = rede.nos.length > REDE_GRANDE;
-        this.enquadrar();
-      }
+      this.arrumando = rede.nos.length > REDE_GRANDE;
+      if (!anterior) this.enquadrar();
       this.animar();
     }
     this.desenhar();
@@ -310,7 +309,7 @@ class MotorDoGrafo implements AcoesDoPonto {
       const inteiro = vez(no) < 3 || k >= ZOOM_TITULO_INTEIRO;
       const curto = tituloCurto(no.title);
       // No compacto só os acesos têm nome; os outros só ocupam o lugar do ponto.
-      const semNome = (compacto && !this.acesos?.has(no.id)) || (this.arrumando && vez(no) === 3);
+      const semNome = (compacto && !this.acesos?.has(no.id)) || (this.arrumando && vez(no) === 3 && !this.nomes.has(no.id));
       const textos = semNome ? [] : inteiro ? [no.title, curto] : [curto];
       const apagado = !!this.acesos && vez(no) === 3;
       pontos.push({ id: no.id, x: p.x * k, y: p.y * k, raio: bordaDoPonto(no, no.id === selecionada) * k, textos, sempre, apagado });
@@ -354,6 +353,7 @@ class MotorDoGrafo implements AcoesDoPonto {
       this.pedirNomes();
     };
     document.fonts?.addEventListener("loadingdone", remedir);
+    void document.fonts?.ready.then(remedir); // o Safari não avisa pelo evento
     const desligar = () => document.fonts?.removeEventListener("loadingdone", remedir);
     const medir = () => {
       const r = svg.getBoundingClientRect();
