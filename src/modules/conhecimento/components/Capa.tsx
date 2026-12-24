@@ -5,10 +5,10 @@ import { cn } from "@/lib/utils";
 import { FONTE_LABEL, TIPO_LABEL } from "../lib/nomes";
 import type { Fonte, Pagina } from "../lib/tipos";
 
-// A capa de um conteúdo: a imagem cortada no centro ou, sem imagem, a capa tipográfica (vidro cinza,
-// o título e o ícone da fonte). Sem endereço ainda (arquivo carregando) ou com a imagem quebrada,
-// fica a tipográfica: nunca uma imagem quebrada. Desenho: chamada 12.
-// No topo da página (`tamanho="pagina"`) a capa vai de ponta a ponta e sem o título, que vem logo abaixo.
+// A capa de um conteúdo: a imagem cortada no centro ou, sem imagem, o vidro cinza com o nome e o ícone da
+// fonte. Sem endereço ainda (arquivo carregando) ou com a imagem quebrada, fica a cinza: nunca uma imagem
+// quebrada. O título nunca vai por cima, porque muitas capas já têm texto: quem usa a capa o escreve embaixo.
+// No topo da página (`tamanho="pagina"`) a capa vai de ponta a ponta.
 
 const ICONE_DA_FONTE: Record<Fonte, LucideIcon> = {
   curso: GraduationCap,
@@ -22,7 +22,7 @@ const ICONE_DA_FONTE: Record<Fonte, LucideIcon> = {
 const ICONE_DO_TIPO = { nota: NotebookPen, livro: BookOpen, frase: Quote };
 
 type CapaProps = {
-  pagina: Pick<Pagina, "title" | "kind" | "source" | "cover">;
+  pagina: Pick<Pagina, "kind" | "source" | "cover">;
   urlDe: (src: string | null) => string | undefined;
   tamanho: "cartao" | "pagina";
 };
@@ -52,20 +52,11 @@ export const Capa = ({ pagina, urlDe, tamanho }: CapaProps) => {
           className="absolute inset-0 size-full object-cover object-center"
         />
       )}
-      {imagem ? (
-        tamanho === "cartao" && (
-          <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-background/90 to-transparent" />
-        )
-      ) : (
-        <>
-          <span className="absolute left-3.5 top-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{rotulo}</span>
-          <Icone aria-hidden="true" strokeWidth={1.5} className="absolute right-3 top-2.5 size-5 text-muted-foreground" />
-        </>
-      )}
-      {tamanho === "cartao" && (
-        <p className="absolute inset-x-3.5 bottom-3 line-clamp-3 text-base font-semibold leading-tight tracking-tight text-foreground">
-          {pagina.title}
-        </p>
+      {!imagem && (
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+          <Icone aria-hidden="true" strokeWidth={1.5} className="size-7" />
+          <span className="text-[10px] font-semibold uppercase tracking-wider">{rotulo}</span>
+        </span>
       )}
     </div>
   );

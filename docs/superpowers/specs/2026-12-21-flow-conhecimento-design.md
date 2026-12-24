@@ -306,7 +306,8 @@ Como no mockup (`Aprendizado.dc.html`):
 - **Por assunto**:
   - galerias agrupadas por assunto, cada grupo com a contagem e "Sem assunto" no fim;
   - cada grupo abre e fecha, e o estado fica salvo no aparelho;
-  - cada cartão mostra a capa, o título, o status e a fonte em chips, e "N ligações".
+  - cada cartão mostra a capa e, embaixo dela, o título, o status e a fonte em chips, e "N ligações". O título não
+    vai por cima da capa (24/12/2026, pedido do Lucas: muitas capas já têm texto).
 - **Quadro**: colunas Quero estudar | Estudando | Concluído (amarelo, ciano, verde, com o `KanbanBoard`).
   Arrastar muda o status.
 - **Todos**: uma tabela com Título, Assunto, Fonte, Status, Ligações e Criado em.
