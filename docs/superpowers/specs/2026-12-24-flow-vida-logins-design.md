@@ -27,7 +27,7 @@ senhas passam a morar no Flow, num cofre que só abre no aparelho dele, com uma 
 - Gerar os códigos de duas etapas (TOTP): o campo diz só onde o código chega.
 - Preencher senha sozinho em sites e apps (isso é extensão de navegador ou app nativo).
 - Importar do Notion ou de arquivo (são uns dez: entram à mão), exportar, compartilhar com outra pessoa.
-- Achar um login pelo Ctrl+K (ele acha a tela, não os itens), histórico de senhas antigas, anexos.
+- Achar um login pelo Ctrl+K (ele acha a tela, não os itens), histórico de senhas além da anterior, anexos.
 - Abrir os logins sem internet.
 - Trocar a chave do cofre sem recriá-lo (ver Limites).
 - Os outros cabeçalhos de segurança do site e a limpeza do cache ao sair: são tarefas do entregável Segurança.
@@ -39,7 +39,8 @@ senhas passam a morar no Flow, num cofre que só abre no aparelho dele, com uma 
   IndexedDB ou cache do service worker. Rascunho de formulário não é guardado.
 - O cofre ser gravado **antes** de o Lucas confirmar que guardou o código, ou o código antigo parar de valer antes de o
   novo ser confirmado.
-- Uma senha errada parecer erro do sistema, ou o contrário.
+- Senha ou código errado parecer defeito do sistema: a tela diz que está errado e oferece o outro caminho.
+- Trocar uma senha num site e perder a nova ou a antiga no meio do caminho.
 - Um login que não abre derrubar a lista: ele aparece marcado e os outros seguem.
 - Salvar por cima de uma mudança feita em outro aparelho sem avisar.
 - Abrir endereço que não seja `http` ou `https`.
@@ -63,9 +64,9 @@ aos sócios).
 - As senhas ficam no Flow, num cofre cifrado no navegador, com as telas do mockup.
 - Senha do cofre separada da do Flow, com 16 caracteres no mínimo.
 - Código de recuperação mostrado uma vez, guardado fora do Flow. Sem a senha e sem o código, os logins se perdem.
-- Com o cofre trancado aparecem só **nome e site**; conta, senha e notas ficam cifradas.
+- Com o cofre trancado a tela mostra só **nome e site**; conta, senha e notas ficam cifradas.
 - Tranca depois de 15 minutos sem uso, ao recarregar e ao sair do Flow.
-- Nada do cofre fica guardado no aparelho; o site ganha proteção contra scripts de fora; o Claude não alcança as senhas.
+- O Flow não guarda nada do cofre no aparelho; o site ganha proteção contra scripts de fora; o Claude não alcança as senhas.
 
 ## A criptografia (`lib/cofre.ts`, pura, só WebCrypto, sem dependência nova)
 
@@ -96,7 +97,7 @@ lugar deste. O texto é um JSON completado com espaços até múltiplo de 64 byt
 
 ```
 { v: 1, nome, site, conta, entra: "senha"|"google"|"apple"|"outro", senha, senhaTrocadaEm,
-  duasEtapas, deQuem, notas, semAviso }
+  senhaAnterior, duasEtapas, deQuem, notas, semAviso }
 ```
 
 `nome` e `site` vão também aqui dentro, de propósito: com o cofre aberto a tela usa os de dentro. Se os de fora forem
@@ -161,18 +162,21 @@ do cofre, em memória. Não lê o banco: quem lê é a tela.
 
 Tranca quando:
 - o Lucas toca em "Trancar agora";
-- passam 15 minutos sem toque, clique, tecla ou rolagem no Flow inteiro (confere a cada 15 s, pelo relógio);
-- o app volta do segundo plano e já passaram os 15 minutos (no iPhone o contador para em segundo plano): tranca antes de
-  mostrar qualquer coisa;
+- passam 15 minutos sem toque, clique, tecla ou rolagem naquela aba, em qualquer tela do Flow (confere a cada 15 s, pelo
+  relógio). Cada aba conta o seu tempo e tranca só a si mesma: uma aba esquecida não tranca a que está em uso;
+- o app volta do segundo plano e já passaram os 15 minutos (no iPhone o contador para em segundo plano): confere e tranca
+  no primeiro instante em que a página volta a rodar;
 - ele sai da conta ou troca de usuário, recarrega ou fecha;
-- outra aba trancou, ou trocou a senha do cofre (`BroadcastChannel` `flow-cofre`);
+- em outra aba ele tocou em "Trancar agora", saiu da conta, ou trocou a senha do cofre (`BroadcastChannel` `flow-cofre`);
 - a tela lê do banco um cofre com outro `id` (foi recriado em outro lugar).
 
 Trancar fecha o login aberto e qualquer formulário, sem salvar. Pelos 15 minutos sem uso, aparece "O cofre trancou depois
 de 15 minutos sem uso."
 
-Quando o app vai para segundo plano, a senha que estiver à mostra volta a ficar escondida (o iPhone fotografa a tela para
-o seletor de apps).
+Quando o app vai para segundo plano, uma cortina cobre a tela de Logins inteira (o iPhone fotografa a tela para o seletor
+de apps, e ali há conta e notas, não só a senha). Ao voltar ela some, e a senha que estava à mostra volta escondida. É o
+melhor esforço que uma página pode fazer: o iPhone pode tirar a foto antes, ou mostrar a foto antiga por um instante. O
+critério é a tela viva: depois de 15 minutos fora, nada do cofre responde nem está no HTML.
 
 **Com o cofre aberto** a tela decifra todos os logins e os mantém em memória enquanto ela está montada (saiu da tela,
 some; voltou, decifra de novo). Não enfraquece nada: quem lê a memória da página já tem a chave. E é o que permite copiar
@@ -185,7 +189,8 @@ De cima para baixo, como no mockup: barra do cofre; busca, filtros e "Novo login
 **Barra do cofre**
 - Trancado: "Cofre trancado · Você vê só o nome e o site. Conta, senha e notas estão cifradas.", campo da senha,
   **Destravar** (Enter também; "Abrindo…" enquanto deriva) e **Esqueci a senha**. Errou: "Senha do cofre errada.", e o
-  campo fica com o texto selecionado.
+  campo fica com o texto selecionado. Depois de três erros a mensagem lembra do "Esqueci a senha". Uma chave danificada no
+  banco falha igual a uma senha errada (é assim que a cifra funciona) e recebe a mesma mensagem.
 - Destravado: "Cofre destravado · Tranca sozinho depois de 15 minutos sem uso, ao recarregar e ao sair do Flow.",
   **Trancar agora** e o menu: Trocar a senha do cofre, Gerar outro código, Apagar o cofre.
 
@@ -207,6 +212,8 @@ o `DetailPanel`, que no celular ocupa a tela inteira. O login aberto mora no end
 - Conta, com copiar. Senha, com **Ver**/Esconder e copiar.
 - Como entra, Duas etapas ("Não tem" quando vazio), De quem é ("Minha" quando vazio), Notas secretas (respeita quebras
   de linha), Senha trocada em, Última cópia em.
+- **Senha anterior**, quando há: Ver, copiar e Apagar. Fica até a próxima troca. Serve para o site que pede a senha atual
+  junto com a nova: gera e salva a nova no Flow primeiro, e copia as duas daqui. A anterior não conta em "Para revisar".
 - Fraca ou repetida: o motivo em uma frase ("Esta senha é igual à do Steam. Troque uma das duas.") e **Não avisar mais**.
 - Celular: botão principal **Copiar a senha e abrir o site** (sem site, só "Copiar a senha").
 - **Excluir login**, com confirmação pelo nome. É definitivo.
@@ -219,16 +226,20 @@ o `DetailPanel`, que no celular ocupa a tela inteira. O login aberto mora no end
 | Site | opcional; "netflix.com" vira `https://netflix.com`; só `http`/`https`; sem usuário e senha no endereço |
 | Conta | opcional, até 200; "E-mail, usuário ou CPF: o que você digita para entrar." |
 | Como entra | Senha, Google, Apple, Outro |
-| Senha | só com "Senha", obrigatória, até 500; à mostra ao gerar, escondida ao editar; gerador ao lado |
+| Senha | só com "Senha", obrigatória, até 500; à mostra ao gerar, escondida ao editar; gerador e copiar ao lado |
 | Código de duas etapas | opcional, texto até 200 ("Onde chega: SMS, app…") |
 | De quem é a conta | opcional, até 80 |
 | Notas secretas | opcional, até 4.000 |
 | Favorito | sim ou não |
 
 Embaixo da senha, a situação dela na hora: "Forte, e não é usada em outro login", "Fraca: …" ou "Igual à do Steam". Fraca
-ou repetida avisa, não impede. Passar de Senha para outro jeito avisa que a senha guardada sai do login ao salvar. Fechar
-com mudanças não salvas pergunta antes. Mudou em outro aparelho: o formulário fica aberto e oferece **Salvar por cima** ou
-**Descartar e ver o atual**. `senhaTrocadaEm` só muda quando o texto da senha muda; mudou, `semAviso` volta a falso.
+ou repetida avisa, não impede. Fechar com mudanças não salvas pergunta antes. Passou dos 8.192 bytes (só com notas
+enormes): "As notas estão grandes demais.", sem salvar.
+
+Mudou em outro aparelho: o formulário fica aberto e oferece **Salvar por cima** ou **Descartar e ver o atual**.
+
+`senhaTrocadaEm` só muda quando o texto da senha muda. Mudou: o texto velho vai para `senhaAnterior` (só uma, a última) e
+`semAviso` volta a falso. Trocar o jeito de entrar também guarda a senha velha ali.
 
 **Vazios e erros**
 - Sem cofre: "Crie o cofre para guardar os seus logins", com **Criar o cofre**.
@@ -240,7 +251,8 @@ com mudanças não salvas pergunta antes. Mudou em outro aparelho: o formulário
 **Criar o cofre**
 1. Senha e repetir. Mínimo 16 caracteres, com pelo menos 8 diferentes. Conta os caracteres enquanto digita.
 2. O código, com Copiar e Imprimir, e o campo "Para confirmar, digite o último grupo do código".
-3. **Já guardei** grava o cofre, que já fica aberto. Fechar antes pergunta e não grava nada.
+3. **Já guardei** grava o cofre, que já fica aberto. Fechar antes pergunta e não grava nada. Se já existir um cofre (criado
+   em outro aparelho no meio do caminho), o banco recusa e a tela avisa e mostra o que existe.
 
 **Esqueci a senha:** o código → a senha nova, duas vezes → um código **novo** (o antigo foi usado), confirmado do mesmo
 jeito → grava as duas coisas de uma vez e abre. Código errado: "Este código não abre o cofre."
@@ -260,8 +272,10 @@ Enquanto o app grava, um `version` diferente do lido para tudo: "O cofre mudou e
 - Copia dentro do toque, com o texto já decifrado (`navigator.clipboard.writeText` síncrono no evento). No "copiar e
   abrir", o botão é um link comum que copia no clique e deixa o navegador abrir o site.
 - Depois de 30 segundos limpa a área de transferência. O navegador só deixa com o app em foco, e o Safari só dentro de um
-  toque: se não der na hora, limpa quando a aba voltar ao foco ou no próximo toque no Flow. Uma cópia nova recomeça a
-  contagem.
+  toque. Se não der na hora, que é o normal (ele está no site, colando), limpa quando voltar ao Flow ou no próximo toque
+  nele, até 5 minutos depois da cópia; passou disso, desiste. Sem ler a área de transferência (o navegador pediria
+  permissão), pode apagar outra coisa copiada nesse meio tempo: por isso o limite.
+- Copiar outra senha recomeça a contagem. Copiar qualquer outra coisa dentro do Flow cancela, porque a senha já saiu de lá.
 - Aviso: "Senha copiada. Sai da área de transferência em 30 segundos, quando o aparelho deixa." Não promete mais do que
   isso: o histórico do Windows (Win+V) guarda o que foi copiado.
 - Copiou a senha: grava `last_copied_at`. Falhou ao gravar, a cópia vale e nada aparece.
@@ -283,14 +297,19 @@ Enquanto o app grava, um `version` diferente do lido para tudo: "O cofre mudou e
 
 - **Gerenciador de senhas do aparelho:** o campo da senha do cofre usa `autocomplete="current-password"` (`new-password` ao
   criar e trocar), com um usuário escondido "cofre:<e-mail>", para o iPhone poder guardar e preencher com o Face ID sem
-  trocar a senha de entrar no Flow. Os campos dos logins levam o que impede oferta de salvar, corretor e extensões
-  (`SEM_AJUDANTES` do Vorne OS).
+  trocar a senha de entrar no Flow. Isso vale em todo aparelho, como no Vorne OS: quem oferece guardar é o navegador, e o
+  Lucas aceita ou não. Ao criar, a tela orienta: no iPhone dele, tudo bem; num computador que outra pessoa usa, recuse.
+- **Os campos dos logins não podem parecer senha para o navegador**, ou ele oferece guardar cada uma no endereço do Flow. São
+  campos de texto com a máscara feita por CSS (`-webkit-text-security: disc`), nunca `type="password"`, com
+  `autocomplete="off"`, corretor e maiúscula automática desligados e os atributos que as extensões respeitam
+  (`data-1p-ignore`, `data-lpignore`, `data-gramm="false"`).
 - **Service worker:** `/rest/v1/vaults` e `/rest/v1/logins` ficam fora da rota "supabase-api" (vão direto à rede).
 - **Scripts de fora:** `vercel.json` ganha para todas as páginas `Content-Security-Policy: script-src 'self'; object-src
   'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`. Só isso: conexões, imagens e estilos ficam para a
   tarefa "Cabeçalhos de segurança do site". O app não usa script embutido, `eval`, worker próprio nem iframe.
-- **Imprimir o código:** `window.print()` com estilo de impressão só para a folha do código, sem abrir janela. Onde o
-  aparelho não imprime, o botão não aparece.
+- **Imprimir o código:** `window.print()` com estilo de impressão só para a folha do código, sem abrir janela. O botão
+  não aparece no app instalado no iPhone (lá `window.print` pode não fazer nada; detectar com `src/lib/pwa.ts`): ali fica o
+  Copiar.
 
 ## Limites (ditos ao Lucas)
 
@@ -320,17 +339,28 @@ Enquanto o app grava, um `version` diferente do lido para tudo: "O cofre mudou e
   forma; as cascatas.
 - **Regras:** site (inclusive `javascript:`), fraca, repetida, busca, gerador (classes, lista com 2.048 palavras únicas sem
   acento, sem viés).
-- **Trancar:** 15 minutos, volta do segundo plano, saída da conta, outra aba, formulário aberto.
+- **Trancar:** 15 minutos, volta do segundo plano, saída da conta, outra aba (o toque em "Trancar agora" tranca as duas; o
+  tempo de uma não tranca a outra), formulário aberto, a cortina.
+- **Copiar:** limpa em 30 s com foco, na volta, no próximo toque, desiste depois de 5 minutos, e outra cópia cancela.
+- **Trocar uma senha:** a anterior fica guardada, só a última, e dá para apagar.
 - **Telas:** nada é gravado antes de confirmar o código; copiar chama a área de transferência no mesmo toque; trancado não
   tem conta nem senha no HTML; nenhuma chamada ao banco leva a senha em claro.
 - **Configuração:** `sw.ts` deixa as duas tabelas fora do cache e `vercel.json` tem as cinco diretivas.
-- **À mão:** o site compilado com o cabeçalho novo, passando por todas as telas sem erro de CSP; no iPhone do Lucas,
-  copiar, copiar e abrir o site, voltar depois de 15 minutos, guardar a senha do cofre com Face ID e imprimir.
+- **À mão, antes do merge:** o site compilado, servido com o cabeçalho novo, passando por todas as telas sem erro de CSP.
+- **À mão, no iPhone do Lucas, depois do merge:** a lista da seção seguinte.
 
 ## Ordem de publicação
 
-1. Ele roda a migration. 2. Merge no `main`. 3. Ele cria o cofre no site publicado e guarda o código. A migration sozinha
-não muda nada no app de hoje.
+O OK do Lucas neste desenho vem antes de tudo, inclusive das escolhas do fim: depois que houver logins guardados, mudar o
+formato exige cifrar tudo de novo.
+
+1. Ele roda a migration (sozinha, não muda nada no app de hoje).
+2. Merge no `main`.
+3. **Ensaio, no site publicado:** o ramo de teste usa o mesmo banco e há um cofre por usuário, então o ensaio é na conta
+   dele, com um cofre de teste e um login inventado. No iPhone, pelo app instalado: criar, copiar, copiar e abrir o site,
+   sair e voltar depois de 15 minutos, guardar a senha do cofre com o Face ID, abrir com o código de recuperação. No fim,
+   "Apagar o cofre e recomeçar".
+4. Deu certo: ele cria o cofre de verdade, guarda o código e começa a anotar. Nenhuma senha real antes disso.
 
 ## Escolhas minhas (não ditas ainda ao Lucas)
 
@@ -338,7 +368,11 @@ não muda nada no app de hoje.
 - Além dos 16 caracteres, a senha do cofre precisa de 8 diferentes.
 - O nome e o site vão também cifrados, para perceber se alguém trocar no banco.
 - "Não avisar mais" nas senhas que não têm como melhorar.
-- No banco, além de nome e site, ficam à vista o favorito e as datas.
+- A senha anterior fica guardada (só a última), para não se perder no meio de uma troca.
+- A área de transferência é limpa na volta ao Flow, até 5 minutos depois da cópia.
+- O navegador pode oferecer guardar a senha do cofre (é o que permite o Face ID); ele decide em cada aparelho.
+- No banco, além de nome e site, ficam à vista o favorito e as datas (criado, mudado, última cópia). Na tela trancada
+  aparecem só nome, site e o filtro de favoritos.
 - Sem o ícone de cada site. No celular, "Novo login" fica na tela, não na barra de cima (que é do Flow inteiro e tem o
   sino), e os filtros aparecem embaixo da busca.
 - Trancar descarta o que estava sendo digitado.
