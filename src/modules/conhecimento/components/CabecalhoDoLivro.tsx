@@ -1,4 +1,4 @@
-import type { ClipboardEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ImagePlus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -6,14 +6,13 @@ import { MAX_AUTOR } from "../lib/limites";
 import type { Pagina } from "../lib/tipos";
 import { CampoTexto } from "./campos/CampoTexto";
 import { CapaDoLivro } from "./CapaDoLivro";
+import { EscolherCapa } from "./EscolherCapa";
 
 type Props = {
   pagina: Pagina;
   urlDe(src: string | null): string | undefined;
   capaOcupada: boolean;
-  /** Abre a escolha do arquivo. */
-  onEscolherCapa(): void;
-  onColarCapa(e: ClipboardEvent<HTMLElement>): void;
+  onEscolherCapa(nova: File | string): void;
   onRemoverCapa(): void;
   onGravarAutor(autor: string | null): Promise<boolean>;
   titulo: ReactNode;
@@ -34,18 +33,22 @@ export function CabecalhoDoLivro({ pagina, urlDe, capaOcupada, titulo, campos, .
           <div className="flex flex-wrap justify-center gap-1.5">
             {pagina.cover ? (
               <>
-                <Button {...daCapa} aria-label="Trocar capa" onClick={acoes.onEscolherCapa} onPaste={acoes.onColarCapa}>
-                  {capaOcupada ? "Enviando…" : "Trocar"}
-                </Button>
+                <EscolherCapa lado="start" onEscolher={acoes.onEscolherCapa}>
+                  <Button {...daCapa} aria-label="Trocar capa">
+                    {capaOcupada ? "Enviando…" : "Trocar"}
+                  </Button>
+                </EscolherCapa>
                 <Button {...daCapa} aria-label="Remover capa" onClick={acoes.onRemoverCapa}>
                   Remover
                 </Button>
               </>
             ) : (
-              <Button {...daCapa} onClick={acoes.onEscolherCapa} onPaste={acoes.onColarCapa}>
-                <ImagePlus aria-hidden="true" />
-                {capaOcupada ? "Enviando…" : "Adicionar capa"}
-              </Button>
+              <EscolherCapa lado="start" onEscolher={acoes.onEscolherCapa}>
+                <Button {...daCapa}>
+                  <ImagePlus aria-hidden="true" />
+                  {capaOcupada ? "Enviando…" : "Adicionar capa"}
+                </Button>
+              </EscolherCapa>
             )}
           </div>
         </div>

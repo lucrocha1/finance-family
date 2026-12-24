@@ -121,7 +121,8 @@ Lucas seguiu com ela.
     usuário na sua pasta). Elas aparecem por um link assinado de curta duração. No Markdown e na capa, um
     arquivo do bucket é escrito `flow-arquivo:<caminho no bucket>`; um endereço `https://` é usado como
     está.
-11. **Imagem reduzida no aparelho antes de subir** (lado maior até 1600 px), só imagens, até 5 MB.
+11. **Imagem reduzida no aparelho antes de subir** (lado maior até 1600 px), só imagens. Os 5 MB valem depois
+    da redução (uma foto copiada chega em PNG, bem maior); antes dela, até 30 MB.
 12. **Miniatura do YouTube automática**: ao gravar o link de um conteúdo, se for do YouTube e a página não
     tiver capa, a capa vira a miniatura do vídeo. Sem capa e sem vídeo, o cartão mostra uma **capa
     tipográfica** (o título e o ícone da fonte sobre o vidro), como no mockup.
@@ -332,8 +333,10 @@ Link     https://...     Tags   comunicação  Criado em 12/04/2025
 ▸ Anotações
 ```
 
-- **Capa**: "Adicionar capa", ou colar uma imagem com a capa em foco; trocar e remover. Altura fixa,
-  imagem cortada no centro.
+- **Capa**: "Adicionar capa" e "Trocar" abrem uma janelinha pronta para o Ctrl+V (24/12/2026): cola a imagem
+  copiada ou o link dela, ou escolhe um arquivo. No celular, quem cola é o botão Colar. O link só vale se abrir
+  como imagem, e continua de fora (não é copiado para o Flow). "Remover" tira. Altura fixa, imagem cortada no
+  centro.
 - **Título**: editável no lugar. Renomear usa `rename_note` (chamada 7); um título repetido mostra o erro
   ali.
 - **Campos**, editáveis no lugar como no Notion:

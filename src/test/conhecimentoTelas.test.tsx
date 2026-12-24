@@ -1212,13 +1212,14 @@ describe("Página", () => {
     expect(editor()).toHaveValue("versão nova");
   });
 
-  it("capa: colar uma imagem no botão envia e remover apaga o arquivo", async () => {
+  it("capa: colar uma imagem envia, e remover apaga o arquivo", async () => {
     const arquivos = mockArquivos();
     const api = mockPagina();
     const { unmount } = renderizar();
     const arquivo = new File(["x"], "capa.png", { type: "image/png" });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar capa" }));
     await act(async () => {
-      fireEvent.paste(screen.getByRole("button", { name: "Adicionar capa" }), {
+      fireEvent.paste(screen.getByRole("textbox", { name: "Imagem ou link da imagem" }), {
         clipboardData: { files: [arquivo], items: [], getData: () => "" },
       });
     });

@@ -1,13 +1,17 @@
-// Tamanho novo de uma imagem, ou null quando ela fica como está (GIF, ou já dentro do lado).
+import { LIMITE_DE_IMAGEM } from "./arquivos";
+
+// Tamanho novo de uma imagem, ou null quando ela fica como está (GIF, ou já dentro do lado e do que o
+// armazenamento guarda). Pesada demais, é regravada mesmo sem encolher.
 export function decidirReducao(
   largura: number,
   altura: number,
   tipo: string,
   lado: number,
+  bytes = 0,
 ): { largura: number; altura: number } | null {
   if (tipo === "image/gif") return null;
   const maior = Math.max(largura, altura);
-  if (maior <= lado) return null;
+  if (maior <= lado) return bytes > LIMITE_DE_IMAGEM ? { largura, altura } : null;
   const escala = lado / maior;
   return { largura: Math.round(largura * escala), altura: Math.round(altura * escala) };
 }
@@ -17,7 +21,7 @@ export async function reduzirImagem(f: File, lado = 1600): Promise<Blob> {
   if (f.type === "image/gif") return f;
   try {
     const bitmap = await createImageBitmap(f);
-    const novo = decidirReducao(bitmap.width, bitmap.height, f.type, lado);
+    const novo = decidirReducao(bitmap.width, bitmap.height, f.type, lado, f.size);
     if (!novo) {
       bitmap.close();
       return f;
