@@ -4,9 +4,11 @@ import {
   mergeAttributes,
   type Extensions,
   type JSONContent,
+  type MarkdownLexerConfiguration,
   type MarkdownParseHelpers,
   type MarkdownRendererHelpers,
   type MarkdownToken,
+  type MarkdownTokenizer,
 } from "@tiptap/core";
 import { Blockquote } from "@tiptap/extension-blockquote";
 import { CodeBlock } from "@tiptap/extension-code-block";
@@ -21,7 +23,8 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { Lexer } from "marked";
 import { MARCA_DO_LINK, comEscapesDoFlow, escaparCitacao, escaparInicioDeLinha } from "./escapes";
 import { FraseCitada, atributosDoLink, escreverLink } from "./FraseCitada";
-import { LEITURA_DA_NUMERADA } from "./numerada";
+import { escreverBloco, escreverItem, paragrafoVazio } from "./item";
+import { LEITURA_DA_NUMERADA, comecaTabela } from "./numerada";
 
 // O esquema do texto do Conhecimento e o seu Markdown (desenho, "O texto em Markdown"). É o mesmo no
 // editor e nos testes; o editor só acrescenta extensões de tela, que não mudam o esquema nem o Markdown.
@@ -32,20 +35,22 @@ export const OPCOES_DO_MARKDOWN: MarkdownExtensionOptions = {
   markedOptions: { gfm: true, breaks: true },
 };
 
-/** Um bloco guardado como estava, sem a quebra de linha que o leitor deixa no fim. */
+/** Um bloco guardado como estava, sem as linhas em branco que o leitor deixa em cima e embaixo. */
 export function blocoCru(md: string | undefined): JSONContent {
-  return { type: "markdownCru", attrs: { md: (md ?? "").replace(/\n+$/, "") } };
-}
-
-function paragrafoVazio(no: JSONContent): boolean {
-  return no.type === "paragraph" && !no.content?.length;
+  return { type: "markdownCru", attrs: { md: (md ?? "").replace(/^(?:[ \t]*\n)+|\n+$/g, "") } };
 }
 
 /** O Markdown de cada bloco filho, sem os vazios (parágrafo vazio não é conteúdo). */
 function blocosEmMarkdown(no: JSONContent, h: MarkdownRendererHelpers): string[] {
-  return (no.content ?? [])
-    .map((filho, i) => (paragrafoVazio(filho) ? "" : (h.renderChild?.(filho, i) ?? h.renderChildren([filho]))))
-    .filter((md) => md.trim() !== "");
+  const blocos: string[] = [];
+  let acima: JSONContent | undefined;
+  no.content?.forEach((filho, i) => {
+    const md = paragrafoVazio(filho) ? "" : escreverBloco(filho, i, h, acima);
+    if (md.trim() === "") return;
+    blocos.push(md);
+    acima = filho;
+  });
+  return blocos;
 }
 
 /** Prefixa cada linha com `> `; a linha vazia, e a que separa os blocos, fica só `>`. */
@@ -145,7 +150,8 @@ export const Destaque = Node.create({
     const cabeca = `> [!${tipo ?? "nota"}]${titulo ? ` ${titulo}` : ""}`;
     const blocos = blocosEmMarkdown(node, h);
     if (!blocos.length) return cabeca;
-    const separador = PARECE_SUBLINHADO.test(blocos[0]) ? "\n>\n" : "\n";
+    const numeradaForaDoUm = node.content?.[0].type === "orderedList" && !/^1[.)]/.test(blocos[0]);
+    const separador = numeradaForaDoUm || PARECE_SUBLINHADO.test(blocos[0]) ? "\n>\n" : "\n";
     return `${cabeca}${separador}${citar(blocos)}`;
   },
 });
@@ -279,49 +285,110 @@ function tokenDeParagrafo(texto: string, h: MarkdownParseHelpers): MarkdownToken
   return { type: "paragraph", raw: texto, text: texto, tokens };
 }
 
-const temCitacao = (tokens: MarkdownToken[] | undefined) => (tokens ?? []).some((t) => t.type === "fraseCitada");
+const ehTexto = (token?: MarkdownToken) => token?.type === "text" || token?.type === "paragraph";
+const ehImagem = (token?: MarkdownToken) => ehTexto(token) && token?.tokens?.length === 1 && token.tokens[0].type === "image";
 
-/** Dentro de uma lista, o texto ao lado de uma citação chega sem parágrafo em volta; o esquema recusaria. */
-const emParagrafos = (tokens: MarkdownToken[]) => tokens.map((t) => (t.type === "text" ? { ...t, type: "paragraph" } : t));
+const UM_ESPACO = /^ +/;
+const DOIS_ESPACOS = /^ {2,}/;
 
-/**
- * O marked entrega como bloco toda linha de citação do item. A que está na linha do marcador
- * (`- ![[Nome]]`) é o texto do item: volta a ser "!" e link, com as linhas coladas nela.
- */
-function comCitacaoNoLugar(item: MarkdownToken, h: MarkdownParseHelpers): MarkdownToken {
-  if (!temCitacao(item.tokens)) return item;
-  const tokens = emParagrafos(item.tokens ?? []);
-  const [primeiro, ...resto] = tokens.slice(tokens.findIndex((t) => t.type !== "space"));
-  if (primeiro.type !== "fraseCitada") return { ...item, tokens };
-
-  let texto = "";
-  if ((item.raw ?? "").split("\n", 1)[0].includes("![[")) {
-    texto = primeiro.raw ?? "";
-    if (resto[0]?.type === "paragraph" && !texto.endsWith("\n\n")) texto += resto.shift()?.raw ?? "";
-  } else resto.unshift(primeiro); // na linha de baixo, é o bloco de um item sem texto
-  return { ...item, tokens: [tokenDeParagrafo(texto.trim(), h), ...resto] };
+/** Os espaços na frente de um texto são sobra do recuo. */
+function semEspacos(tokens: MarkdownToken[], espacos = /^\s+/): MarkdownToken[] {
+  const [primeiro, ...resto] = tokens;
+  if (primeiro?.type !== "text") return tokens;
+  const text = primeiro.text?.replace(espacos, "");
+  // Só espaços, antes de um negrito ou de um link: o esquema recusaria um texto vazio.
+  return text ? [{ ...primeiro, raw: primeiro.raw?.replace(espacos, ""), text }, ...resto] : resto;
 }
 
-/** Blocos que, sem uma linha em branco no meio, tomariam para si a citação da linha seguinte. */
-const TOMA_A_CITACAO = new Set(["blockquote", "destaque", "bulletList", "orderedList", "taskList", "markdownCru"]);
-/** E os que vão separados embaixo dela: colado, o `---` faria um título. A tabela já era gravada assim. */
-const MUDA_SOB_A_CITACAO = new Set(["horizontalRule", "markdownCru"]);
+/**
+ * O parágrafo em partes: a imagem sozinha numa linha é um bloco, e o texto em volta dela continua parágrafo.
+ * Dentro de um item, o editor grava a imagem na linha de baixo do texto, sem linha em branco no meio.
+ */
+function separarImagens(token: MarkdownToken): MarkdownToken[] {
+  if (temTrechoCru(token.tokens)) return [token]; // fica cru inteiro
+  const linhas: MarkdownToken[][] = [[]];
+  for (const t of token.tokens ?? []) {
+    if (t.type === "br") linhas.push([]);
+    linhas[linhas.length - 1].push(t);
+  }
+  const partes: MarkdownToken[][] = [];
+  let depoisDeImagem = true;
+  for (const linha of linhas) {
+    const semQuebra = linha[0]?.type === "br" ? linha.slice(1) : linha;
+    const cheios = semQuebra.filter((t) => t.type !== "text" || t.raw?.trim());
+    if (partes.length && !cheios.length) continue;
+    const imagem = cheios.length === 1 && cheios[0].type === "image";
+    if (imagem) partes.push(cheios);
+    else if (depoisDeImagem) partes.push(partes.length ? semEspacos(semQuebra) : semQuebra);
+    else partes[partes.length - 1].push(...linha);
+    depoisDeImagem = imagem;
+  }
+  return partes.length === 1 ? [token] : partes.map((tokens) => ({ type: "paragraph", tokens }));
+}
+
+/** O bloco sem os espaços que sobram na frente dele. O código tira os seus sozinho. */
+function semSobra(token: MarkdownToken, sobra: RegExp): MarkdownToken {
+  const espacos = token.type === "code" ? 0 : (sobra.exec(token.raw ?? "")?.[0].length ?? 0);
+  if (!espacos) return token;
+  const raw = token.raw?.replace(new RegExp(`^ {1,${espacos}}`, "gm"), "");
+  return { ...token, raw, ...(ehTexto(token) ? { tokens: semEspacos(token.tokens ?? [], sobra) } : {}) };
+}
 
 /**
- * O item com uma linha em branco onde a citação precisa. O TipTap só a põe antes de parágrafo, então o bloco
- * vai dentro de um marcado como `separado`, que o Paragrafo escreve sem mexer. O parágrafo vazio que fica
- * embaixo da frase, para a pessoa continuar, sai: não é conteúdo e deixaria uma linha só com o recuo.
+ * Os blocos de um item. O texto pode chegar sem parágrafo em volta, e o esquema recusaria. Logo embaixo de uma lista,
+ * os espaços na frente de um bloco (quem escreve com 4, ou com tabulação) o levariam para dentro dela ao gravar.
+ * Embaixo de tópicos um espaço só não leva, e as notas que o têm voltam iguais.
  */
-function comCitacaoSeparada(item: JSONContent): JSONContent {
-  if (!item.content?.some((filho) => filho.type === "fraseCitada")) return item;
-  const filhos = item.content.filter((filho, i) => i === 0 || !paragrafoVazio(filho));
-  const content = filhos.map((filho, i) => {
-    const [tipo, anterior] = [filho.type ?? "", filhos[i - 1]?.type ?? ""];
-    const separar =
-      (tipo === "fraseCitada" && TOMA_A_CITACAO.has(anterior)) || (anterior === "fraseCitada" && MUDA_SOB_A_CITACAO.has(tipo));
-    return separar ? { type: "paragraph", attrs: { separado: true }, content: [filho] } : filho;
+function emBlocos(tokens: MarkdownToken[]): MarkdownToken[] {
+  let sobra: RegExp | null = null;
+  return tokens.flatMap((t) => {
+    if (t.type === "space") return [t];
+    if (t.type === "list" || t.type === "taskList") {
+      const emTopicos = t.type === "list" ? !t.ordered : sobra === DOIS_ESPACOS; // as tarefas emendadas nos tópicos
+      sobra = emTopicos ? DOIS_ESPACOS : UM_ESPACO;
+      return [t];
+    }
+    const bloco = sobra ? semSobra(t, sobra) : t;
+    sobra = null;
+    return ehTexto(bloco) ? separarImagens({ ...bloco, type: "paragraph" }) : [bloco];
   });
-  return { ...item, content };
+}
+
+const SO_O_MARCADOR = /^\s*\S+[ \t]*(?:\n|$)/;
+
+/**
+ * O item com o texto dele num parágrafo, vazio se não há nada na linha do marcador, e cada bloco de baixo no lugar.
+ * O marked entrega como bloco toda linha de citação do item. A que está na linha do marcador (`- ![[Nome]]`) é o
+ * texto do item: volta a ser "!" e link, com as linhas coladas nela.
+ */
+function comBlocosNoLugar(item: MarkdownToken, h: MarkdownParseHelpers): MarkdownToken {
+  const tokens = item.tokens ?? [];
+  const [primeiro, ...resto] = tokens.slice(tokens.findIndex((t) => t.type !== "space"));
+  const semTexto = SO_O_MARCADOR.test(item.raw ?? "");
+  const temCitacao = tokens.some((t) => t.type === "fraseCitada");
+  if (!primeiro) return item;
+  // `- # Título`: o TipTap faz do título o texto do item. Com outro texto embaixo a lista fica crua, e o # não some;
+  // com uma citação ela já abria.
+  if (primeiro.type === "heading" && !semTexto) return temCitacao ? { ...item, tokens: [primeiro, ...emBlocos(resto)] } : item;
+
+  let texto = primeiro;
+  if (semTexto && ehTexto(primeiro)) texto = tokenDeParagrafo((primeiro.raw ?? "").trim(), h);
+  if (!semTexto && primeiro.type === "fraseCitada") {
+    let md = primeiro.raw ?? "";
+    if (ehTexto(resto[0]) && !md.endsWith("\n\n")) md += resto.shift()?.raw ?? "";
+    texto = tokenDeParagrafo(md.trim(), h);
+  }
+  const blocos = emBlocos([texto, ...resto]);
+  const [imagem, cru] = [ehImagem(blocos[0]), temTrechoCru(blocos[0].tokens)];
+  // HTML, [^nota] e a imagem na linha do marcador não cabem no texto do item: a lista inteira fica crua. Num tópico,
+  // se a lista tem linhas em branco ou o item uma citação, eles já abriam como um bloco embaixo do item sem texto.
+  // (A numerada, que não vem do marked, não tem o `loose`.)
+  const comBlocos = item.loose || (item.loose === false && temCitacao);
+  const naoCabe = !semTexto && ((cru && !comBlocos) || (imagem && !(comBlocos && ehImagem(texto))));
+  // Também a que tem um "- [ ]" sem mais nada: o marked o lê como tópico, e a caixa das outras tarefas sumiria.
+  if (item.task || naoCabe) return { ...item, tokens: [{ type: "htmlNoTexto" }] };
+  const vazio = semTexto && (imagem || cru || !ehTexto(blocos[0])) ? [{ type: "paragraph", tokens: [] }] : [];
+  return { ...item, tokens: [...vazio, ...blocos] };
 }
 
 /** Parágrafo: lê cru o que tem HTML ou [^nota]; ao escrever, escapa o começo de linha que viraria bloco. */
@@ -332,7 +399,6 @@ const Paragrafo = Paragraph.extend({
   },
 
   renderMarkdown(node, h, ctx) {
-    if (node.attrs?.separado) return h.renderChildren(node.content ?? []);
     const md = escaparInicioDeLinha(this.parent?.(node, h, ctx) ?? "");
     const textoDoItem = ctx?.index === 0 && (ctx.parentType === "listItem" || ctx.parentType === "taskItem");
     return escaparCitacao(md, textoDoItem);
@@ -398,7 +464,8 @@ const BlocoDeCodigo = CodeBlock.extend({
 
 /** A quebra de linha simples (Shift+Enter) é só `\n`, sem os dois espaços no fim da linha. */
 const QuebraDeLinha = HardBreak.extend({
-  renderMarkdown: () => "\n",
+  // O título do Markdown tem uma linha só: ali a quebra vira um espaço.
+  renderMarkdown: (_no, _h, ctx) => (ctx?.parentType === "heading" ? " " : "\n"),
 });
 
 /**
@@ -408,20 +475,13 @@ const QuebraDeLinha = HardBreak.extend({
  */
 const ItemDeLista = ListItem.extend({
   parseMarkdown(token, h) {
-    return this.parent?.(comCitacaoNoLugar(token, h), h) ?? [];
+    return this.parent?.(comBlocosNoLugar(token, h), h) ?? [];
   },
 
   renderMarkdown(node, h, ctx) {
-    let saida = this.parent?.(comCitacaoSeparada(node), h, ctx) ?? "";
-    const [texto] = node.content ?? [];
-    const linhas = texto?.type === "paragraph" ? h.renderChildren([texto]).split("\n").length : 1;
-    // Item sem texto e com citação: com o espaço depois do marcador, o "- " seria lido como parágrafo.
-    if (node.content?.some((filho) => filho.type === "fraseCitada")) saida = saida.replace(/^- \n(?!\n)/, "-\n");
-    if (linhas < 2) return saida;
-    return saida
-      .split("\n")
-      .map((linha, i) => (i > 0 && i < linhas && linha !== "" ? h.indent(linha) : linha))
-      .join("\n");
+    const soTexto = this.parent?.({ ...node, content: node.content?.slice(0, 1) }, h, ctx) ?? "";
+    const cabeca = soTexto.replace(/\n(?=.)/g, `\n${h.indent("")}`);
+    return escreverItem(cabeca, node, h, ctx);
   },
 });
 
@@ -429,22 +489,47 @@ const ItemDeLista = ListItem.extend({
 const ListaNumerada = OrderedList.extend({
   markdownTokenizer: LEITURA_DA_NUMERADA,
 
-  // Aqui quem lê os itens é a lista, sem passar pelo item. O texto que chega sem parágrafo em volta (dentro
-  // de um tópico) perderia o negrito e os links.
+  // Aqui quem lê os itens é a lista, sem passar pelo item.
   parseMarkdown(token, h) {
-    const items = token.items?.map((item) => comCitacaoNoLugar({ ...item, tokens: emParagrafos(item.tokens ?? []) }, h));
+    const items = token.items?.map((item) => comBlocosNoLugar(item, h));
     return this.parent?.({ ...token, items }, h) ?? [];
+  },
+});
+
+const LEITURA_DAS_TAREFAS = TaskList.config.markdownTokenizer as MarkdownTokenizer;
+
+/** A leitura do TipTap junta ao texto da tarefa o cabeçalho da tabela colada nele, porque só vê uma linha de cada vez. */
+function comTabelas(src: string, lexer: MarkdownLexerConfiguration): MarkdownLexerConfiguration {
+  let linhas: string[] | null = null;
+  let seguinte = 0;
+  return {
+    ...lexer,
+    isParagraphContinuation(linha) {
+      linhas ??= src.split("\n").map((l) => l.trim());
+      seguinte = linhas.indexOf(linha.trim(), seguinte) + 1; // as linhas chegam na ordem do texto
+      return !!lexer.isParagraphContinuation?.(linha) && !comecaTabela(linha.trim(), linhas[seguinte] ?? "", lexer);
+    },
+  };
+}
+
+const ListaDeTarefas = TaskList.extend({
+  markdownTokenizer: {
+    ...LEITURA_DAS_TAREFAS,
+    tokenize: (src, tokens, lexer) => LEITURA_DAS_TAREFAS.tokenize(src, tokens, comTabelas(src, lexer)),
   },
 });
 
 const ItemDeTarefa = TaskItem.extend({
   parseMarkdown(token, h) {
-    const { nestedTokens } = token;
-    return this.parent?.(temCitacao(nestedTokens) ? { ...token, nestedTokens: emParagrafos(nestedTokens) } : token, h) ?? [];
+    const partes = separarImagens({ type: "paragraph", tokens: token.tokens });
+    const [texto, ...imagens] = ehImagem(partes[0]) ? [token] : partes;
+    const nestedTokens = [...imagens, ...emBlocos(token.nestedTokens ?? [])];
+    return this.parent?.({ ...token, tokens: texto.tokens, text: "", nestedTokens }, h) ?? [];
   },
 
   renderMarkdown(node, h, ctx) {
-    return this.parent?.(comCitacaoSeparada(node), h, ctx) ?? "";
+    const cabeca = this.parent?.({ ...node, content: node.content?.slice(0, 1) }, h, ctx) ?? "";
+    return escreverItem(cabeca, node, h, ctx);
   },
 });
 
@@ -467,7 +552,7 @@ export function extensoesDoTexto(): Extensions {
     ItemDeLista,
     ListaNumerada,
     BlocoDeCodigo,
-    TaskList,
+    ListaDeTarefas,
     ItemDeTarefa.configure({ nested: true }),
     Realce.configure({ multicolor: false }),
     Image.configure({ inline: false, allowBase64: false }),

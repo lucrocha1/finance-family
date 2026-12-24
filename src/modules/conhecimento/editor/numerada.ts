@@ -1,5 +1,6 @@
 import type { MarkdownLexerConfiguration, MarkdownToken, MarkdownTokenizer } from "@tiptap/core";
 import { ORDERED_LIST_MARKER_PATTERN, detectMarkerType, parseListMarker } from "@tiptap/extension-list";
+import { Lexer } from "marked";
 import { LINHA_DE_CITACAO } from "./FraseCitada";
 import { ALINHAMENTO_DE_TABELA } from "./escapes";
 
@@ -18,7 +19,7 @@ type Item = {
 
 const ITEM = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})[.)]\\s+(.*)$`);
 
-function lerItem(linha: string): Item | null {
+export function lerItem(linha: string): Item | null {
   const m = ITEM.exec(linha);
   // O padrão também casa com "Dr. Fulano"; o detectMarkerType diz se é mesmo letra ou romano.
   if (!m || !(/^\d/.test(m[2]) || detectMarkerType(m[2]))) return null;
@@ -32,7 +33,7 @@ const FORMULA = /^\$\$/;
 const DIVISORIA = /^(?:(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})$/;
 
 /** Uma linha sem recuo, colada na de cima, ainda é do item (texto solto), a não ser que comece um destes. */
-const SAI_DO_ITEM = [TOPICO, CERCA, TITULO, FORMULA, DIVISORIA];
+export const SAI_DO_ITEM = [TOPICO, CERCA, TITULO, FORMULA, DIVISORIA];
 
 /** Na linha de baixo, termina o texto do item. O `---` não: ali ele sublinharia o texto, como num título. */
 function comecaBloco(texto: string): boolean {
@@ -40,9 +41,13 @@ function comecaBloco(texto: string): boolean {
   return DIVISORIA.test(texto) && !texto.startsWith("-");
 }
 
-/** A tabela colada no texto do item, que é como o editor a grava. Quem diz se é mesmo uma tabela é o marked. */
-function comecaTabela(texto: string, seguinte: string, lexer: MarkdownLexerConfiguration): boolean {
-  return ALINHAMENTO_DE_TABELA.test(seguinte) && lexer.blockTokens(`${texto}\n${seguinte}`)[0]?.type === "table";
+/**
+ * A tabela colada no texto do item, que é como o editor a grava. Quem diz se é mesmo uma tabela é o marked, mas a
+ * definição de link (`[a]: url`) não vai até ele: ficaria valendo para a nota inteira.
+ */
+export function comecaTabela(texto: string, seguinte: string, lexer: MarkdownLexerConfiguration): boolean {
+  if (!ALINHAMENTO_DE_TABELA.test(seguinte) || Lexer.rules.block.gfm.def.test(texto)) return false;
+  return lexer.blockTokens(`${texto}\n${seguinte}`)[0]?.type === "table";
 }
 
 /** Os itens do começo do texto, em sequência, cada um com as linhas dele. Só lê até onde a lista vai. */

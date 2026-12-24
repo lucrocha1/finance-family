@@ -1,0 +1,198 @@
+import type { JSONContent, MarkdownRendererHelpers, RenderContext } from "@tiptap/core";
+import { Lexer } from "marked";
+import { ALINHAMENTO_DE_TABELA } from "./escapes";
+import { SAI_DO_ITEM, lerItem } from "./numerada";
+
+// A escrita do item de lista (tópico, numerada, tarefa). O TipTap cola cada bloco no de cima, e o Markdown lê
+// muitos deles como continuação: o `---` faz do texto um título, a tabela entra na citação, o HTML engole tudo.
+// Aqui vai uma linha em branco no meio, e só onde colar mudaria o sentido: o resto sai como sempre saiu.
+
+export function paragrafoVazio(no: JSONContent | undefined): boolean {
+  return no?.type === "paragraph" && !no.content?.length;
+}
+
+const REGRAS = Lexer.rules.block;
+
+/** A linha começa outro bloco mesmo colada num parágrafo (`> `, `- `, `1. `, `#`, cerca, `---`, <aside>). */
+const interrompe = (linha: string) => REGRAS.normal.paragraph.exec(`a\n${linha}\n`)?.[0] === "a";
+
+type Cru = "tabela" | "html" | "def" | "rodape" | "texto";
+
+/** O que há num bloco de Markdown cru. */
+function tipoDoCru(md: string): Cru {
+  if (/^ {0,3}\[\^[^\]\s]+\]:/.test(md)) return "rodape";
+  if (REGRAS.gfm.html.test(md)) return "html";
+  if (REGRAS.gfm.table.test(md)) return "tabela";
+  return REGRAS.gfm.def.test(md) ? "def" : "texto";
+}
+
+/** O HTML vai até a próxima linha em branco, menos o comentário e as marcas que têm fim, como <pre>. */
+const htmlAberto = (md: string) => !!REGRAS.gfm.html.exec(`${md}\na`)?.[0].endsWith("\na");
+/** As linhas de HTML que o marked aceita fora do recuo do tópico, em vez de continuar o texto dele. */
+const HTML_SAI_DO_TOPICO = /^ ?<(?:[a-z].*>|!--)/i;
+
+/** A leitura da numerada não junta esta linha ao texto do item. */
+const saiDoItem = (linha: string) => SAI_DO_ITEM.some((bloco) => bloco.test(linha));
+
+const SEM_TEXTO = new Set(["codeBlock", "heading", "horizontalRule"]);
+
+/** A última linha ainda tem 4 espaços depois do recuo do item: embaixo dela, o marked termina a lista de tópicos. */
+const TERMINA_FUNDA = /(?:^|\n) {6}[^\n]*$/;
+
+/** No fim da citação ou da lista não sobra texto que a linha de baixo continuaria. */
+function terminaFechado(no: JSONContent, md: string): boolean {
+  const ultimo = no.content?.at(-1);
+  if (no.type === "orderedList") {
+    // A leitura da numerada para na primeira linha sem recuo, se já houve uma em branco no último item.
+    return md.split("\n").reduce((branco, linha) => !lerItem(linha) && (branco || linha.trim() === ""), false);
+  }
+  if (no.type === "bulletList" || no.type === "taskList") {
+    const fim = ultimo?.content?.at(-1);
+    return SEM_TEXTO.has(fim?.type ?? "") || (no.type === "taskList" && paragrafoVazio(fim)) || TERMINA_FUNDA.test(md);
+  }
+  const citacao = ultimo?.type === "blockquote" || ultimo?.type === "destaque";
+  return ultimo?.type === "codeBlock" || (citacao && terminaFechado(ultimo, ""));
+}
+
+/** Uma lista de tarefas logo embaixo de uma de tópicos: o marked lê as duas como uma só. */
+const emendaEmTopicos = (acima: JSONContent | undefined, bloco: JSONContent) =>
+  bloco.type === "taskList" && acima?.type === "bulletList";
+
+/** Onde está a lista que se escreve agora. O item não sabe, então quem escreve o de fora diz. */
+let lugarDaLista = {
+  /** Num tópico, e no que está dentro dele, o marked confere cada linha do texto; fora, só as que interrompem um parágrafo. */
+  porLinha: false,
+  /** Emendada nos tópicos de cima, a tarefa é lida em duas partes: a linha dela, e o resto como outro texto. */
+  emendada: false,
+};
+
+/** O Markdown de um bloco, embaixo de `acima`. */
+export function escreverBloco(
+  bloco: JSONContent,
+  i: number,
+  h: MarkdownRendererHelpers,
+  acima: JSONContent | undefined,
+  porLinha = false,
+): string {
+  const deFora = lugarDaLista;
+  const emendada = emendaEmTopicos(acima, bloco);
+  lugarDaLista = { porLinha: porLinha && !emendada, emendada };
+  try {
+    return h.renderChild?.(bloco, i) ?? h.renderChildren([bloco]);
+  } finally {
+    lugarDaLista = deFora;
+  }
+}
+
+/** O que há acima do bloco no item, além daquele em que ele seria colado. */
+type Lugar = {
+  lista: "bulletList" | "orderedList" | "taskList";
+  /** Só o texto do item, com as imagens dele. */
+  noTexto: boolean;
+  porLinha: boolean;
+  /** Um `---` colado faria um título: a linha de cima ainda é de um parágrafo. */
+  sublinha: boolean;
+  /** O bloco de cima é uma lista de tarefas emendada numa de tópicos. */
+  emendada: boolean;
+};
+
+/** Embaixo de um texto. A leitura da tarefa e a da numerada têm regras próprias para as linhas do texto do item. */
+function cabeNoTexto(tipo: string, md: string, cru: Cru | null, { lista, noTexto, porLinha }: Lugar): boolean {
+  const linha = md.split("\n", 1)[0];
+  // O marked também toma por tabela, e separa do texto, um HTML de uma linha com um `---` embaixo.
+  if (cru === "tabela" || (cru && !noTexto && REGRAS.gfm.table.test(md))) return true;
+  if (cru === "def" || (cru && noTexto && lista === "orderedList")) return false;
+  if (interrompe(linha)) return true;
+  if (noTexto && lista === "taskList") return tipo === "orderedList" || cru === "rodape";
+  return porLinha;
+}
+
+/** Colado embaixo de `acima`, o bloco continua sendo outro bloco, e o de cima não muda? */
+function cabeColado(acima: JSONContent, mdDeCima: string, abaixo: JSONContent, md: string, lugar: Lugar): boolean {
+  const tipo = abaixo.type ?? "";
+  if (tipo === "paragraph" || (tipo === "horizontalRule" && lugar.sublinha)) return false;
+  // Dentro de uma numerada, a linha com número é sempre um item.
+  if (tipo === "orderedList" && lugar.lista === "orderedList") return acima.type !== "orderedList";
+
+  const linha = md.split("\n", 1)[0];
+  const cru = tipo === "markdownCru" ? tipoDoCru(md) : null;
+  const deCima = acima.type === "markdownCru" ? tipoDoCru(mdDeCima) : null;
+  const comLetras = tipo === "orderedList" && !/^\d/.test(linha); // "a." e "iv.", que só a leitura do TipTap conhece
+
+  if (SEM_TEXTO.has(acima.type ?? "")) return true;
+  if (acima.type === "fraseCitada") return !cru;
+  if (acima.type === "paragraph" || acima.type === "image" || deCima === "texto") {
+    if (cru === "texto") {
+      // Uma fórmula ($$) embaixo de uma numerada, ou o que sobrou de uma tabela embaixo de uma tarefa.
+      const separado = lugar.lista === "orderedList" ? saiDoItem(linha) : lugar.lista === "taskList" && ALINHAMENTO_DE_TABELA.test(linha);
+      return lugar.noTexto && separado;
+    }
+    if (tipo === "image" || tipo === "fraseCitada") return !deCima;
+    return cabeNoTexto(tipo, md, cru, lugar);
+  }
+  if (tipo === "fraseCitada") return false;
+
+  if (deCima === "tabela") return interrompe(linha);
+  if (deCima) return deCima !== "html" || !htmlAberto(mdDeCima);
+  if (acima.type === "blockquote" || acima.type === "destaque") {
+    return !linha.startsWith(">") && (terminaFechado(acima, mdDeCima) || interrompe(linha));
+  }
+  if (terminaFechado(acima, mdDeCima)) return true;
+  if (acima.type === "orderedList") return saiDoItem(linha);
+  if (acima.type === "bulletList" || lugar.emendada) {
+    return cru ? HTML_SAI_DO_TOPICO.test(linha) : tipo !== "image" && !comLetras;
+  }
+  return true; // a lista de tarefas: quem lê é o TipTap, que para na primeira linha com menos recuo
+}
+
+/** O `---` embaixo deste bloco faria um título? A nota de rodapé e a lista de letras só continuam o texto de cima. */
+function sublinhaDepois({ type }: JSONContent, md: string, continua: boolean): boolean {
+  const cru = type === "markdownCru" ? tipoDoCru(md) : null;
+  if (type === "paragraph" || type === "image" || type === "fraseCitada" || cru === "texto") return true;
+  return continua && (cru === "rodape" || (type === "orderedList" && !/^\d/.test(md)));
+}
+
+/**
+ * O item inteiro: a linha do marcador, que já vem pronta, e os blocos embaixo dela, no recuo da largura do marcador.
+ * O parágrafo vazio no meio só volta se houver outro parágrafo depois dele, e o que fica embaixo de uma citação,
+ * para a pessoa continuar, não é conteúdo.
+ */
+export function escreverItem(cabeca: string, item: JSONContent, h: MarkdownRendererHelpers, ctx: RenderContext): string {
+  const lista = ctx.parentType as Lugar["lista"];
+  const recuo = " ".repeat(/^\S+ /.exec(cabeca)?.[0].length ?? 2);
+  const [texto, ...blocos] = item.content ?? [];
+  const temCitacao = blocos.some((bloco) => bloco.type === "fraseCitada");
+
+  let saida = cabeca;
+  /** O marcador sozinho na linha. A tarefa sem texto tem o [ ]. */
+  const soMarcador = lista !== "taskList" && /^\S+ $/.test(cabeca);
+  /** O bloco não tem em cima um texto que ele possa continuar. */
+  let semTextoEmCima = soMarcador || lugarDaLista.emendada;
+  let [acima, mdDeCima] = [texto, ""];
+  const lugar: Lugar = {
+    lista,
+    noTexto: !semTextoEmCima,
+    porLinha: lugarDaLista.porLinha || lista === "bulletList",
+    sublinha: !soMarcador && lista !== "taskList",
+    emendada: false,
+  };
+  blocos.forEach((bloco, i) => {
+    const md = escreverBloco(bloco, i + 1, h, acima, lugar.porLinha);
+    if (paragrafoVazio(bloco) ? temCitacao || (blocos[i + 1] ?? bloco).type !== "paragraph" : md.trim() === "") return;
+
+    const colado = semTextoEmCima ? bloco.type !== "paragraph" : cabeColado(acima, mdDeCima, bloco, md, lugar);
+    // Um parágrafo embaixo do marcador sozinho seria o texto do item.
+    if (soMarcador && semTextoEmCima && !colado) saida += "&nbsp;";
+    saida += (colado ? "\n" : "\n\n") + md.split("\n").map((linha) => recuo + linha).join("\n");
+
+    lugar.sublinha = sublinhaDepois(bloco, md, colado && lugar.sublinha && acima.type !== "fraseCitada");
+    lugar.noTexto &&= colado && bloco.type === "image";
+    lugar.porLinha &&= bloco.type !== "bulletList"; // depois de uma sublista de tópicos, o marked volta à regra de fora
+    lugar.emendada = emendaEmTopicos(acima, bloco);
+    semTextoEmCima = false;
+    [acima, mdDeCima] = [bloco, md];
+  });
+  // O marked não lê como lista a que começa com "- " e mais nada na linha.
+  const marcadorSozinho = lista === "bulletList" && (ctx.index === 0 || temCitacao);
+  return marcadorSozinho ? saida.replace(/^- (?=\n|$)/, "-") : saida;
+}

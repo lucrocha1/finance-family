@@ -453,11 +453,94 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     ["1. t\n   - [ ] a\n     ![[A]]\n   - [ ] b", "ol[li[p(t) tarefas[tarefa[p(a) ![[A]]] tarefa[p(b)]]]]"],
   ];
 
+  // O que fica dentro do item, um caso por falha. As combinações estão em conhecimentoListas.test.ts.
+  const BLOCOS_SEGUIDOS: Caso[] = [
+    ["- a\n\n  ---", "ul[li[p(a) horizontalRule[]]]"],
+    ["1. a\n\n   ---\n2. b", "ol[li[p(a) horizontalRule[]] li[p(b)]]"],
+    ["- a\n  > b\n\n  > c", "ul[li[p(a) blockquote[p(b)] blockquote[p(c)]]]"],
+    ["- a\n  > [!nota] T\n  > b\n\n  | k |\n  |---|", "ul[li[p(a) destaque[p(b)] cru(| k |\n|---|)]]"],
+    ["- a\n  | k |\n  |---|\n\n  | w |\n  |---|", "ul[li[p(a) cru(| k |\n|---|) cru(| w |\n|---|)]]"],
+    ["- a\n  - b\n\n  | k |\n  |---|", "ul[li[p(a) ul[li[p(b)]] cru(| k |\n|---|)]]"],
+    ["- a\n  <aside>\n  b\n  </aside>\n\n  > c", "ul[li[p(a) cru(<aside>\nb\n</aside>) blockquote[p(c)]]]"],
+    ["- [ ] a\n\n  b\n\n  2. c", "tarefas[tarefa[p(a) p(b) ol:2[li[p(c)]]]]"],
+    ["- a\n  | k |\n  |---|\n\n  b", "ul[li[p(a) cru(| k |\n|---|) p(b)]]"],
+    ["- a\n  ## b\n\n  c", "ul[li[p(a) heading[b] p(c)]]"],
+    // embaixo de uma linha funda o marked já termina a lista: colado sempre voltou, e continua colado
+    [
+      "- a\n  - b\n    - c\n      - d\n        - e\n  | k |\n  |---|",
+      "ul[li[p(a) ul[li[p(b) ul[li[p(c) ul[li[p(d) ul[li[p(e)]]]]]]]] cru(| k |\n|---|)]]",
+    ],
+    ["- t\n  - [ ] a\n\n  q", "ul[li[p(t) tarefas[tarefa[p(a)]] p(q)]]"],
+    // o recuo de 4 espaços, de tabulação ou torto não leva o bloco para dentro da sublista ao gravar
+    ["- t\n\t- [ ] a\n\n\tq", "ul[li[p(t) tarefas[tarefa[p(a)]] p(q)]]", "- t\n  - [ ] a\n\n  q"],
+    ["- t\n   - [ ] a\n   q", "ul[li[p(t) tarefas[tarefa[p(a)]] p(q)]]", "- t\n  - [ ] a\n\n  q"],
+    ["- a\n    - b\n\n    | k |\n    |---|", "ul[li[p(a) ul[li[p(b)]] cru(| k |\n|---|)]]", "- a\n  - b\n\n  | k |\n  |---|"],
+    ["- a\n    - b\n\n    **c** d", "ul[li[p(a) ul[li[p(b)]] p(**c** d)]]", "- a\n  - b\n\n  **c** d"],
+    ["- [ ] a\n  | k |\n  |---|\n  | 1 |", "tarefas[tarefa[p(a) cru(| k |\n|---|\n| 1 |)]]"],
+    // procurar a tabela não registra a definição, que faria do [k] um link
+    ["- [ ] a\n  [k]: b\n  ---", "tarefas[tarefa[p(a↵[k]: b) horizontalRule[]]]", "- [ ] a\n  \\[k\\]: b\n  ---"],
+    // o que já voltava colado continua colado
+    ["- [ ] a\n  |---|\n  [^1]: b", "tarefas[tarefa[p(a) cru(|---|\n[^1]: b)]]"],
+    ["1. a\n\n   b\n   <br>\n   ---", "ol[li[p(a) p(b) cru(<br>\n---)]]"],
+    ["- [ ] a\n  - b\n   <b>c</b>", "tarefas[tarefa[p(a) ul[li[p(b)]] cru( <b>c</b>)]]"],
+    // logo embaixo de tópicos, a tarefa é lida de outro jeito: colado, o HTML já voltava
+    ["- a\n\n- [ ] b\n  <br>", "ul[li[p(a)]] tarefas[tarefa[p(b) cru(<br>)]]"],
+    ["- a\n\n- [ ] b\n  ![x](https://x.y/a.png)\n\n  2. c", "ul[li[p(a)]] tarefas[tarefa[p(b) image[] ol:2[li[p(c)]]]]"],
+    ["> [!nota] T\n>\n> 2. a", "destaque[ol:2[li[p(a)]]]"],
+  ];
+
+  const IMAGEM_NO_ITEM: Caso[] = [
+    ["- a\n  ![x](https://x.y/a.png)\n- b", "ul[li[p(a) image[]] li[p(b)]]"],
+    ["1. a\n   ![x](https://x.y/a.png)\n2. b", "ol[li[p(a) image[]] li[p(b)]]"],
+    ["- [ ] a\n  ![x](https://x.y/a.png)", "tarefas[tarefa[p(a) image[]]]"],
+    ["- a\n  b\n  ![x](https://x.y/a.png)\n  c", "ul[li[p(a↵b) image[] p(c)]]", "- a\n  b\n  ![x](https://x.y/a.png)\n\n  c"],
+    ["a\n\n- [ ] b\n  ![x](https://x.y/a.png)", "p(a) tarefas[tarefa[p(b) image[]]]"],
+    // na linha do marcador, continua crua
+    ["- ![x](https://x.y/a.png)\n  a\n\n- b", "cru(- ![x](https://x.y/a.png)\n  a\n\n- b)"],
+    // sozinha nela, numa lista com linhas em branco, é o bloco de um item sem texto
+    ["- a\n\n- ![x](https://x.y/a.png)", "ul[li[p(a)] li[p() image[]]]", "- a\n- \n  ![x](https://x.y/a.png)"],
+  ];
+
+  const ITEM_SEM_TEXTO: Caso[] = [
+    ["-\n- b", "ul[li[p()] li[p(b)]]"],
+    ["-\n  > a\n- b", "ul[li[p() blockquote[p(a)]] li[p(b)]]"],
+    ["1. \n   > a", "ol[li[p() blockquote[p(a)]]]"],
+    ["- &nbsp;\n\n  b\n- c", "ul[li[p() p(b)] li[p(c)]]"],
+    ["-\n    a\n\n  > b", "ul[li[p(a) blockquote[p(b)]]]", "- a\n  > b"],
+    // como o editor gravava até aqui, com o espaço depois do marcador
+    ["- ", "ul[li[p()]]", "-"],
+    ["- \n- z", "ul[li[p()] li[p(z)]]", "-\n- z"],
+    ["- \n  > a", "ul[li[p() blockquote[p(a)]]]", "-\n  > a"],
+    ["- a\n\n- b[^1]", "ul[li[p(a)] li[p() cru(b[^1])]]", "- a\n- \n  b[^1]"],
+    // o "1." na linha do marcador é texto do item, como sempre foi
+    ["- 1. a\n- b", "ul[li[p(1. a)] li[p(b)]]", "- 1\\. a\n- b"],
+    // a numerada com isso na linha do marcador sempre abriu crua, e volta igual
+    ["1. a[^1]\n\n   b\n2. c", "cru(1. a[^1]\n\n   b\n2. c)"],
+    ["1. ![x](https://x.y/a.png)\n2. b", "cru(1. ![x](https://x.y/a.png)\n2. b)"],
+    // o marked lê como tópico a tarefa vazia sem espaço no fim: melhor crua que sem a caixa
+    ["- [ ]\n\n- [ ] p", "cru(- [ ]\n\n- [ ] p)"],
+    // com um título na linha do marcador
+    ["- # a\n  b\n  ![[C]]", "ul[li[p(a) p(b) ![[C]]]]", "- a\n\n  b\n  ![[C]]"],
+  ];
+
   it.each(CODIGO_RECUADO)("o código recuado não some: %j", confereCaso);
   it.each(NUMERADA_RECUADA)("a numerada recuada mantém todos os itens: %j", confereCaso);
   it.each(TEXTO_NO_ITEM_NUMERADO)("o texto do item numerado mantém as linhas, a marca e o link: %j", confereCaso);
   it.each(EMBAIXO_DO_ITEM_NUMERADO)("o que fica embaixo do item numerado não anda: %j", confereCaso);
   it.each(CHECKLIST_NO_ITEM_NUMERADO)("o checklist fica no nível dele: %j", confereCaso);
+  it.each(BLOCOS_SEGUIDOS)("dois blocos seguidos não se misturam: %j", confereCaso);
+  it.each(IMAGEM_NO_ITEM)("a imagem embaixo do texto do item é um bloco: %j", confereCaso);
+  it.each(ITEM_SEM_TEXTO)("o item sem texto continua item: %j", confereCaso);
+
+  it("o Markdown cru não ganha linhas em branco a cada gravação", () => {
+    confereCaso("a\n\n- [ ] b[^1]\n- [ ] c", "p(a) cru(- [ ] b[^1]\n- [ ] c)");
+  });
+
+  it("a quebra de linha do título vira um espaço", () => {
+    expect(paraMarkdown(deMarkdown("a\nb\n===\n\nc"))).toBe("# a b\n\nc");
+    const titulo = { type: "heading", attrs: { level: 2 }, content: [umTexto("a"), { type: "hardBreak" }, umTexto("b")] };
+    expect(paraMarkdown(umDoc(titulo))).toBe("## a b");
+  });
 
   it("o que não é tabela continua sendo texto do item", () => {
     confereCaso("1. x\n   a | b\n   - c", "ol[li[p(x↵ a | b) ul[li[p(c)]]]]");

@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { MarkdownManager } from "@tiptap/markdown";
-import { Lexer } from "marked";
+import { Lexer, type TokenizerExtension } from "marked";
 import { LINHA_DE_CITACAO } from "../lib/links";
 
 // O TipTap escapa demais o texto ao escrever Markdown: & < > viram entidades (P&amp;L) e \ ` * _ [ ] ~
@@ -134,6 +134,20 @@ function terminar(md: string): string {
   return semMarcas(md.replace(EXCLAMACAO_E_LINK, (_, resto?: string) => (viraImagem(resto) ? "\\!" : "!")));
 }
 
+const MARCADOR_SOZINHO = /^( {0,3}[-+*])[ \t]+(?=\n|$)/;
+
+/** A lista que começa com o marcador e um espaço, sem mais nada na linha: o marked só a reconhece sem o espaço. */
+const LISTA_COM_ITEM_VAZIO: TokenizerExtension = {
+  name: "listaComItemVazio",
+  level: "block",
+  tokenizer(src) {
+    const [comEspaco, semEspaco] = MARCADOR_SOZINHO.exec(src) ?? [];
+    if (!comEspaco) return undefined;
+    const lista = this.lexer.options.tokenizer?.list(semEspaco + src.slice(comEspaco.length));
+    return lista && { ...lista, raw: comEspaco + lista.raw.slice(semEspaco.length) };
+  },
+};
+
 type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => string;
 
 /**
@@ -144,6 +158,7 @@ type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => str
  * método, isto falha alto (e os testes de conhecimentoMarkdown.test.ts também).
  *
  * E tira do `serialize` a marca dos links: é por ele que sai todo Markdown, da nota inteira ou de um pedaço.
+ * E ensina ao marked do gerenciador, que é só dele, a lista que começa com um item vazio.
  */
 export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
   const privado = gerente as unknown as { encodeTextForMarkdown?: EscritaDeTexto };
@@ -158,6 +173,7 @@ export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
     const realce = (no.marks ?? []).some((marca) => marca.type === "highlight");
     return escaparTexto(texto, pai?.type, realce);
   };
+  gerente.instance.use({ extensions: [LISTA_COM_ITEM_VAZIO] });
   const escrever = gerente.serialize.bind(gerente);
   gerente.serialize = (no) => terminar(escrever(no));
   return gerente;
