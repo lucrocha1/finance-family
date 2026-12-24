@@ -4,7 +4,6 @@ import {
   mergeAttributes,
   type Extensions,
   type JSONContent,
-  type MarkdownLexerConfiguration,
   type MarkdownParseHelpers,
   type MarkdownRendererHelpers,
   type MarkdownToken,
@@ -16,12 +15,21 @@ import { Document } from "@tiptap/extension-document";
 import { HardBreak } from "@tiptap/extension-hard-break";
 import { Highlight } from "@tiptap/extension-highlight";
 import { Image } from "@tiptap/extension-image";
+import { Link } from "@tiptap/extension-link";
 import { ListItem, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { Markdown, type MarkdownExtensionOptions } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Lexer } from "marked";
-import { MARCA_DO_LINK, comEscapesDoFlow, escaparCitacao, escaparInicioDeLinha } from "./escapes";
+import {
+  MARCA_DO_LINK,
+  comCaixaNoFim,
+  comEscapesDoFlow,
+  escaparCitacao,
+  escaparEndereco,
+  escaparInicioDeLinha,
+  escaparLegenda,
+} from "./escapes";
 import { FraseCitada, atributosDoLink, escreverLink } from "./FraseCitada";
 import { escreverBloco, escreverItem, paragrafoVazio } from "./item";
 import { LEITURA_DA_NUMERADA, comecaTabela } from "./numerada";
@@ -252,9 +260,11 @@ const NotaDeRodape = Extension.create({
 export const SO_CRU = "soCabeCru";
 
 const TRECHOS_CRUS = new Set(["htmlNoTexto", "refDeRodape"]);
+/** `[](endereço)`: no editor o link é uma marca do texto, e sem texto o endereço sumiria. */
+const semTextoNoLink = (t: MarkdownToken) => t.type === "link" && !t.text?.trim();
 
 function temTrechoCru(tokens: MarkdownToken[] | undefined): boolean {
-  return (tokens ?? []).some((t) => TRECHOS_CRUS.has(t.type ?? "") || temTrechoCru(t.tokens));
+  return (tokens ?? []).some((t) => TRECHOS_CRUS.has(t.type ?? "") || semTextoNoLink(t) || temTrechoCru(t.tokens));
 }
 
 /** A regra de HTML no texto do próprio marked (a mesma em todos os modos), lida antes dele. */
@@ -498,24 +508,33 @@ const ListaNumerada = OrderedList.extend({
 
 const LEITURA_DAS_TAREFAS = TaskList.config.markdownTokenizer as MarkdownTokenizer;
 
-/** A leitura do TipTap junta ao texto da tarefa o cabeçalho da tabela colada nele, porque só vê uma linha de cada vez. */
-function comTabelas(src: string, lexer: MarkdownLexerConfiguration): MarkdownLexerConfiguration {
-  let linhas: string[] | null = null;
-  let seguinte = 0;
-  return {
-    ...lexer,
-    isParagraphContinuation(linha) {
-      linhas ??= src.split("\n").map((l) => l.trim());
-      seguinte = linhas.indexOf(linha.trim(), seguinte) + 1; // as linhas chegam na ordem do texto
-      return !!lexer.isParagraphContinuation?.(linha) && !comecaTabela(linha.trim(), linhas[seguinte] ?? "", lexer);
-    },
-  };
+// A leitura do TipTap só vê uma linha de cada vez, e juntaria ao texto da tarefa o cabeçalho da tabela colada nele.
+// As marcas dizem a ela o que há no texto, e só existem enquanto ela lê.
+const MARCA_DE_TABELA = "\uFDD1";
+const MARCA_DE_ESPACO = "\v";
+const semMarcas = (md: string) => md.replace(/\uFDD1|\v(?=\n*$)/g, "");
+
+function comMarcas(src: string): string {
+  const linhas = comCaixaNoFim(src, MARCA_DE_ESPACO).split("\n");
+  // Uma linha sem recuo e sem marcador já é de fora da lista.
+  for (let i = 0; i < linhas.length && !/^[^\s*+-]/.test(linhas[i]); i++) {
+    if (comecaTabela(linhas[i].trim(), linhas[i + 1]?.trim() ?? "")) linhas[i] = linhas[i].replace(/\S/, `${MARCA_DE_TABELA}$&`);
+  }
+  return linhas.join("\n");
 }
 
 const ListaDeTarefas = TaskList.extend({
   markdownTokenizer: {
     ...LEITURA_DAS_TAREFAS,
-    tokenize: (src, tokens, lexer) => LEITURA_DAS_TAREFAS.tokenize(src, tokens, comTabelas(src, lexer)),
+    tokenize(src, tokens, lexer) {
+      if (!/^\s*[-+*]\s+\[[ xX]\]/.test(src)) return undefined; // ele é tentado no começo de todo bloco
+      const lista = LEITURA_DAS_TAREFAS.tokenize(comMarcas(src), tokens, {
+        ...lexer,
+        blockTokens: (md) => lexer.blockTokens(semMarcas(md)),
+        isParagraphContinuation: (linha) => !linha.includes(MARCA_DE_TABELA) && !!lexer.isParagraphContinuation?.(linha),
+      });
+      return lista && { ...lista, raw: semMarcas(lista.raw ?? "") };
+    },
   },
 });
 
@@ -533,6 +552,26 @@ const ItemDeTarefa = TaskItem.extend({
   },
 });
 
+/** O link e a imagem, com o endereço e a legenda que o leitor lê de volta. */
+const LinkDoTexto = Link.extend({
+  parseMarkdown(token, h) {
+    return semTextoNoLink(token) ? { type: SO_CRU } : (this.parent?.(token, h) ?? []);
+  },
+
+  renderMarkdown(node, h, ctx) {
+    const attrs = { ...node.attrs, href: escaparEndereco(node.attrs?.href ?? "") };
+    return this.parent?.({ ...node, attrs }, h, ctx) ?? "";
+  },
+});
+
+const Imagem = Image.extend({
+  renderMarkdown(node, h, ctx) {
+    const { src, alt } = node.attrs ?? {};
+    const attrs = { ...node.attrs, src: escaparEndereco(src ?? ""), alt: escaparLegenda(alt ?? "") };
+    return this.parent?.({ ...node, attrs }, h, ctx) ?? "";
+  },
+});
+
 export function extensoesDoTexto(): Extensions {
   return [
     StarterKit.configure({
@@ -543,6 +582,7 @@ export function extensoesDoTexto(): Extensions {
       listItem: false,
       orderedList: false,
       codeBlock: false,
+      link: false,
       underline: false, // fora do contrato do Markdown
     }),
     Documento,
@@ -555,7 +595,8 @@ export function extensoesDoTexto(): Extensions {
     ListaDeTarefas,
     ItemDeTarefa.configure({ nested: true }),
     Realce.configure({ multicolor: false }),
-    Image.configure({ inline: false, allowBase64: false }),
+    LinkDoTexto,
+    Imagem.configure({ inline: false, allowBase64: false }),
     WikiLink,
     FraseCitada,
     Destaque,

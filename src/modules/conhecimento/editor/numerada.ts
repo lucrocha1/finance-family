@@ -19,7 +19,7 @@ type Item = {
 
 const ITEM = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})[.)]\\s+(.*)$`);
 
-export function lerItem(linha: string): Item | null {
+function lerItem(linha: string): Item | null {
   const m = ITEM.exec(linha);
   // O padrão também casa com "Dr. Fulano"; o detectMarkerType diz se é mesmo letra ou romano.
   if (!m || !(/^\d/.test(m[2]) || detectMarkerType(m[2]))) return null;
@@ -33,7 +33,7 @@ const FORMULA = /^\$\$/;
 const DIVISORIA = /^(?:(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})$/;
 
 /** Uma linha sem recuo, colada na de cima, ainda é do item (texto solto), a não ser que comece um destes. */
-export const SAI_DO_ITEM = [TOPICO, CERCA, TITULO, FORMULA, DIVISORIA];
+const SAI_DO_ITEM = [TOPICO, CERCA, TITULO, FORMULA, DIVISORIA];
 
 /** Na linha de baixo, termina o texto do item. O `---` não: ali ele sublinharia o texto, como num título. */
 function comecaBloco(texto: string): boolean {
@@ -42,12 +42,11 @@ function comecaBloco(texto: string): boolean {
 }
 
 /**
- * A tabela colada no texto do item, que é como o editor a grava. Quem diz se é mesmo uma tabela é o marked, mas a
- * definição de link (`[a]: url`) não vai até ele: ficaria valendo para a nota inteira.
+ * A tabela colada no texto do item, que é como o editor a grava. Quem diz se é mesmo uma tabela é o marked, lendo as
+ * duas linhas à parte: a definição de link (`[a]: url`) que houvesse nelas ficaria valendo para a nota inteira.
  */
-export function comecaTabela(texto: string, seguinte: string, lexer: MarkdownLexerConfiguration): boolean {
-  if (!ALINHAMENTO_DE_TABELA.test(seguinte) || Lexer.rules.block.gfm.def.test(texto)) return false;
-  return lexer.blockTokens(`${texto}\n${seguinte}`)[0]?.type === "table";
+export function comecaTabela(texto: string, seguinte: string): boolean {
+  return ALINHAMENTO_DE_TABELA.test(seguinte) && Lexer.lex(`${texto}\n${seguinte}`)[0]?.type === "table";
 }
 
 /** Os itens do começo do texto, em sequência, cada um com as linhas dele. Só lê até onde a lista vai. */
@@ -76,6 +75,9 @@ function recolher(src: string): { itens: Item[]; raw: string } {
   }
   return { itens, raw: src.slice(0, fim) };
 }
+
+/** A leitura junta esta linha, logo embaixo da numerada `md`, ao último item dela? */
+export const juntaAoUltimoItem = (md: string, linha: string) => recolher(`${md}\n${linha}`).raw.length > md.length;
 
 /** Anda pelo recuo da linha, no máximo até a coluna `limite`. A tabulação vai até o próximo múltiplo de 4. */
 function andarNoRecuo(linha: string, limite = Infinity): { coluna: number; resto: string } {
@@ -179,7 +181,7 @@ function tokensDoItem({ recuo, marcador, linhas, raw }: Item, lexer: MarkdownLex
           const texto = linha.trimStart();
           // A citação aceita até 3 espaços na frente; com mais que isso, é texto.
           if (texto === "" || LINHA_DE_CITACAO.test(comoTexto(linha)) || comecaBloco(texto)) return true;
-          return comecaTabela(texto, (outras[i + 1] ?? "").trimStart(), lexer);
+          return comecaTabela(texto, (outras[i + 1] ?? "").trimStart());
         });
   const doTexto = fimDoTexto === -1 ? outras : outras.slice(0, fimDoTexto);
   const dosBlocos = outras.slice(doTexto.length);

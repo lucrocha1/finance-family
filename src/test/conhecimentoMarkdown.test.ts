@@ -487,6 +487,28 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     ["- a\n\n- [ ] b\n  <br>", "ul[li[p(a)]] tarefas[tarefa[p(b) cru(<br>)]]"],
     ["- a\n\n- [ ] b\n  ![x](https://x.y/a.png)\n\n  2. c", "ul[li[p(a)]] tarefas[tarefa[p(b) image[] ol:2[li[p(c)]]]]"],
     ["> [!nota] T\n>\n> 2. a", "destaque[ol:2[li[p(a)]]]"],
+    // o que está logo em cima do bloco, ou em volta da lista, decide se ele pode ficar colado
+    ["- a\n\n  [k]: https://x.y", "ul[li[p(a) cru([k]: https://x.y)]]"],
+    ["- a\n  - b\n\n  a. c", "ul[li[p(a) ul[li[p(b)]] ol[li[p(c)]]]]"],
+    ["- x\n  [^1]: n\n\n  ---", "ul[li[p(x) cru([^1]: n) horizontalRule[]]]"],
+    ["-\n  - &nbsp;\n    ## h\n\n  x\n\n  <br>", "ul[li[p() ul[li[p() heading[h]]] p(x) cru(<br>)]]"],
+    ["1. t\n   - a\n   - [ ] \n     > x\n\n   a[^1]", "ol[li[p(t) ul[li[p(a)]] tarefas[tarefa[p() blockquote[p(x)]]] cru(a[^1])]]"],
+    // a tabela da tarefa é achada pelo lugar dela: a mesma linha pode estar em outro ponto da lista
+    [
+      "- [ ] a\n  ## h\n  k | w\n  --- | ---\n  1 | 2\n- [ ] b\n  k | w\n  c",
+      "tarefas[tarefa[p(a) heading[h] cru(k | w\n--- | ---\n1 | 2)] tarefa[p(b↵k | w↵c)]]",
+    ],
+    [
+      "- [ ] a\n  | k |\n  |---|\n  | k |\n- [ ] b\n  | k |\n  |---|\n  | 1 |\n\nc",
+      "tarefas[tarefa[p(a) cru(| k |\n|---|\n| k |)] tarefa[p(b) cru(| k |\n|---|\n| 1 |)]] p(c)",
+    ],
+    ["- [ ] a\n\n  k | w\n- [ ] b\n  k | w\n  --- | ---", "tarefas[tarefa[p(a) p(k | w)] tarefa[p(b) cru(k | w\n--- | ---)]]"],
+    // a fórmula termina o texto do item numerado, mas não o de um parágrafo de baixo
+    ["1. a\n   $$b[^1]", "ol[li[p(a) cru($$b[^1])]]"],
+    ["1. a\n\n   b\n\n   $$c[^1]", "ol[li[p(a) p(b) cru($$c[^1])]]"],
+    // com uma linha em branco no último item, a numerada termina na primeira linha sem recuo
+    ["- x\n  1. a\n  \n     b\n  | k |\n  |---|", "ul[li[p(x) ol[li[p(a) p(b)]] cru(| k |\n|---|)]]"],
+    ["- x\n  1. a\n\n  | k |\n  |---|", "ul[li[p(x) ol[li[p(a)]] cru(| k |\n|---|)]]"],
   ];
 
   const IMAGEM_NO_ITEM: Caso[] = [
@@ -495,6 +517,9 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     ["- [ ] a\n  ![x](https://x.y/a.png)", "tarefas[tarefa[p(a) image[]]]"],
     ["- a\n  b\n  ![x](https://x.y/a.png)\n  c", "ul[li[p(a↵b) image[] p(c)]]", "- a\n  b\n  ![x](https://x.y/a.png)\n\n  c"],
     ["a\n\n- [ ] b\n  ![x](https://x.y/a.png)", "p(a) tarefas[tarefa[p(b) image[]]]"],
+    // o texto cru não perde a linha de baixo da imagem, nem a leva para dentro dele
+    ["- a\n\n- b\n  ![x](https://x.y/a.png)\n  c[^1]", "ul[li[p(a)] li[p() cru(b\n![x](https://x.y/a.png)\nc[^1])]]", "- a\n- \n  b\n  ![x](https://x.y/a.png)\n  c[^1]"],
+    ["- a\n\n  b[^1]\n\n  ![x](https://x.y/a.png)", "ul[li[p(a) cru(b[^1]) image[]]]"],
     // na linha do marcador, continua crua
     ["- ![x](https://x.y/a.png)\n  a\n\n- b", "cru(- ![x](https://x.y/a.png)\n  a\n\n- b)"],
     // sozinha nela, numa lista com linhas em branco, é o bloco de um item sem texto
@@ -521,6 +546,79 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     ["- [ ]\n\n- [ ] p", "cru(- [ ]\n\n- [ ] p)"],
     // com um título na linha do marcador
     ["- # a\n  b\n  ![[C]]", "ul[li[p(a) p(b) ![[C]]]]", "- a\n\n  b\n  ![[C]]"],
+    // o marked tira o espaço do fim da lista, e a última caixa vazia deixava de ser tarefa
+    ["- a\n  - [ ] b\n  - [ ] ", "ul[li[p(a) tarefas[tarefa[p(b)] tarefa[p()]]]]"],
+    ["- a\n  - [ ] b\n    - [x] ", "ul[li[p(a) tarefas[tarefa[p(b) tarefas[tarefa[p()]]]]]]"],
+    ["1. a\n   - [ ] b\n   - [ ] ", "ol[li[p(a) tarefas[tarefa[p(b)] tarefa[p()]]]]"],
+    ["- a\n\n- [ ] ", "ul[li[p(a)]] tarefas[tarefa[p()]]"],
+    ["- a\n\n- [ ] b\n  - [ ] ", "ul[li[p(a)]] tarefas[tarefa[p(b) tarefas[tarefa[p()]]]]"],
+    ["> - \n> - a\n>\n> - [ ] ", "blockquote[ul[li[p()] li[p(a)]] tarefas[tarefa[p()]]]", "> -\n> - a\n>\n> - [ ] "],
+    // o que só parece uma caixa, no texto ou no HTML, não muda
+    ["- [ ] a - [ ]", "tarefas[tarefa[p(a - [ ])]]", "- [ ] a - \\[ \\]"],
+    ["- [ ] a\n  <aside>\n  - [ ]", "tarefas[tarefa[p(a) cru(<aside>\n- [ ])]]"],
+    // a que já foi gravada como texto continua texto
+    ["- a\n- \\[ \\]", "ul[li[p(a)] li[p([ ])]]"],
+  ];
+
+  const PARAGRAFOS_VAZIOS: Caso[] = [
+    ["- a\n\n  \n- b", "ul[li[p(a) p()] li[p(b)]]"],
+    ["- a\n\n  \n\n- [ ] b", "ul[li[p(a) p()]] tarefas[tarefa[p(b)]]"],
+    ["- a\n\n  \n\n  &nbsp;\n  > b", "ul[li[p(a) p() p() blockquote[p(b)]]]"],
+    ["- a\n  - b\n\n  \n\n  &nbsp;\n\n  &nbsp;\n  ## c", "ul[li[p(a) ul[li[p(b)]] p() p() p() heading[c]]]"],
+    ["- a\n  - [ ] b\n\n  &nbsp;\n\n  c", "ul[li[p(a) tarefas[tarefa[p(b)]] p() p(c)]]"],
+    ["- a\n  - [ ] b\n\n  \n- c", "ul[li[p(a) tarefas[tarefa[p(b)]] p()] li[p(c)]]"],
+    ["- a\n  - b\n  - [ ] c\n\n  \n\n  d", "ul[li[p(a) ul[li[p(b)]] tarefas[tarefa[p(c)]] p() p(d)]]"],
+    ["- ![[A]]\n\n  &nbsp;\n\n  b", "ul[li[p(![[A]]) p() p(b)]]"],
+    ["- ![[A]]\n  > b\n\n  \n\n  c", "ul[li[p(![[A]]) blockquote[p(b)] p() p(c)]]"],
+    ["- [ ] \n\n  &nbsp;\n  > a", "tarefas[tarefa[p() p() blockquote[p(a)]]]"],
+    ["- [ ] a\n\n  &nbsp;\n\n  &nbsp;\n  > b", "tarefas[tarefa[p(a) p() p() blockquote[p(b)]]]"],
+    ["1. a\n\n   &nbsp;\n\n   &nbsp;\n\n   b", "ol[li[p(a) p() p() p(b)]]"],
+  ];
+
+  it("um parágrafo vazio sozinho em cima de outro tipo de bloco sai na primeira gravação", () => {
+    expect(paraMarkdown(deMarkdown("- a\n\n  &nbsp;\n  > b"))).toBe("- a\n  > b");
+    expect(paraMarkdown(deMarkdown("- [ ] a\n\n  &nbsp;\n  > b"))).toBe("- [ ] a\n  > b");
+    expect(paraMarkdown(deMarkdown("1. a\n\n   &nbsp;\n   > b"))).toBe("1. a\n   > b");
+  });
+
+  const X = "https://x.y/";
+  const ENDERECOS: Caso[] = [
+    // a definição repetida fica no lugar dela, e o link vai para a primeira
+    [
+      "a [1]\n\n[1]: https://a.b\n\nb [1]\n\n[1]: https://c.d\n\nc",
+      "p(a 1) cru([1]: https://a.b) p(b 1) cru([1]: https://c.d) p(c)",
+      "a [1](https://a.b)\n\n[1]: https://a.b\n\nb [1](https://a.b)\n\n[1]: https://c.d\n\nc",
+    ],
+    ["[Um  a]: https://a.b\n\n[um A]: https://c.d", "cru([Um  a]: https://a.b) cru([um A]: https://c.d)"],
+    // colada num texto, continua sendo uma linha dele
+    ["[1]: https://a.b\n\n- a\n  [1]: c", "cru([1]: https://a.b) ul[li[p(a↵1: c)]]", "[1]: https://a.b\n\n- a\n  [1](https://a.b): c"],
+    ...["- ", "1. ", "- [ ] "].map((marcador): Caso => {
+      const recuo = marcador === "1. " ? "   " : "  ";
+      const lista = { "- ": "ul[li", "1. ": "ol[li", "- [ ] ": "tarefas[tarefa" }[marcador];
+      return [
+        `[1]: https://a.b\n\n${marcador}a\n${recuo}![x](${X}a.png)\n\n${recuo}[1]: https://c.d`,
+        `cru([1]: https://a.b) ${lista}[p(a) image[] cru([1]: https://c.d)]]`,
+      ];
+    }),
+    // o endereço com espaço, ou com um parêntese ou uma barra que mudariam a leitura, vai entre < >
+    [`![x](<${X}a b.png>)`, "image[]"],
+    [`[t](<${X}a b> "l")`, "p(t)"],
+    [`- a\n  ![x](<${X}a b.png>)\n- b`, "ul[li[p(a) image[]] li[p(b)]]"],
+    [`1. a\n   ![x](<${X}a b.png>)`, "ol[li[p(a) image[]]]"],
+    [`- [ ] a\n  ![x](<${X}a b.png>)`, "tarefas[tarefa[p(a) image[]]]"],
+    [`[t][k]\n\n[k]: <${X}a b>`, `p(t) cru([k]: <${X}a b>)`, `[t](<${X}a b>)\n\n[k]: <${X}a b>`],
+    [`[t](<${X}a)b>)`, "p(t)"],
+    [`[t](<${X}\\<a\\> b\\\\>)`, "p(t)"],
+    [`[t](<${X}a\\\\_b>)`, "p(t)"],
+    // os outros continuam como estão
+    [`[t](${X}a_(b)) [u](${X}a<b>c) [v]()`, "p(t u v)"],
+    // o link sem texto não cabe no editor: o bloco fica cru
+    [`a [](${X}a) b`, `cru(a [](${X}a) b)`],
+    [`# [](${X}a)`, `cru(# [](${X}a))`],
+    [`- a\n  ![x](${X}a.png)\n\n  [](${X}a)`, `ul[li[p(a) image[] cru([](${X}a))]]`],
+    // o colchete sozinho na legenda da imagem fecharia a legenda antes da hora
+    [`![a \\] b](${X}a.png)`, "image[]"],
+    [`![a [b]](${X}a.png)`, "image[]"],
   ];
 
   it.each(CODIGO_RECUADO)("o código recuado não some: %j", confereCaso);
@@ -531,6 +629,8 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
   it.each(BLOCOS_SEGUIDOS)("dois blocos seguidos não se misturam: %j", confereCaso);
   it.each(IMAGEM_NO_ITEM)("a imagem embaixo do texto do item é um bloco: %j", confereCaso);
   it.each(ITEM_SEM_TEXTO)("o item sem texto continua item: %j", confereCaso);
+  it.each(PARAGRAFOS_VAZIOS)("os parágrafos vazios seguidos não somem aos poucos: %j", confereCaso);
+  it.each(ENDERECOS)("o endereço do link e da imagem não se perde: %j", confereCaso);
 
   it("o Markdown cru não ganha linhas em branco a cada gravação", () => {
     confereCaso("a\n\n- [ ] b[^1]\n- [ ] c", "p(a) cru(- [ ] b[^1]\n- [ ] c)");

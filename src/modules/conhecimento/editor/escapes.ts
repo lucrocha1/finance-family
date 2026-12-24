@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { MarkdownManager } from "@tiptap/markdown";
-import { Lexer, type TokenizerExtension } from "marked";
+import { Lexer, Tokenizer, type TokenizerExtension, type Tokens } from "marked";
 import { LINHA_DE_CITACAO } from "../lib/links";
 
 // O TipTap escapa demais o texto ao escrever Markdown: & < > viram entidades (P&amp;L) e \ ` * _ [ ] ~
@@ -69,6 +69,22 @@ export function escaparTexto(texto: string, pai?: string, realce = false): strin
   // No título, " #" no fim seria a sequência de fechamento (e sumiria).
   if (pai === "heading") saida = saida.replace(/(^|[ \t])(#+[ \t]*)$/, "$1\\$2");
   return saida;
+}
+
+/** O marked lê neste link, ou nesta imagem, o mesmo valor que se escreveu? */
+const volta = (md: string, campo: "href" | "text", valor: string) =>
+  (Lexer.lexInline(md)[0] as Partial<Tokens.Link>)[campo] === valor;
+
+const NO_ENDERECO = new RegExp(`[<>]|\\\\(?=${PONTUACAO_ASCII.source}|$)`, "g");
+
+/** O endereço de um link ou de uma imagem: entre < > se sem eles o leitor leria outro (com espaço, por exemplo). */
+export function escaparEndereco(endereco: string): string {
+  return volta(`[a](${endereco})`, "href", endereco) ? endereco : `<${endereco.replace(NO_ENDERECO, "\\$&")}>`;
+}
+
+/** A legenda de uma imagem. O colchete que não tem par a fecharia antes da hora. */
+export function escaparLegenda(legenda: string): string {
+  return volta(`![${legenda}](a)`, "text", legenda) ? legenda : legenda.replace(/[[\]]/g, "\\$&");
 }
 
 // O começo de uma linha do parágrafo (a primeira ou depois de Shift+Enter) que o leitor tomaria por
@@ -148,6 +164,36 @@ const LISTA_COM_ITEM_VAZIO: TokenizerExtension = {
   },
 };
 
+/**
+ * A definição de link (`[1]: endereço`) de um nome que já tem uma: o marked a jogaria fora. Aqui ela fica no lugar
+ * dela, e os links continuam indo para a primeira.
+ */
+const DEFINICAO_REPETIDA: TokenizerExtension = {
+  name: "definicaoRepetida",
+  level: "block",
+  tokenizer(src, tokens) {
+    const acima = tokens.at(-1)?.type;
+    if (acima === "paragraph" || acima === "text") return undefined; // é mais uma linha do texto
+    const definicao = this.lexer.options.tokenizer?.def(src);
+    return definicao && this.lexer.tokens.links[definicao.tag] ? definicao : undefined;
+  },
+};
+
+/**
+ * A caixa vazia no fim da lista, com `espaco` depois dela. O marked apara o fim das listas, e sem espaço nenhum o
+ * TipTap não vê uma tarefa: lê um tópico com o texto "[ ]".
+ */
+export const comCaixaNoFim = (md: string, espaco: string) =>
+  md.replace(/(?:^|\n)[ \t]*[-+*][ \t]+\[[ xX]\](?=\n*$)/, `$&${espaco}`);
+
+/** A lista do marked. Quando ela junta tópicos e tarefas, o TipTap os separa pelo texto de cada item. */
+function lerLista(this: Tokenizer, src: string) {
+  const lista = Tokenizer.prototype.list.call(this, src);
+  const ultimo = lista?.items.at(-1);
+  if (ultimo) ultimo.raw = comCaixaNoFim(ultimo.raw, " ");
+  return lista;
+}
+
 type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => string;
 
 /**
@@ -158,7 +204,7 @@ type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => str
  * método, isto falha alto (e os testes de conhecimentoMarkdown.test.ts também).
  *
  * E tira do `serialize` a marca dos links: é por ele que sai todo Markdown, da nota inteira ou de um pedaço.
- * E ensina ao marked do gerenciador, que é só dele, a lista que começa com um item vazio.
+ * E ensina ao marked do gerenciador, que é só dele, os itens vazios e a definição repetida.
  */
 export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
   const privado = gerente as unknown as { encodeTextForMarkdown?: EscritaDeTexto };
@@ -173,7 +219,7 @@ export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
     const realce = (no.marks ?? []).some((marca) => marca.type === "highlight");
     return escaparTexto(texto, pai?.type, realce);
   };
-  gerente.instance.use({ extensions: [LISTA_COM_ITEM_VAZIO] });
+  gerente.instance.use({ extensions: [LISTA_COM_ITEM_VAZIO, DEFINICAO_REPETIDA], tokenizer: { list: lerLista } });
   const escrever = gerente.serialize.bind(gerente);
   gerente.serialize = (no) => terminar(escrever(no));
   return gerente;

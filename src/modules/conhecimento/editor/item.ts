@@ -1,7 +1,7 @@
 import type { JSONContent, MarkdownRendererHelpers, RenderContext } from "@tiptap/core";
 import { Lexer } from "marked";
-import { ALINHAMENTO_DE_TABELA } from "./escapes";
-import { SAI_DO_ITEM, lerItem } from "./numerada";
+import { ALINHAMENTO_DE_TABELA, MARCA_DO_LINK } from "./escapes";
+import { juntaAoUltimoItem } from "./numerada";
 
 // A escrita do item de lista (tópico, numerada, tarefa). O TipTap cola cada bloco no de cima, e o Markdown lê
 // muitos deles como continuação: o `---` faz do texto um título, a tabela entra na citação, o HTML engole tudo.
@@ -31,9 +31,6 @@ const htmlAberto = (md: string) => !!REGRAS.gfm.html.exec(`${md}\na`)?.[0].endsW
 /** As linhas de HTML que o marked aceita fora do recuo do tópico, em vez de continuar o texto dele. */
 const HTML_SAI_DO_TOPICO = /^ ?<(?:[a-z].*>|!--)/i;
 
-/** A leitura da numerada não junta esta linha ao texto do item. */
-const saiDoItem = (linha: string) => SAI_DO_ITEM.some((bloco) => bloco.test(linha));
-
 const SEM_TEXTO = new Set(["codeBlock", "heading", "horizontalRule"]);
 
 /** A última linha ainda tem 4 espaços depois do recuo do item: embaixo dela, o marked termina a lista de tópicos. */
@@ -42,10 +39,6 @@ const TERMINA_FUNDA = /(?:^|\n) {6}[^\n]*$/;
 /** No fim da citação ou da lista não sobra texto que a linha de baixo continuaria. */
 function terminaFechado(no: JSONContent, md: string): boolean {
   const ultimo = no.content?.at(-1);
-  if (no.type === "orderedList") {
-    // A leitura da numerada para na primeira linha sem recuo, se já houve uma em branco no último item.
-    return md.split("\n").reduce((branco, linha) => !lerItem(linha) && (branco || linha.trim() === ""), false);
-  }
   if (no.type === "bulletList" || no.type === "taskList") {
     const fim = ultimo?.content?.at(-1);
     return SEM_TEXTO.has(fim?.type ?? "") || (no.type === "taskList" && paragrafoVazio(fim)) || TERMINA_FUNDA.test(md);
@@ -123,9 +116,10 @@ function cabeColado(acima: JSONContent, mdDeCima: string, abaixo: JSONContent, m
   if (acima.type === "fraseCitada") return !cru;
   if (acima.type === "paragraph" || acima.type === "image" || deCima === "texto") {
     if (cru === "texto") {
+      if (!lugar.noTexto) return false;
       // Uma fórmula ($$) embaixo de uma numerada, ou o que sobrou de uma tabela embaixo de uma tarefa.
-      const separado = lugar.lista === "orderedList" ? saiDoItem(linha) : lugar.lista === "taskList" && ALINHAMENTO_DE_TABELA.test(linha);
-      return lugar.noTexto && separado;
+      if (lugar.lista === "orderedList") return !juntaAoUltimoItem("1. a", linha);
+      return lugar.lista === "taskList" && ALINHAMENTO_DE_TABELA.test(linha);
     }
     if (tipo === "image" || tipo === "fraseCitada") return !deCima;
     return cabeNoTexto(tipo, md, cru, lugar);
@@ -137,8 +131,8 @@ function cabeColado(acima: JSONContent, mdDeCima: string, abaixo: JSONContent, m
   if (acima.type === "blockquote" || acima.type === "destaque") {
     return !linha.startsWith(">") && (terminaFechado(acima, mdDeCima) || interrompe(linha));
   }
+  if (acima.type === "orderedList") return !juntaAoUltimoItem(mdDeCima, linha);
   if (terminaFechado(acima, mdDeCima)) return true;
-  if (acima.type === "orderedList") return saiDoItem(linha);
   if (acima.type === "bulletList" || lugar.emendada) {
     return cru ? HTML_SAI_DO_TOPICO.test(linha) : tipo !== "image" && !comLetras;
   }
@@ -152,9 +146,12 @@ function sublinhaDepois({ type }: JSONContent, md: string, continua: boolean): b
   return continua && (cru === "rodape" || (type === "orderedList" && !/^\d/.test(md)));
 }
 
+/** O texto do item é só uma citação (`- ![[Nome]]`): a leitura dela leva junto as linhas em branco de baixo. */
+const SO_CITACAO = new RegExp(`^\\S+ !${MARCA_DO_LINK}\\[\\[[^[\\]]*\\]\\][ \\t]*$`);
+
 /**
  * O item inteiro: a linha do marcador, que já vem pronta, e os blocos embaixo dela, no recuo da largura do marcador.
- * O parágrafo vazio no meio só volta se houver outro parágrafo depois dele, e o que fica embaixo de uma citação,
+ * O parágrafo vazio sozinho não volta se houver outro tipo de bloco depois dele, e o que fica embaixo de uma citação,
  * para a pessoa continuar, não é conteúdo.
  */
 export function escreverItem(cabeca: string, item: JSONContent, h: MarkdownRendererHelpers, ctx: RenderContext): string {
@@ -177,8 +174,14 @@ export function escreverItem(cabeca: string, item: JSONContent, h: MarkdownRende
     emendada: false,
   };
   blocos.forEach((bloco, i) => {
-    const md = escreverBloco(bloco, i + 1, h, acima, lugar.porLinha);
-    if (paragrafoVazio(bloco) ? temCitacao || (blocos[i + 1] ?? bloco).type !== "paragraph" : md.trim() === "") return;
+    const vazio = paragrafoVazio(bloco);
+    const sozinho = !paragrafoVazio(acima) && (blocos[i + 1] ?? bloco).type !== "paragraph";
+    // Num tópico, a leitura faz das linhas em branco o primeiro vazio, menos depois de uma citação, ou entre as
+    // tarefas (quem as lê é o TipTap) e outro bloco.
+    const entreTarefas = acima?.type === "taskList" && !lugar.emendada && !!blocos[i + 1];
+    const nasLinhas = lista === "bulletList" && !entreTarefas && !(i === 0 && SO_CITACAO.test(cabeca));
+    const md = vazio && !nasLinhas ? "&nbsp;" : escreverBloco(bloco, i + 1, h, acima, lugar.porLinha);
+    if (vazio ? temCitacao || sozinho : md.trim() === "") return;
 
     const colado = semTextoEmCima ? bloco.type !== "paragraph" : cabeColado(acima, mdDeCima, bloco, md, lugar);
     // Um parágrafo embaixo do marcador sozinho seria o texto do item.
