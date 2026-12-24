@@ -287,6 +287,52 @@ describe("Grafo", () => {
     }
   });
 
+  it("páginas novas com a rede já parada também esperam para mostrar o nome", () => {
+    window.matchMedia = matchMediaOriginal;
+    vi.useFakeTimers();
+    try {
+      const nos = Array.from({ length: 50 }, (_, i) => no(`p${i}`, `Página ${i}`, "nota", 1));
+      const { container, rerender } = render(<Grafo {...props({ rede: { nos, arestas: [] } })} />);
+      act(() => void vi.advanceTimersByTime(9000));
+      const novas = Array.from({ length: 10 }, (_, i) => no(`n${i}`, `Nova ${i}`, "nota", 1));
+      const daNova = () => [...container.querySelectorAll("text")].filter((t) => t.textContent?.startsWith("Nova"));
+      rerender(<Grafo {...props({ rede: { nos: [...nos, ...novas], arestas: [] } })} />);
+      expect(daNova()).toHaveLength(0);
+      act(() => void vi.advanceTimersByTime(300));
+      expect(daNova()).toHaveLength(0);
+      act(() => void vi.advanceTimersByTime(4000));
+      expect(daNova().length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a rede se arranja no mesmo tempo com 15, 60 ou 120 quadros por segundo", () => {
+    window.matchMedia = matchMediaOriginal;
+    const nos = Array.from({ length: 30 }, (_, i) => no(`p${i}`, `Página ${i}`, "nota", 1));
+    /** O tamanho da rede depois de meio segundo, ainda se abrindo. */
+    const tamanho = (quadros: number) => {
+      vi.useFakeTimers();
+      vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => setTimeout(() => f(performance.now()), 1000 / quadros));
+      vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+      try {
+        const { container, unmount } = render(<Grafo {...props({ rede: { nos, arestas: [] } })} />);
+        act(() => void vi.advanceTimersByTime(500));
+        const longe = [...container.querySelectorAll("[role=button]")].map((g) => {
+          const [x, y] = /translate\((-?[\d.]+) (-?[\d.]+)\)/.exec(g.getAttribute("transform")!)!.slice(1).map(Number);
+          return Math.hypot(x, y);
+        });
+        unmount();
+        return Math.max(...longe);
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      }
+    };
+    const normal = tamanho(60);
+    for (const quadros of [15, 120]) expect(Math.abs(tamanho(quadros) / normal - 1), `${quadros} quadros`).toBeLessThan(0.08);
+  });
+
   it("num aparelho lento a espera dos nomes tem fim", () => {
     window.matchMedia = matchMediaOriginal;
     vi.useFakeTimers();

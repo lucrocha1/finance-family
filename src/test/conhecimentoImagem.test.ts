@@ -3,11 +3,13 @@ import { reduzirImagem } from "@/modules/conhecimento/lib/imagem";
 // O jsdom não desenha: o canvas é um dublê que grava só os tipos que o navegador da vez sabe gravar.
 const desenho = { drawImage: vi.fn(), fillRect: vi.fn(), fillStyle: "", globalCompositeOperation: "source-over" };
 function navegador(grava: string[], { largura = 4000, altura = 3000 } = {}) {
-  vi.stubGlobal("createImageBitmap", async () => ({ width: largura, height: altura, close: () => {} }));
+  const abrir = vi.fn(async (_f: Blob, _opcoes?: ImageBitmapOptions) => ({ width: largura, height: altura, close: () => {} }));
+  vi.stubGlobal("createImageBitmap", abrir);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(desenho as unknown as null);
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((pronto, tipo = "image/png") =>
     pronto(new Blob(["x"], { type: grava.includes(tipo) ? tipo : "image/png" })),
   );
+  return abrir;
 }
 const foto = (bytes: number) => {
   const f = new File(["x"], "image.png", { type: "image/png" });
@@ -25,9 +27,11 @@ afterEach(() => {
 });
 
 describe("reduzirImagem", () => {
-  it("grava em WebP", async () => {
-    navegador(["image/webp", "image/jpeg"]);
-    expect((await reduzirImagem(foto(12_000_000))).type).toBe("image/webp");
+  it("grava em WebP, com a foto do celular já girada", async () => {
+    const abrir = navegador(["image/webp", "image/jpeg"]);
+    const f = foto(12_000_000);
+    expect((await reduzirImagem(f)).type).toBe("image/webp");
+    expect(abrir).toHaveBeenCalledWith(f, { imageOrientation: "from-image" });
     expect(desenho.fillRect).not.toHaveBeenCalled();
   });
 

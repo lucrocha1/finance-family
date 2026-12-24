@@ -53,8 +53,8 @@ const TITULO_CURTO = 24;
 // Com a rede se mexendo, os nomes são escolhidos de novo algumas vezes por segundo, e não a cada quadro.
 const INTERVALO_DOS_NOMES = 120;
 const PASSOS_SEM_ANIMACAO = 300;
-// A física anda pelo relógio, 60 passos por segundo: num aparelho lento, que desenha menos quadros, cada um
-// vale mais passos, e a rede se arranja no mesmo tempo.
+// A física anda pelo relógio, 60 passos por segundo, para a rede se arranjar no mesmo tempo em qualquer tela: num
+// aparelho lento cada quadro vale mais passos, e numa tela de 120 Hz só um quadro em cada dois anda.
 const DURACAO_DO_PASSO = 1000 / 60;
 const PASSOS_POR_QUADRO = 4;
 // Com muitas páginas, os pontos trocam tanto de lugar ao começar que os nomes só piscariam: os que ainda não
@@ -144,7 +144,8 @@ class MotorDoGrafo implements AcoesDoPonto {
   private sim: Simulacao | null = null;
   private rede: Rede = { nos: [], arestas: [] };
   private quadro: number | null = null;
-  private ultimoQuadro = 0;
+  private ultimoQuadro: number | null = null;
+  private tempoQueSobrou = 0;
   private vista: Vista = { tx: 0, ty: 0, k: 1 };
   private tamanho = { ...TAMANHO_PADRAO };
   private nomes = SEM_NOMES;
@@ -195,6 +196,8 @@ class MotorDoGrafo implements AcoesDoPonto {
     const anterior = this.sim;
     this.sim = criarSimulacao(rede, { centro, inicio: anterior?.posicoes });
     anterior?.parar();
+    // Antes de mexer na vista, que já escolhe os nomes da rede nova.
+    this.esperaAte = rede.nos.length > REDE_GRANDE && !this.semAnimacao ? performance.now() + ESPERA_DOS_NOMES : 0;
     if (anterior) this.compensarDeslocamento(anterior.posicoes, this.sim.posicoes);
     this.rede = rede;
     this.seguir = true;
@@ -205,7 +208,6 @@ class MotorDoGrafo implements AcoesDoPonto {
       this.sim.passo(PASSOS_SEM_ANIMACAO);
       this.enquadrar();
     } else {
-      this.esperaAte = rede.nos.length > REDE_GRANDE ? performance.now() + ESPERA_DOS_NOMES : 0;
       if (!anterior) this.enquadrar();
       this.animar();
     }
@@ -230,6 +232,7 @@ class MotorDoGrafo implements AcoesDoPonto {
   desmontar() {
     if (this.quadro !== null) cancelAnimationFrame(this.quadro);
     this.quadro = null;
+    this.ultimoQuadro = null;
     this.limparSaida();
     if (this.relogioDosNomes !== null) clearTimeout(this.relogioDosNomes);
     this.relogioDosNomes = null;
@@ -247,8 +250,11 @@ class MotorDoGrafo implements AcoesDoPonto {
     this.quadro = null;
     const sim = this.sim;
     if (!sim) return;
-    const passos = Math.min(PASSOS_POR_QUADRO, Math.max(1, Math.round((agora - this.ultimoQuadro) / DURACAO_DO_PASSO)));
-    this.ultimoQuadro = agora;
+    const passos = this.passosAte(agora);
+    if (passos === 0) {
+      this.animar();
+      return;
+    }
     sim.passo(passos);
     if (this.seguir && !this.arrasto) {
       const quanto = 1 - 0.88 ** passos;
@@ -260,8 +266,20 @@ class MotorDoGrafo implements AcoesDoPonto {
       this.aplicarVista();
     }
     this.desenhar();
-    if (!sim.assentada()) this.animar();
+    if (sim.assentada()) this.ultimoQuadro = null;
+    else this.animar();
   };
+
+  /** Quantos passos a física deve desde o último quadro. Ao começar (ou recomeçar), um. */
+  private passosAte(agora: number): number {
+    const recomeco = this.ultimoQuadro === null;
+    const passou = recomeco ? DURACAO_DO_PASSO : agora - this.ultimoQuadro! + this.tempoQueSobrou;
+    const tempo = Math.min(passou, PASSOS_POR_QUADRO * DURACAO_DO_PASSO);
+    const passos = Math.max(0, Math.round(tempo / DURACAO_DO_PASSO));
+    this.ultimoQuadro = agora;
+    this.tempoQueSobrou = tempo - passos * DURACAO_DO_PASSO;
+    return passos;
+  }
 
   private assentar() {
     this.sim?.passo(PASSOS_SEM_ANIMACAO);
