@@ -287,6 +287,26 @@ describe("Grafo", () => {
     }
   });
 
+  it("num aparelho lento a espera dos nomes tem fim", () => {
+    window.matchMedia = matchMediaOriginal;
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => setTimeout(() => f(performance.now()), 200));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    try {
+      const nos = Array.from({ length: 50 }, (_, i) => no(`p${i}`, `Página ${i}`, "nota", 1));
+      const { container, unmount } = render(<Grafo {...props({ rede: { nos, arestas: [] } })} />);
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(container.querySelectorAll("text")).toHaveLength(0);
+      // Com 5 quadros por segundo, a rede ainda está longe de parar.
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(container.querySelectorAll("text").length).toBeGreaterThan(20);
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["o evento", "a promessa (Safari)"])("a letra do app chega depois da tela: os nomes são medidos de novo, por %s", async (caminho) => {
     let porLetra = 1;
     vi.stubGlobal("OffscreenCanvas", class {

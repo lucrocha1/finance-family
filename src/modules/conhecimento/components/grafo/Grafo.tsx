@@ -53,9 +53,15 @@ const TITULO_CURTO = 24;
 // Com a rede se mexendo, os nomes são escolhidos de novo algumas vezes por segundo, e não a cada quadro.
 const INTERVALO_DOS_NOMES = 120;
 const PASSOS_SEM_ANIMACAO = 300;
+// A física anda pelo relógio, 60 passos por segundo: num aparelho lento, que desenha menos quadros, cada um
+// vale mais passos, e a rede se arranja no mesmo tempo.
+const DURACAO_DO_PASSO = 1000 / 60;
+const PASSOS_POR_QUADRO = 4;
 // Com muitas páginas, os pontos trocam tanto de lugar ao começar que os nomes só piscariam: os que ainda não
 // estão na tela esperam.
 const REDE_GRANDE = 40;
+/** O máximo dessa espera: num aparelho muito lento a rede ainda demora a se arranjar. */
+const ESPERA_DOS_NOMES = 2500;
 const ARRASTO_MINIMO = 3;
 // Ir de um ponto ao vizinho não passa por "nada aceso" (a rede não pisca).
 const ATRASO_AO_SAIR = 60;
@@ -138,6 +144,7 @@ class MotorDoGrafo implements AcoesDoPonto {
   private sim: Simulacao | null = null;
   private rede: Rede = { nos: [], arestas: [] };
   private quadro: number | null = null;
+  private ultimoQuadro = 0;
   private vista: Vista = { tx: 0, ty: 0, k: 1 };
   private tamanho = { ...TAMANHO_PADRAO };
   private nomes = SEM_NOMES;
@@ -145,8 +152,8 @@ class MotorDoGrafo implements AcoesDoPonto {
   private regua = criarRegua();
   private fonte = "sans-serif";
   private ultimaEscolha = -Infinity;
-  /** Uma rede grande nova (ao abrir, ao trocar de modo ou de filtro) ainda se arranja. */
-  private arrumando = false;
+  /** Até quando esperar uma rede grande nova (ao abrir, ao trocar de modo ou de filtro) se arranjar. */
+  private esperaAte = 0;
   private relogioDosNomes: ReturnType<typeof setTimeout> | null = null;
   /** A vista acompanha a rede até a pessoa mexer nela (o compacto sempre acompanha). */
   private seguir = true;
@@ -198,7 +205,7 @@ class MotorDoGrafo implements AcoesDoPonto {
       this.sim.passo(PASSOS_SEM_ANIMACAO);
       this.enquadrar();
     } else {
-      this.arrumando = rede.nos.length > REDE_GRANDE;
+      this.esperaAte = rede.nos.length > REDE_GRANDE ? performance.now() + ESPERA_DOS_NOMES : 0;
       if (!anterior) this.enquadrar();
       this.animar();
     }
@@ -236,17 +243,20 @@ class MotorDoGrafo implements AcoesDoPonto {
     if (this.quadro === null) this.quadro = requestAnimationFrame(this.quadroSeguinte);
   }
 
-  private quadroSeguinte = () => {
+  private quadroSeguinte = (agora: number) => {
     this.quadro = null;
     const sim = this.sim;
     if (!sim) return;
-    sim.passo();
+    const passos = Math.min(PASSOS_POR_QUADRO, Math.max(1, Math.round((agora - this.ultimoQuadro) / DURACAO_DO_PASSO)));
+    this.ultimoQuadro = agora;
+    sim.passo(passos);
     if (this.seguir && !this.arrasto) {
+      const quanto = 1 - 0.88 ** passos;
       const alvo = this.enquadramento();
       const v = this.vista;
-      v.k += (alvo.k - v.k) * 0.12;
-      v.tx += (alvo.tx - v.tx) * 0.12;
-      v.ty += (alvo.ty - v.ty) * 0.12;
+      v.k += (alvo.k - v.k) * quanto;
+      v.tx += (alvo.tx - v.tx) * quanto;
+      v.ty += (alvo.ty - v.ty) * quanto;
       this.aplicarVista();
     }
     this.desenhar();
@@ -295,8 +305,9 @@ class MotorDoGrafo implements AcoesDoPonto {
     this.relogioDosNomes = null;
     const pos = this.sim?.posicoes;
     if (!pos) return;
-    if (this.sim?.calma()) this.arrumando = false;
+    if (this.sim?.calma()) this.esperaAte = 0;
     this.ultimaEscolha = performance.now();
+    const arrumando = this.ultimaEscolha < this.esperaAte;
     const { rede, selecionada, compacto } = this.props;
     const { tx, ty, k } = this.vista;
     const { w, h } = this.tamanho;
@@ -309,7 +320,7 @@ class MotorDoGrafo implements AcoesDoPonto {
       const inteiro = vez(no) < 3 || k >= ZOOM_TITULO_INTEIRO;
       const curto = tituloCurto(no.title);
       // No compacto só os acesos têm nome; os outros só ocupam o lugar do ponto.
-      const semNome = (compacto && !this.acesos?.has(no.id)) || (this.arrumando && vez(no) === 3 && !this.nomes.has(no.id));
+      const semNome = (compacto && !this.acesos?.has(no.id)) || (arrumando && vez(no) === 3 && !this.nomes.has(no.id));
       const textos = semNome ? [] : inteiro ? [no.title, curto] : [curto];
       const apagado = !!this.acesos && vez(no) === 3;
       pontos.push({ id: no.id, x: p.x * k, y: p.y * k, raio: bordaDoPonto(no, no.id === selecionada) * k, textos, sempre, apagado });
