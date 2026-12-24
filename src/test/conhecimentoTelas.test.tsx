@@ -235,12 +235,12 @@ describe("Grafo", () => {
     mockPaginas();
     localStorage.setItem("flow.conhecimento.grafo.modo", "ao-redor");
     renderizar();
-    expect(screen.getByText("Escolha uma página no grafo.")).toBeInTheDocument();
+    expect(screen.getByText("Escolha uma página no Second Brain.")).toBeInTheDocument();
     for (const t of ["Alfa", "Beta", "Gama", "Delta", "Curso X"]) expect(no(t)).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(no("Alfa")!);
     });
-    expect(screen.queryByText("Escolha uma página no grafo.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Escolha uma página no Second Brain.")).not.toBeInTheDocument();
     for (const t of ["Alfa", "Beta", "Curso X"]) expect(no(t)).toBeInTheDocument();
     expect(no("Gama")).not.toBeInTheDocument();
     expect(no("Delta")).not.toBeInTheDocument();
@@ -262,7 +262,7 @@ describe("Grafo", () => {
   it("a busca acende só o que combina", () => {
     mockPaginas();
     renderizar();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no grafo" }), { target: { value: "bet" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no Second Brain" }), { target: { value: "bet" } });
     expect(no("Beta")?.getAttribute("class")).toContain("brilho-dado");
     expect(no("Alfa")?.getAttribute("class")).toContain("opacity-20");
   });
@@ -270,7 +270,7 @@ describe("Grafo", () => {
   it("vazio", async () => {
     const api = mockPaginas({ paginas: [], links: [] });
     renderizar();
-    expect(screen.getByText("Nada no grafo ainda")).toBeInTheDocument();
+    expect(screen.getByText("Nada no Second Brain ainda")).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Novo conteúdo" }));
     });
@@ -367,12 +367,12 @@ describe("Grafo", () => {
     expect(screen.getByRole("complementary")).not.toHaveTextContent("Curso X");
   });
 
-  it("falha ao ler não parece um grafo vazio", () => confereFalhaAoLer(renderizar, "Nada no grafo ainda"));
+  it("falha ao ler não parece um grafo vazio", () => confereFalhaAoLer(renderizar, "Nada no Second Brain ainda"));
 
   it("carregando mostra o esqueleto", () => {
     mockPaginas({ loading: true });
     const { container } = renderizar();
-    expect(screen.queryByRole("group", { name: "Grafo das páginas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Second Brain" })).not.toBeInTheDocument();
     expect(container.querySelector(".animate-pulse")).not.toBeNull();
   });
 
@@ -1024,7 +1024,7 @@ describe("Página", () => {
     mockPagina();
     renderizar();
     expect(api.recarregar).not.toHaveBeenCalled();
-    const grafo = within(lateral()).getByRole("group", { name: "Grafo local" });
+    const grafo = within(lateral()).getByRole("group", { name: "Second Brain desta página" });
     await act(async () => {
       fireEvent.click(within(grafo).getByRole("button", { name: /^Beta,/ }));
     });
@@ -1088,7 +1088,7 @@ describe("Página", () => {
     fireEvent.click(within(aside).getByRole("button", { name: "Detalhe" }));
     expect(editorMock.irParaTitulo).toHaveBeenCalledWith(1);
     // Grafo local: a página e os vizinhos de 1 nível; clicar abre.
-    const grafo = within(aside).getByRole("group", { name: "Grafo local" });
+    const grafo = within(aside).getByRole("group", { name: "Second Brain desta página" });
     expect(within(grafo).getByRole("button", { name: /^Alfa,/ })).toBeInTheDocument();
     expect(within(grafo).queryByRole("button", { name: /^Gama,/ })).not.toBeInTheDocument();
     await act(async () => {

@@ -27,9 +27,9 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   },
   Conhecimento: {
     fase: 5,
-    excecoes: { Grafo: "pronto", Notas: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
+    excecoes: { "Second Brain": "pronto", Notas: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
     telas: [
-      ["Grafo", "/conhecimento/grafo"],
+      ["Second Brain", "/conhecimento/grafo"],
       ["Notas", "/conhecimento/notas"],
       ["Diário", "/conhecimento/diario"],
       ["Livros", "/conhecimento/livros"],

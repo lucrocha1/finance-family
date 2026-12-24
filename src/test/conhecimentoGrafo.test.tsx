@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { Grafo } from "@/modules/conhecimento/components/grafo/Grafo";
+import { createRef } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { Grafo, type ControlesDoGrafo } from "@/modules/conhecimento/components/grafo/Grafo";
 import { criarSimulacao } from "@/modules/conhecimento/components/grafo/simulacao";
 import type { No, Rede } from "@/modules/conhecimento/lib/rede";
 
@@ -196,6 +197,38 @@ describe("Grafo", () => {
     // Clique duplo abre.
     fireEvent.doubleClick(botao("Solta"));
     expect(onAbrir).toHaveBeenLastCalledWith("n9");
+  });
+
+  it("o nome não cresce com o zoom, e aproximar mostra os que não cabiam", () => {
+    vi.useFakeTimers();
+    try {
+      // Vinte notas ligadas à mesma: em volta dela não há lugar para vinte nomes compridos.
+      const nos = [no("m", "Meio", "nota", 20), ...Array.from({ length: 20 }, (_, i) => no(`v${i}`, `Vizinha número ${i}`, "nota", 1))];
+      const rede: Rede = { nos, arestas: nos.slice(1).map((n) => ({ de: "m", para: n.id })) };
+      const ref = createRef<ControlesDoGrafo>();
+      const { container } = render(<Grafo {...props({ rede })} ref={ref} />);
+      const camada = container.querySelector<SVGGElement>("svg > g")!;
+      const zoom = () => Number(/scale\(([\d.]+)\)/.exec(camada.getAttribute("transform")!)![1]);
+      const noTamanhoDaTela = () => zoom() * Number(camada.style.getPropertyValue("--tamanho-do-nome"));
+      const nomes = () => container.querySelectorAll("text").length;
+      const mexer = (direcao: 1 | -1, vezes: number) =>
+        act(() => {
+          for (let i = 0; i < vezes; i++) ref.current!.zoom(direcao);
+          vi.runOnlyPendingTimers();
+        });
+
+      expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
+      mexer(-1, 6);
+      const longe = nomes();
+      expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
+      expect(longe).toBeLessThan(nos.length);
+      expect(rotulo("Meio")).toBe("Meio"); // a mais ligada vem primeiro
+      mexer(1, 6);
+      expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
+      expect(nomes()).toBeGreaterThan(longe);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("título longo encurtado", () => {

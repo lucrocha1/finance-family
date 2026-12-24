@@ -240,6 +240,9 @@ incluindo `/conhecimento/notas/:id` e `/conhecimento/aprendizado/:id`.
 
 ### Grafo (`/conhecimento/grafo`)
 
+Desde 24/12/2026 a tela se chama **Second Brain** (pedido do Lucas). O endereço e os nomes no código continuam
+`grafo`, e o Ctrl+K também a acha por "Grafo".
+
 Como no mockup (`Main.dc.html`):
 
 ```
@@ -261,7 +264,10 @@ Grafo                         [Tudo | Ao redor da selecionada]  [1 | 2 níveis]
 - **Clicar** seleciona: a lateral fixa a página, com "Abrir", "Liga para" e "Citado em".
 - **Arrastar** um ponto move só ele, com a física; arrastar o fundo move a vista; a roda e a pinça dão
   zoom. Há os botões − + e centralizar.
-- Os títulos aparecem encurtados e se completam de perto, com zoom ou com o ponto aceso.
+- **Os nomes nunca se sobrepõem** (24/12/2026): têm sempre o mesmo tamanho na tela e só aparecem os que cabem,
+  embaixo, em cima ou ao lado do ponto. Sem espaço para todos, vêm antes o ponto sob o mouse e a selecionada
+  (sempre aparecem), os vizinhos acesos e depois as páginas com mais ligações. Aproximar mostra mais nomes. Eles
+  aparecem encurtados e se completam de perto ou com o ponto aceso.
 - Os **filtros por tipo** tiram os pontos e reorganizam a rede.
 - A **busca** acende as páginas cujo título bate (sem acento).
 - **Ao redor da selecionada**: só a página escolhida, no centro, e as ligações dela em 1 ou 2 níveis.
