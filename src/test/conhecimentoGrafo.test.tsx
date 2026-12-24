@@ -22,6 +22,19 @@ afterEach(() => {
   window.matchMedia = matchMediaOriginal;
 });
 
+/** Os passos que o grafo pediu à física, quadro a quadro. */
+const passosDados: number[] = [];
+vi.mock("@/modules/conhecimento/components/grafo/simulacao", async (original) => {
+  const real = await original<typeof import("@/modules/conhecimento/components/grafo/simulacao")>();
+  return {
+    ...real,
+    criarSimulacao: (...a: Parameters<typeof real.criarSimulacao>) => {
+      const sim = real.criarSimulacao(...a);
+      return { ...sim, passo: (n = 1) => (passosDados.push(n), sim.passo(n)) };
+    },
+  };
+});
+
 const LONGO = "Psicologia financeira aplicada";
 
 const no = (id: string, title: string, kind: No["kind"], ligacoes: number): No => ({ id, title, kind, ligacoes });
@@ -307,30 +320,33 @@ describe("Grafo", () => {
     }
   });
 
-  it("a rede se arranja no mesmo tempo com 15, 60 ou 120 quadros por segundo", () => {
+  it.each([15, 60, 120, 144])("com %s quadros por segundo, a física dá 60 passos por segundo e começa por um", (quadros) => {
     window.matchMedia = matchMediaOriginal;
-    const nos = Array.from({ length: 30 }, (_, i) => no(`p${i}`, `Página ${i}`, "nota", 1));
-    /** O tamanho da rede depois de meio segundo, ainda se abrindo. */
-    const tamanho = (quadros: number) => {
-      vi.useFakeTimers();
-      vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => setTimeout(() => f(performance.now()), 1000 / quadros));
-      vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
-      try {
-        const { container, unmount } = render(<Grafo {...props({ rede: { nos, arestas: [] } })} />);
-        act(() => void vi.advanceTimersByTime(500));
-        const longe = [...container.querySelectorAll("[role=button]")].map((g) => {
-          const [x, y] = /translate\((-?[\d.]+) (-?[\d.]+)\)/.exec(g.getAttribute("transform")!)!.slice(1).map(Number);
-          return Math.hypot(x, y);
-        });
-        unmount();
-        return Math.max(...longe);
-      } finally {
-        vi.unstubAllGlobals();
-        vi.useRealTimers();
-      }
-    };
-    const normal = tamanho(60);
-    for (const quadros of [15, 120]) expect(Math.abs(tamanho(quadros) / normal - 1), `${quadros} quadros`).toBeLessThan(0.08);
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => setTimeout(() => f(performance.now()), 1000 / quadros));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    try {
+      passosDados.length = 0;
+      const { rerender, unmount } = render(<Grafo {...props()} />);
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(passosDados[0]).toBe(1);
+      const total = passosDados.reduce((a, b) => a + b, 0);
+      expect(total).toBeGreaterThan(54);
+      expect(total).toBeLessThan(66);
+      // Parada há tempos, a rede recomeça também por um passo: sem salto.
+      act(() => void vi.advanceTimersByTime(20_000));
+      const ateParar = passosDados.length;
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(passosDados).toHaveLength(ateParar);
+      rerender(<Grafo {...props({ rede: { nos: [...REDE.nos, no("n8", "Nova", "nota", 0)], arestas: REDE.arestas } })} />);
+      act(() => void vi.advanceTimersByTime(300));
+      expect(passosDados.length).toBeGreaterThan(ateParar);
+      expect(passosDados[ateParar]).toBe(1);
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   it("num aparelho lento a espera dos nomes tem fim", () => {
