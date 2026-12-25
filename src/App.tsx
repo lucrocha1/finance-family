@@ -25,6 +25,7 @@ import ProjetosPage from "@/modules/tarefas/pages/Projetos.tsx";
 import ProjetoPage from "@/modules/tarefas/pages/Projeto.tsx";
 import { CronometroProvider } from "@/modules/habitos/hooks/useCronometro.tsx";
 import { SeloDoCronometro } from "@/modules/habitos/components/SeloDoCronometro.tsx";
+import { CofreProvider } from "@/modules/vida/hooks/useCofre.tsx";
 import HabitosPage from "@/modules/habitos/pages/Habitos.tsx";
 import MetricasPage from "@/modules/habitos/pages/Metricas.tsx";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
@@ -61,7 +62,9 @@ const App = () => (
                 <ProtectedRoute>
                   <FinancasEmSegundoPlano />
                   <CronometroProvider>
-                    <AppLayout menuExtra={(o) => <SeloDoCronometro {...o} />} />
+                    <CofreProvider>
+                      <AppLayout menuExtra={(o) => <SeloDoCronometro {...o} />} />
+                    </CofreProvider>
                   </CronometroProvider>
                 </ProtectedRoute>
               }
