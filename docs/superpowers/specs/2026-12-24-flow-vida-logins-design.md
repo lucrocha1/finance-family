@@ -288,8 +288,8 @@ Enquanto o app grava, um `version` diferente do lido para tudo: "O cofre mudou e
 - **Letras e números:** 20 caracteres com maiúscula, minúscula, número e símbolo (`-_!@#$%*`), pelo menos um de cada, sem
   os que se confundem (I, l, O, 0, 1).
 - Sorteio com `crypto.getRandomValues` e descarte (sem viés de resto de divisão). Começa em Palavras.
-- **Fraca:** menos de 12 caracteres, só números, está na lista curta de senhas comuns, ou contém o nome do serviço ou a
-  parte da conta antes do @ (com 4 letras ou mais).
+- **Fraca:** menos de 12 caracteres, só números, está na lista curta de senhas comuns, ou apoia-se no nome do serviço
+  ou na parte da conta antes do @ (com 4 letras ou mais: tirando ele, sobram menos de 12 caracteres).
 - **Repetida:** igual à de outro login. A comparação é feita no aparelho.
 - **Não avisar mais** grava `semAviso`: banco com senha de 6 números não tem como melhorar.
 
@@ -323,8 +323,7 @@ Enquanto o app grava, um `version` diferente do lido para tudo: "O cofre mudou e
 
 - `src/modules/vida/`: `pages/Logins.tsx`, `components/logins/`, `hooks/useCofre.tsx`, `hooks/useLogins.ts`,
   `lib/cofre.ts`, `lib/logins.ts`, `lib/loginsBanco.ts`, `lib/gerador.ts`, `lib/palavras.ts`, `lib/copiar.ts`.
-- `App.tsx` (rota e `CofreProvider`), `navigation.ts` (Logins vira `pronto`), `sw.ts`, `vercel.json`,
-  `src/integrations/supabase/types.ts`.
+- `App.tsx` (rota e `CofreProvider`), `navigation.ts` (Logins vira `pronto`), `sw.ts` e `vercel.json`.
 - `docs/roteiro.md` (a decisão "Senhas fora" e a linha da fase 8) e `CLAUDE.md` (módulo Vida, tabelas e a regra: nada do
   cofre em log, cache, armazenamento do aparelho ou integração).
 
