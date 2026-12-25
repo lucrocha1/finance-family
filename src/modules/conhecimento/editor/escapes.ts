@@ -226,6 +226,70 @@ export function lerNoItem<T>(sim: boolean, ler: () => T): T {
   }
 }
 
+/** Se a linha abre um código (o ```assim``` não abre), a cerca que o fecha: a mesma, com o mesmo tamanho ou maior. */
+export function cercaQueFecha(texto: string): RegExp | null {
+  const abre = /^(`{3,}(?!.*`)|~{3,})/.exec(texto);
+  return abre && new RegExp(`^${abre[1]}[~\`]*\\s*$`);
+}
+
+/** O bloco que junta a si as linhas de baixo, pelo começo dele. O comentário (`<!--`) e o `<?` terminam sozinhos. */
+type Regra = "blockquote" | "html" | "table";
+const REGRA_DO_BLOCO: Record<string, Regra> = { ">": "blockquote", "<": "html", "|": "table" };
+const COMECO_DO_BLOCO = /^ {0,3}(?!<[!?])([>|<])/;
+
+/** Quantas marcas de HTML a linha abre, menos as que ela fecha. */
+const marcasAbertas = (linha: string) =>
+  (linha.match(/<(?!(?:br|hr|img)\b)[a-z]/gi) ?? []).length - (linha.match(/<\/[a-z]/gi) ?? []).length;
+
+/**
+ * Onde começa a primeira linha com número ou letra colada embaixo do bloco, ou -1. No HTML, só depois que ele fecha as
+ * marcas e os códigos que abriu. No parágrafo a letra não conta: a gravação não põe barra nela (`J. Silva`). E da citação
+ * sai também a fórmula (`$$`), como sai da numerada.
+ */
+function ondeTermina(src: string, regra: Regra | "paragraph"): number {
+  let abertas = 0;
+  let cerca: RegExp | null = null;
+  for (let i = 0, fim; i < src.length; i = fim) {
+    fim = src.indexOf("\n", i) + 1 || src.length;
+    const linha = src.slice(i, fim);
+    const texto = linha.trim();
+    if (i > 0) {
+      if (texto === "") return -1;
+      const ehItem = lerMarcador(linha) && !(regra === "paragraph" && comecaComLetra(linha));
+      const ehFormula = regra === "blockquote" && texto.startsWith("$$");
+      if ((ehItem || ehFormula) && abertas <= 0 && !cerca) return i;
+    }
+    if (regra !== "html") continue;
+    abertas += marcasAbertas(texto);
+    cerca = cerca ? (cerca.test(texto) ? null : cerca) : cercaQueFecha(texto);
+  }
+  return -1;
+}
+
+let tokensDeCima: Token[] = [];
+const embaixoDeNumerada = () => noItem && tokensDeCima.some((token) => token.type === "list" && token.ordered);
+
+/**
+ * Num item, embaixo de uma numerada, a linha com número colada em outro bloco é outro item, como na leitura da
+ * numerada. O marked a leria como mais uma linha da citação, da tabela, do HTML ou do texto.
+ */
+const BLOCO_ANTES_DO_NUMERO: TokenizerExtension = {
+  name: "blocoAntesDoNumero",
+  level: "block",
+  // É por aqui que o marked sabe onde o parágrafo termina. No tópico (sem `top`) não há parágrafo, e procurar em cada
+  // linha dele sairia caro.
+  start(src) {
+    return this.lexer.state.top && embaixoDeNumerada() ? ondeTermina(src, "paragraph") : -1;
+  },
+  tokenizer(src, tokens) {
+    tokensDeCima = tokens;
+    const regra = REGRA_DO_BLOCO[COMECO_DO_BLOCO.exec(src)?.[1] ?? ""];
+    if (!regra || !embaixoDeNumerada()) return undefined;
+    const fim = ondeTermina(Lexer.rules.block.gfm[regra].exec(src)?.[0] ?? "", regra);
+    return fim === -1 ? undefined : this.lexer.options.tokenizer?.[regra](src.slice(0, fim));
+  },
+};
+
 /** A citação do marked: dentro dela é como na página, mesmo quando ela está num item. */
 function lerCitacao(this: Tokenizer, src: string) {
   return lerNoItem(false, () => Tokenizer.prototype.blockquote.call(this, src));
@@ -278,7 +342,7 @@ export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
     return escaparTexto(texto, pai?.type, realce);
   };
   gerente.instance.use({
-    extensions: [LISTA_COM_ITEM_VAZIO, DEFINICAO_REPETIDA],
+    extensions: [LISTA_COM_ITEM_VAZIO, DEFINICAO_REPETIDA, BLOCO_ANTES_DO_NUMERO],
     tokenizer: { list: lerLista, blockquote: lerCitacao },
   });
   // Por aqui o TipTap lê só o que está embaixo de uma tarefa emendada em tópicos.

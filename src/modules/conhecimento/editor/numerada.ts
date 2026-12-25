@@ -2,7 +2,7 @@ import type { MarkdownLexerConfiguration, MarkdownToken, MarkdownTokenizer } fro
 import { getListMarker, parseListMarker } from "@tiptap/extension-list";
 import { Lexer } from "marked";
 import { LINHA_DE_CITACAO } from "./FraseCitada";
-import { ALINHAMENTO_DE_TABELA, continuaComLetra, estaNoItem, lerMarcador } from "./escapes";
+import { ALINHAMENTO_DE_TABELA, cercaQueFecha, continuaComLetra, estaNoItem, lerMarcador } from "./escapes";
 
 // A leitura da lista numerada. O TipTap não usa a do marked: tem uma própria, que aceita "a." e "iv." e aninha
 // com 2 espaços. Esta aceita o mesmo, e decide pela coluna de que item é cada linha: o que está à direita do
@@ -38,12 +38,6 @@ const SAI_DO_ITEM = [TOPICO, CERCA, TITULO, FORMULA, DIVISORIA];
 
 /** O HTML que o marked aceita fora do recuo do item, em vez de continuar o texto dele. */
 export const HTML_SAI_DA_LISTA = /^ ?<(?:[a-z].*>|!--)/i;
-
-/** Se a linha abre um código (o ```assim``` não abre), a cerca que o fecha: a mesma, com o mesmo tamanho ou maior. */
-function cercaQueFecha(texto: string): RegExp | null {
-  const abre = /^(`{3,}(?!.*`)|~{3,})/.exec(texto);
-  return abre && new RegExp(`^${abre[1]}[~\`]*\\s*$`);
-}
 
 /** Na linha de baixo, termina um texto. O `---` não: ele o sublinharia, como num título (menos no texto do item). */
 function comecaBloco(texto: string): boolean {
@@ -84,10 +78,16 @@ function continua(itens: Item[], marcador: string): boolean {
 }
 
 /**
- * Põe a linha na lista: num item novo ou no último, que leva também as numeradas de dentro dele. Ou diz que não é dela.
- * Com `deDentro` (a lista está dentro de um item), a linha na coluna do marcador já é do item de cima.
+ * A linha que não está no conteúdo da numerada, mas antes desta coluna, pode ser do que há em volta dela. Na página, só a
+ * da margem. Num item, também a da coluna do marcador, que é dele; a 4 espaços, não: fora da lista ela viraria código.
+ * No item da numerada o recuo é tirado antes de ler, e qualquer uma pode.
  */
-function juntar(itens: Item[], linha: string, deDentro = false): boolean {
+const NA_PAGINA = 1;
+const NO_ITEM = 4;
+const NO_ITEM_DA_NUMERADA = Infinity;
+
+/** Põe a linha na lista: num item novo ou no último, que leva também as numeradas de dentro dele. Ou diz que não é dela. */
+function juntar(itens: Item[], linha: string, deFora: number): boolean {
   const atual = itens.at(-1);
   const coluna = colunaDe(linha);
   const texto = linha.trimStart();
@@ -100,9 +100,9 @@ function juntar(itens: Item[], linha: string, deDentro = false): boolean {
     return true;
   }
   if (!atual) return false;
-  const solta = texto !== "" && (deDentro ? !dentro : coluna === 0);
+  const solta = texto !== "" && !dentro && coluna < deFora;
   if (solta && (atual.depoisDeBranco || SAI_DO_ITEM.some((bloco) => bloco.test(texto)))) return false;
-  if (solta && deDentro && !atual.cerca) {
+  if (solta && deFora !== NA_PAGINA && !atual.cerca) {
     if (atual.semTexto || HTML_SAI_DA_LISTA.test(texto)) return false;
     if (texto.startsWith(">")) atual.citacaoDeCima ??= atual.linhas.length;
   }
@@ -132,7 +132,8 @@ function fechar(itens: Item[]): number {
 export function juntaAoUltimoItem(md: string, abaixo: string, deDentro = false): boolean {
   const itens: Item[] = [];
   const daLista = md.split("\n");
-  for (const linha of [...daLista, ...abaixo.split("\n")]) if (!juntar(itens, linha, deDentro)) break;
+  const deFora = deDentro ? NO_ITEM : NA_PAGINA;
+  for (const linha of [...daLista, ...abaixo.split("\n")]) if (!juntar(itens, linha, deFora)) break;
   return fechar(itens) > daLista.length;
 }
 
@@ -193,7 +194,7 @@ function lerBlocos(linhas: string[], conteudo: number, lexer: MarkdownLexerConfi
     if (lerMarcador(linha) && !maisFundo && !(cerca && coluna >= cerca.medida)) {
       lerOsDeCima();
       const itens: Item[] = [];
-      for (let fim = i; fim < linhas.length && juntar(itens, linhas[fim], true); ) fim++;
+      for (let fim = i; fim < linhas.length && juntar(itens, linhas[fim], NO_ITEM_DA_NUMERADA); ) fim++;
       i += fechar(itens) - 1;
       tokens.push(montarLista(itens, lexer));
       [cerca, terminou] = [null, true];
@@ -281,12 +282,13 @@ export const LEITURA_DA_NUMERADA: MarkdownTokenizer = {
   start: () => -1,
   tokenize(src, tokens, lexer) {
     if (continuaComLetra(src, tokens)) return undefined;
+    const deFora = estaNoItem() ? NO_ITEM : NA_PAGINA;
     // Só lê até onde a lista vai.
     const itens: Item[] = [];
     for (let inicio = 0, fim; inicio <= src.length; inicio = fim + 1) {
       fim = src.indexOf("\n", inicio);
       if (fim === -1) fim = src.length;
-      if (!juntar(itens, src.slice(inicio, fim), estaNoItem())) break;
+      if (!juntar(itens, src.slice(inicio, fim), deFora)) break;
     }
     return fechar(itens) ? montarLista(itens, lexer) : undefined;
   },
