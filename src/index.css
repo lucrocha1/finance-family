@@ -409,3 +409,22 @@
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+
+/* A folha do código de recuperação (Vida > Logins): só existe no papel. Com ela na página, imprimir mostra
+   só ela. */
+.folha-do-codigo {
+  display: none;
+}
+@media print {
+  body:has(> .folha-do-codigo) {
+    background: none;
+  }
+  body:has(> .folha-do-codigo) > :not(.folha-do-codigo) {
+    display: none !important;
+  }
+  body > .folha-do-codigo {
+    display: block;
+    padding: 2cm;
+    color: black;
+  }
+}
