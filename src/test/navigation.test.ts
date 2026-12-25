@@ -27,9 +27,9 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   },
   Conhecimento: {
     fase: 5,
-    excecoes: { Grafo: "pronto", Notas: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
+    excecoes: { "Second Brain": "pronto", Notas: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
     telas: [
-      ["Grafo", "/conhecimento/grafo"],
+      ["Second Brain", "/conhecimento/grafo"],
       ["Notas", "/conhecimento/notas"],
       ["Diário", "/conhecimento/diario"],
       ["Livros", "/conhecimento/livros"],
@@ -220,6 +220,10 @@ it("a página de um projeto tem o título da tela-mãe, Projetos", () => {
 it("o nome antigo de uma tela ainda acha ela", () => {
   expect(searchNavItems("dashboard")[0]?.item.label).toBe("Visão geral");
   expect(searchNavItems("Metas & Orçamento")[0]?.item.path).toBe("/goals");
+});
+
+it("quem ainda procura por Grafo acha o Second Brain", () => {
+  for (const busca of ["grafo", "second", "Rede"]) expect(searchNavItems(busca)[0]?.item.path).toBe("/conhecimento/grafo");
 });
 
 it("a busca não depende de caractere invisível no código", () => {

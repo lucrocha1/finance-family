@@ -126,7 +126,7 @@ const GrafoPage = () => {
     return (
       <EmptyState
         icon={Network}
-        title="Nada no grafo ainda"
+        title="Nada no Second Brain ainda"
         description="Crie páginas e ligue-as com [[títulos]] para ver a rede aparecer."
         action={
           <div className="flex flex-wrap justify-center gap-2">
@@ -180,8 +180,8 @@ const GrafoPage = () => {
             <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
             <Input
               type="search"
-              aria-label="Buscar no grafo"
-              placeholder="Buscar no grafo"
+              aria-label="Buscar no Second Brain"
+              placeholder="Buscar página"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               className="h-10 w-56 rounded-full border-white/9 bg-white/4 pl-9 pr-4 text-sm"
@@ -222,24 +222,27 @@ const GrafoPage = () => {
       </PageHeader>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-        <section aria-label="Grafo das páginas" className="glass-card relative min-h-[420px] min-w-0 flex-1 overflow-hidden">
+        <section aria-label="Second Brain" className="glass-card relative min-h-[420px] min-w-0 flex-1 overflow-hidden rounded-xl">
           {aoRedor && ativa === null && (
-            <p className="absolute left-4 top-3 z-10 text-xs text-muted-foreground">Escolha uma página no grafo.</p>
+            <p className="absolute left-4 top-3 z-10 text-xs text-muted-foreground">Escolha uma página no Second Brain.</p>
           )}
-          <Grafo
-            ref={controles}
-            rede={rede}
-            selecionada={ativa}
-            centro={aoRedor ? ativa : null}
-            destaque={destaque}
-            onSelecionar={escolher}
-            onPairar={setPairada}
-            onAbrir={(id) => {
-              const n = nosPorId.get(id);
-              if (n) navigate(caminhoDaPagina(n));
-            }}
-            aria-label="Grafo das páginas"
-          />
+          {/* No celular a altura vem do min-h, que não vale para o h-full do desenho: ele ocupa o painel por aqui. */}
+          <div className="absolute inset-0">
+            <Grafo
+              ref={controles}
+              rede={rede}
+              selecionada={ativa}
+              centro={aoRedor ? ativa : null}
+              destaque={destaque}
+              onSelecionar={escolher}
+              onPairar={setPairada}
+              onAbrir={(id) => {
+                const n = nosPorId.get(id);
+                if (n) navigate(caminhoDaPagina(n));
+              }}
+              aria-label="Second Brain"
+            />
+          </div>
         </section>
         <div className="flex min-h-0 flex-col lg:w-80 lg:shrink-0">
           <LateralDoGrafo

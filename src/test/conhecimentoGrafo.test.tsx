@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { Grafo } from "@/modules/conhecimento/components/grafo/Grafo";
+import { createRef } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Grafo, type ControlesDoGrafo } from "@/modules/conhecimento/components/grafo/Grafo";
 import { criarSimulacao } from "@/modules/conhecimento/components/grafo/simulacao";
 import type { No, Rede } from "@/modules/conhecimento/lib/rede";
 
@@ -19,6 +20,19 @@ beforeEach(() => {
 });
 afterEach(() => {
   window.matchMedia = matchMediaOriginal;
+});
+
+/** Os passos que o grafo pediu à física, quadro a quadro. */
+const passosDados: number[] = [];
+vi.mock("@/modules/conhecimento/components/grafo/simulacao", async (original) => {
+  const real = await original<typeof import("@/modules/conhecimento/components/grafo/simulacao")>();
+  return {
+    ...real,
+    criarSimulacao: (...a: Parameters<typeof real.criarSimulacao>) => {
+      const sim = real.criarSimulacao(...a);
+      return { ...sim, passo: (n = 1) => (passosDados.push(n), sim.passo(n)) };
+    },
+  };
 });
 
 const LONGO = "Psicologia financeira aplicada";
@@ -196,6 +210,184 @@ describe("Grafo", () => {
     // Clique duplo abre.
     fireEvent.doubleClick(botao("Solta"));
     expect(onAbrir).toHaveBeenLastCalledWith("n9");
+  });
+
+  it("o nome não cresce com o zoom, e aproximar mostra os que não cabiam", () => {
+    vi.useFakeTimers();
+    try {
+      // Vinte notas ligadas à mesma: em volta dela não há lugar para vinte nomes compridos.
+      const nos = [no("m", "Meio", "nota", 20), ...Array.from({ length: 20 }, (_, i) => no(`v${i}`, `Vizinha número ${i}`, "nota", 1))];
+      const rede: Rede = { nos, arestas: nos.slice(1).map((n) => ({ de: "m", para: n.id })) };
+      const ref = createRef<ControlesDoGrafo>();
+      const { container } = render(<Grafo {...props({ rede })} ref={ref} />);
+      const camada = container.querySelector<SVGGElement>("svg > g")!;
+      const zoom = () => Number(/scale\(([\d.]+)\)/.exec(camada.getAttribute("transform")!)![1]);
+      const noTamanhoDaTela = () => zoom() * Number(camada.style.getPropertyValue("--tamanho-do-nome"));
+      const nomes = () => container.querySelectorAll("text").length;
+      const grupoDoNome = () => botao("Meio").querySelector("text")!.parentElement!.style.transform;
+      const mexer = (direcao: 1 | -1, vezes: number) =>
+        act(() => {
+          for (let i = 0; i < vezes; i++) ref.current!.zoom(direcao);
+          vi.runOnlyPendingTimers();
+        });
+
+      expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
+      expect(grupoDoNome()).toContain("scale(var(--tamanho-do-nome");
+      mexer(-1, 6);
+      const longe = nomes();
+      expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
+      expect(longe).toBeLessThan(nos.length);
+      expect(rotulo("Meio")).toBe("Meio"); // a mais ligada vem primeiro
+      mexer(1, 6);
+      expect(noTamanhoDaTela()).toBeCloseTo(1, 2);
+      expect(nomes()).toBeGreaterThan(longe);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a selecionada mostra o nome mesmo sem espaço, e o nome começa depois do anel", () => {
+    vi.useFakeTimers();
+    try {
+      const nos = [no("m", "Meio", "nota", 30), ...Array.from({ length: 30 }, (_, i) => no(`v${i}`, `Vizinha número ${i}`, "nota", 1))];
+      const rede: Rede = { nos, arestas: nos.slice(1).map((n) => ({ de: "m", para: n.id })) };
+      const ref = createRef<ControlesDoGrafo>();
+      const { container, rerender } = render(<Grafo {...props({ rede })} ref={ref} />);
+      act(() => {
+        for (let i = 0; i < 12; i++) ref.current!.zoom(-1);
+        vi.runOnlyPendingTimers();
+      });
+      const semNome = nos.find((n) => rotulo(n.title) === null)!;
+      expect(semNome).toBeDefined();
+      rerender(<Grafo {...props({ rede, selecionada: semNome.id })} ref={ref} />);
+      expect(rotulo(semNome.title)).toBe(semNome.title);
+      const anel = Number(container.querySelector("circle.stroke-data")!.getAttribute("r"));
+      const grupo = botao(semNome.title).querySelector("text")!.parentElement!.style.transform;
+      const [x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(grupo)!.slice(1).map(Number);
+      expect(Math.abs(x) + Math.abs(y)).toBeCloseTo(anel, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("numa rede grande os nomes esperam ela se arranjar, e quem já tem nome não o perde", () => {
+    window.matchMedia = matchMediaOriginal; // com animação
+    vi.useFakeTimers();
+    try {
+      const nos = Array.from({ length: 50 }, (_, i) => no(`p${i}`, `Página ${i}`, "nota", 1));
+      const { container, rerender } = render(<Grafo {...props({ rede: { nos, arestas: [] } })} />);
+      const nomes = () => [...container.querySelectorAll("text")].map((t) => t.textContent);
+      const passar = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+      passar(600);
+      expect(nomes()).toEqual([]);
+      // O nome pedido não espera.
+      fireEvent.pointerEnter(botao("Página 7"));
+      expect(nomes()).toEqual(["Página 7"]);
+      fireEvent.pointerLeave(botao("Página 7"));
+      passar(4000);
+      const calmos = nomes();
+      expect(calmos.length).toBeGreaterThan(20);
+      // Chegam páginas com a tela aberta: a rede se arranja de novo, e só as novas esperam.
+      const novas = Array.from({ length: 10 }, (_, i) => no(`n${i}`, `Nova ${i}`, "nota", 1));
+      rerender(<Grafo {...props({ rede: { nos: [...nos, ...novas], arestas: [] } })} />);
+      passar(300);
+      expect(nomes().length).toBeGreaterThan(calmos.length / 2);
+      expect(nomes().some((n) => n?.startsWith("Nova"))).toBe(false);
+      passar(4000);
+      expect(nomes().some((n) => n?.startsWith("Nova"))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("páginas novas com a rede já parada também esperam para mostrar o nome", () => {
+    window.matchMedia = matchMediaOriginal;
+    vi.useFakeTimers();
+    try {
+      const nos = Array.from({ length: 50 }, (_, i) => no(`p${i}`, `Página ${i}`, "nota", 1));
+      const { container, rerender } = render(<Grafo {...props({ rede: { nos, arestas: [] } })} />);
+      act(() => void vi.advanceTimersByTime(9000));
+      const novas = Array.from({ length: 10 }, (_, i) => no(`n${i}`, `Nova ${i}`, "nota", 1));
+      const daNova = () => [...container.querySelectorAll("text")].filter((t) => t.textContent?.startsWith("Nova"));
+      rerender(<Grafo {...props({ rede: { nos: [...nos, ...novas], arestas: [] } })} />);
+      expect(daNova()).toHaveLength(0);
+      act(() => void vi.advanceTimersByTime(300));
+      expect(daNova()).toHaveLength(0);
+      act(() => void vi.advanceTimersByTime(4000));
+      expect(daNova().length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([15, 60, 120, 144])("com %s quadros por segundo, a física dá 60 passos por segundo e começa por um", (quadros) => {
+    window.matchMedia = matchMediaOriginal;
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => setTimeout(() => f(performance.now()), 1000 / quadros));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    try {
+      passosDados.length = 0;
+      const { rerender, unmount } = render(<Grafo {...props()} />);
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(passosDados[0]).toBe(1);
+      const total = passosDados.reduce((a, b) => a + b, 0);
+      expect(total).toBeGreaterThan(54);
+      expect(total).toBeLessThan(66);
+      // Parada há tempos, a rede recomeça também por um passo: sem salto.
+      act(() => void vi.advanceTimersByTime(20_000));
+      const ateParar = passosDados.length;
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(passosDados).toHaveLength(ateParar);
+      rerender(<Grafo {...props({ rede: { nos: [...REDE.nos, no("n8", "Nova", "nota", 0)], arestas: REDE.arestas } })} />);
+      act(() => void vi.advanceTimersByTime(300));
+      expect(passosDados.length).toBeGreaterThan(ateParar);
+      expect(passosDados[ateParar]).toBe(1);
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it("num aparelho lento a espera dos nomes tem fim", () => {
+    window.matchMedia = matchMediaOriginal;
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => setTimeout(() => f(performance.now()), 200));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    try {
+      const nos = Array.from({ length: 50 }, (_, i) => no(`p${i}`, `Página ${i}`, "nota", 1));
+      const { container, unmount } = render(<Grafo {...props({ rede: { nos, arestas: [] } })} />);
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(container.querySelectorAll("text")).toHaveLength(0);
+      // Com 5 quadros por segundo, a rede ainda está longe de parar.
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(container.querySelectorAll("text").length).toBeGreaterThan(20);
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["o evento", "a promessa (Safari)"])("a letra do app chega depois da tela: os nomes são medidos de novo, por %s", async (caminho) => {
+    let porLetra = 1;
+    vi.stubGlobal("OffscreenCanvas", class {
+      getContext = () => ({ font: "", measureText: (t: string) => ({ width: t.length * porLetra }) });
+    });
+    let pronta = () => {};
+    const letras = Object.assign(new EventTarget(), { ready: new Promise<void>((ok) => (pronta = ok)) });
+    Object.defineProperty(document, "fonts", { configurable: true, value: letras });
+    try {
+      const { container } = render(<Grafo {...props()} />);
+      expect(container.querySelectorAll("text")).toHaveLength(REDE.nos.length);
+      porLetra = 500; // mais largos que a tela: nenhum cabe
+      if (caminho === "o evento") letras.dispatchEvent(new Event("loadingdone"));
+      else pronta();
+      await waitFor(() => expect(container.querySelectorAll("text")).toHaveLength(0));
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(document, "fonts");
+    }
   });
 
   it("título longo encurtado", () => {

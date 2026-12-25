@@ -690,6 +690,7 @@ describe("A página da frase", () => {
     const medidas = { largura: 600, altura: 34 };
     let mudouDeTamanho: () => void;
     let fontes: EventTarget;
+    let fontesProntas: () => void;
     beforeEach(() => {
       Object.assign(medidas, { largura: 600, altura: 34 });
       vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(() => medidas.altura);
@@ -702,7 +703,7 @@ describe("A página da frase", () => {
         unobserve() {}
         disconnect() {}
       });
-      fontes = new EventTarget();
+      fontes = Object.assign(new EventTarget(), { ready: new Promise<void>((ok) => (fontesProntas = ok)) });
       Object.defineProperty(document, "fonts", { value: fontes, configurable: true });
     });
     afterEach(() => {
@@ -740,10 +741,11 @@ describe("A página da frase", () => {
       document.documentElement.scrollTop = 0;
     });
 
-    it("mede de novo quando a fonte chega depois do texto", async () => {
+    it.each(["o evento", "a promessa (Safari)"])("mede de novo quando a fonte chega depois do texto, por %s", async (caminho) => {
       abrir();
       medidas.altura = 68;
-      fontes.dispatchEvent(new Event("loadingdone"));
+      if (caminho === "o evento") fontes.dispatchEvent(new Event("loadingdone"));
+      else fontesProntas();
       await waitFor(() => expect(caixa().style.height).toBe("68px"));
     });
   });

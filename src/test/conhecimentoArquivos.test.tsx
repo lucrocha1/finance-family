@@ -174,6 +174,21 @@ describe("useArquivos", () => {
     expect(r).toBe(`flow-arquivo:${caminho}`);
   });
 
+  it("uma foto copiada de 12 MB sobe se couber depois de encolher, e avisa se não couber", async () => {
+    const { result } = renderHook(() => useArquivos());
+    const grande = new File(["a"], "image.png", { type: "image/png" });
+    Object.defineProperty(grande, "size", { value: 12_000_000 });
+    const enviar = () => act(async () => void (await result.current.enviar(grande)));
+    reduzir.mockResolvedValueOnce(new Blob(["x"], { type: "image/webp" }));
+    await enviar();
+    expect(db.upload).toHaveBeenCalledTimes(1);
+    expect(toastError).not.toHaveBeenCalled();
+    reduzir.mockResolvedValueOnce({ size: 6_000_000, type: "image/webp" });
+    await enviar();
+    expect(db.upload).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith("A imagem passa de 5 MB.");
+  });
+
   it("enviar com { avisar: false } devolve null sem toast em qualquer erro", async () => {
     const { result, rerender } = renderHook(() => useArquivos());
     const png = () => new File(["a"], "a.png", { type: "image/png" });
@@ -213,6 +228,9 @@ describe("decidirReducao", () => {
     expect(decidirReducao(1600, 900, "image/png", 1600)).toBeNull();
     expect(decidirReducao(3200, 1600, "image/jpeg", 1600)).toEqual({ largura: 1600, altura: 800 });
     expect(decidirReducao(1000, 4000, "image/jpeg", 1600)).toEqual({ largura: 400, altura: 1600 });
+    // Pequena no tamanho e pesada demais para guardar: regravada em WebP com o mesmo tamanho.
+    expect(decidirReducao(1500, 1500, "image/png", 1600, 6_000_000)).toEqual({ largura: 1500, altura: 1500 });
+    expect(decidirReducao(1500, 1500, "image/gif", 1600, 6_000_000)).toBeNull();
   });
 });
 

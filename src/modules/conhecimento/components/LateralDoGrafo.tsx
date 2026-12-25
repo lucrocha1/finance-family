@@ -43,7 +43,7 @@ function Lista({ titulo, itens, onSelecionar }: { titulo: string; itens: No[]; o
 // O lado do grafo: a página em destaque, o trecho dela e para onde ela leva.
 export function LateralDoGrafo({ no, previa, trecho, ligaPara, citadoEm, onSelecionar, onAbrir }: Props) {
   return (
-    <aside aria-label="Página em destaque" aria-live="polite" className="glass-card flex min-w-0 flex-col gap-3 overflow-y-auto p-4">
+    <aside aria-label="Página em destaque" aria-live="polite" className="glass-card flex rounded-xl min-w-0 flex-col gap-3 overflow-y-auto p-4">
       {no === null ? (
         <p className="text-sm text-muted-foreground">Passe o mouse ou escolha uma página para ver as ligações dela.</p>
       ) : (

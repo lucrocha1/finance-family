@@ -29,6 +29,7 @@ export function useAlturaDoTexto(campo: RefObject<HTMLTextAreaElement>, valor: s
     window.addEventListener("resize", ajustar);
     // O jsdom não tem as fontes nem o ResizeObserver.
     document.fonts?.addEventListener("loadingdone", ajustar);
+    void document.fonts?.ready.then(ajustar); // o Safari não avisa pelo evento
     let largura = el.clientWidth;
     let quadro = 0;
     const observador =

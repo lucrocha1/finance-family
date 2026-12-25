@@ -117,7 +117,7 @@ export function LateralDaPagina(props: Props) {
         </Secao>
       )}
 
-      <Secao key="grafo" titulo="Grafo local" recolhivel={recolhivel}>
+      <Secao key="grafo" titulo="Second Brain" recolhivel={recolhivel}>
         <div className="h-48 overflow-hidden rounded-lg">
           <Grafo
             compacto
@@ -126,7 +126,7 @@ export function LateralDaPagina(props: Props) {
             centro={centro}
             onSelecionar={abrirDoGrafo}
             onAbrir={abrirDoGrafo}
-            aria-label="Grafo local"
+            aria-label="Second Brain desta página"
           />
         </div>
       </Secao>

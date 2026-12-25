@@ -152,7 +152,7 @@ export const NAV_SPACES: NavSpace[] = [
     label: "Conhecimento",
     icon: Brain,
     items: [
-      pronto("Grafo", "/conhecimento/grafo", Waypoints, ["Rede", "Grafo de notas"]),
+      pronto("Second Brain", "/conhecimento/grafo", Waypoints, ["Grafo", "Rede"]),
       pronto("Notas", "/conhecimento/notas", NotebookPen),
       emBreve("Diário", "/conhecimento/diario", BookText, 5, [
         "Uma nota por dia, ligada à tela Hoje",

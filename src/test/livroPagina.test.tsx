@@ -251,8 +251,9 @@ describe("Página do livro", () => {
     const api = mockPagina(inteira({ ...LIVRO, cover: "flow-arquivo:u/velha.png" }));
     renderizar();
     const arquivo = new File(["x"], "capa.png", { type: "image/png" });
+    await clicar(screen.getByRole("button", { name: "Trocar capa" }));
     await act(async () => {
-      fireEvent.paste(screen.getByRole("button", { name: "Trocar capa" }), { clipboardData: { files: [arquivo], items: [], getData: () => "" } });
+      fireEvent.paste(screen.getByRole("textbox", { name: "Imagem ou link da imagem" }), { clipboardData: { files: [arquivo], items: [], getData: () => "" } });
     });
     expect(arquivos.enviar).toHaveBeenCalledWith(arquivo);
     expect(api.atualizar).toHaveBeenLastCalledWith({ cover: "flow-arquivo:u/nova.png" });

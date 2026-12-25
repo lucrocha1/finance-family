@@ -235,12 +235,12 @@ describe("Grafo", () => {
     mockPaginas();
     localStorage.setItem("flow.conhecimento.grafo.modo", "ao-redor");
     renderizar();
-    expect(screen.getByText("Escolha uma página no grafo.")).toBeInTheDocument();
+    expect(screen.getByText("Escolha uma página no Second Brain.")).toBeInTheDocument();
     for (const t of ["Alfa", "Beta", "Gama", "Delta", "Curso X"]) expect(no(t)).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(no("Alfa")!);
     });
-    expect(screen.queryByText("Escolha uma página no grafo.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Escolha uma página no Second Brain.")).not.toBeInTheDocument();
     for (const t of ["Alfa", "Beta", "Curso X"]) expect(no(t)).toBeInTheDocument();
     expect(no("Gama")).not.toBeInTheDocument();
     expect(no("Delta")).not.toBeInTheDocument();
@@ -262,7 +262,7 @@ describe("Grafo", () => {
   it("a busca acende só o que combina", () => {
     mockPaginas();
     renderizar();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no grafo" }), { target: { value: "bet" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no Second Brain" }), { target: { value: "bet" } });
     expect(no("Beta")?.getAttribute("class")).toContain("brilho-dado");
     expect(no("Alfa")?.getAttribute("class")).toContain("opacity-20");
   });
@@ -270,7 +270,7 @@ describe("Grafo", () => {
   it("vazio", async () => {
     const api = mockPaginas({ paginas: [], links: [] });
     renderizar();
-    expect(screen.getByText("Nada no grafo ainda")).toBeInTheDocument();
+    expect(screen.getByText("Nada no Second Brain ainda")).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Novo conteúdo" }));
     });
@@ -367,12 +367,12 @@ describe("Grafo", () => {
     expect(screen.getByRole("complementary")).not.toHaveTextContent("Curso X");
   });
 
-  it("falha ao ler não parece um grafo vazio", () => confereFalhaAoLer(renderizar, "Nada no grafo ainda"));
+  it("falha ao ler não parece um grafo vazio", () => confereFalhaAoLer(renderizar, "Nada no Second Brain ainda"));
 
   it("carregando mostra o esqueleto", () => {
     mockPaginas({ loading: true });
     const { container } = renderizar();
-    expect(screen.queryByRole("group", { name: "Grafo das páginas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Second Brain" })).not.toBeInTheDocument();
     expect(container.querySelector(".animate-pulse")).not.toBeNull();
   });
 
@@ -655,7 +655,7 @@ describe("Aprendizado", () => {
     expect(screen.getByRole("button", { name: "Dados · 2" })).toBeInTheDocument();
   });
 
-  it("capa tipográfica sem imagem e imagem com capa", () => {
+  it("capa com o ícone da fonte sem imagem, e a imagem quando tem", () => {
     const comCapa = pagina({ id: "k5", kind: "conteudo", title: "Com capa", source: "video", status: "quero", cover: "https://exemplo.com/c.png" });
     const noBanco = pagina({ id: "k6", kind: "conteudo", title: "Capa no banco", source: "curso", status: "quero", cover: "flow-arquivo:u/c.png" });
     mockPaginas({ paginas: [K1, comCapa, noBanco], links: [] });
@@ -665,12 +665,15 @@ describe("Aprendizado", () => {
     expect(imagens[0]).toHaveAttribute("src", "https://exemplo.com/c.png");
     // A capa pode ser um link de fora: o site de lá não fica sabendo de onde veio o pedido.
     expect(imagens[0]).toHaveAttribute("referrerpolicy", "no-referrer");
-    // Sem imagem (ou com ela ainda sem endereço) o título aparece escrito na capa.
-    expect(screen.getAllByText("Curso de SQL").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Capa no banco").length).toBeGreaterThan(0);
-    // Imagem que não carrega volta à capa tipográfica.
+    // Sem imagem (ou com ela ainda sem endereço) a capa mostra o ícone e o nome da fonte.
+    const capa = (titulo: RegExp) => screen.getByRole("link", { name: titulo }).querySelector(".aspect-video");
+    expect(capa(/Curso de SQL/)).toHaveTextContent("Curso");
+    expect(capa(/Capa no banco/)).toHaveTextContent("Curso");
+    expect(capa(/Com capa/)).toHaveTextContent("");
+    // Imagem que não carrega volta à capa sem imagem.
     fireEvent.error(imagens[0]);
     expect(container.querySelectorAll("img")).toHaveLength(0);
+    expect(capa(/Com capa/)).toHaveTextContent("Vídeo");
   });
 
   it("apagar assunto avisa quantas páginas", async () => {
@@ -734,6 +737,18 @@ describe("Aprendizado", () => {
     expect(subir.isConnected).toBe(true);
     fireEvent.click(subir);
     expect(api.reordenar).toHaveBeenCalledWith(["a2", "a1"]);
+  });
+
+  it("o título do cartão fica embaixo da capa, não por cima dela", () => {
+    const comCapa = pagina({ id: "k5", kind: "conteudo", title: "Com capa", source: "video", status: "quero", cover: "https://exemplo.com/c.png" });
+    const semCapa = pagina({ id: "k6", kind: "conteudo", title: "Sem capa", source: "curso", status: "quero" });
+    mockPaginas({ paginas: [comCapa, semCapa], links: [] });
+    renderizar();
+    for (const titulo of ["Com capa", "Sem capa"]) {
+      const cartao = screen.getByRole("link", { name: new RegExp(titulo) });
+      expect(within(cartao).getAllByText(titulo)).toHaveLength(1);
+      expect(cartao.querySelector(".aspect-video")).not.toHaveTextContent(titulo);
+    }
   });
 
   it("o cartão mostra as ligações e o status e a fonte entram no nome do link", () => {
@@ -1024,7 +1039,7 @@ describe("Página", () => {
     mockPagina();
     renderizar();
     expect(api.recarregar).not.toHaveBeenCalled();
-    const grafo = within(lateral()).getByRole("group", { name: "Grafo local" });
+    const grafo = within(lateral()).getByRole("group", { name: "Second Brain desta página" });
     await act(async () => {
       fireEvent.click(within(grafo).getByRole("button", { name: /^Beta,/ }));
     });
@@ -1088,7 +1103,7 @@ describe("Página", () => {
     fireEvent.click(within(aside).getByRole("button", { name: "Detalhe" }));
     expect(editorMock.irParaTitulo).toHaveBeenCalledWith(1);
     // Grafo local: a página e os vizinhos de 1 nível; clicar abre.
-    const grafo = within(aside).getByRole("group", { name: "Grafo local" });
+    const grafo = within(aside).getByRole("group", { name: "Second Brain desta página" });
     expect(within(grafo).getByRole("button", { name: /^Alfa,/ })).toBeInTheDocument();
     expect(within(grafo).queryByRole("button", { name: /^Gama,/ })).not.toBeInTheDocument();
     await act(async () => {
@@ -1212,13 +1227,14 @@ describe("Página", () => {
     expect(editor()).toHaveValue("versão nova");
   });
 
-  it("capa: colar uma imagem no botão envia e remover apaga o arquivo", async () => {
+  it("capa: colar uma imagem envia, e remover apaga o arquivo", async () => {
     const arquivos = mockArquivos();
     const api = mockPagina();
     const { unmount } = renderizar();
     const arquivo = new File(["x"], "capa.png", { type: "image/png" });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar capa" }));
     await act(async () => {
-      fireEvent.paste(screen.getByRole("button", { name: "Adicionar capa" }), {
+      fireEvent.paste(screen.getByRole("textbox", { name: "Imagem ou link da imagem" }), {
         clipboardData: { files: [arquivo], items: [], getData: () => "" },
       });
     });

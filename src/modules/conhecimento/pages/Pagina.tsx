@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileQuestion, ImagePlus, MoreHorizontal, TriangleAlert } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -29,6 +29,7 @@ import { CabecalhoDoLivro } from "../components/CabecalhoDoLivro";
 import { CamposDaPagina } from "../components/CamposDaPagina";
 import { Capa } from "../components/Capa";
 import { ConflitoDialog } from "../components/ConflitoDialog";
+import { EscolherCapa } from "../components/EscolherCapa";
 import { FrasesDaOrigem } from "../components/FrasesDaOrigem";
 import { LateralDaPagina } from "../components/LateralDaPagina";
 import { TituloDaPagina } from "../components/TituloDaPagina";
@@ -38,7 +39,7 @@ import { useAssuntos } from "../hooks/useAssuntos";
 import { useCitacoes } from "../hooks/useCitacoes";
 import { usePagina, type EstadoDaGravacao } from "../hooks/usePagina";
 import { usePaginas } from "../hooks/usePaginas";
-import { ehArquivo, TIPOS_DE_IMAGEM } from "../lib/arquivos";
+import { ehArquivo } from "../lib/arquivos";
 import { novaFrase, type DadosDaFrase } from "../lib/frases";
 import { erroNoTitulo, extrairLinks, normalizarTitulo } from "../lib/links";
 import { caminhoDaPagina, TELA_DO_TIPO, tipoDoEndereco } from "../lib/nomes";
@@ -76,22 +77,6 @@ function comEsta<T extends PaginaResumo>(paginas: T[], esta: T): T[] {
   return paginas.some((p) => p.id === esta.id) ? paginas.map((p) => (p.id === esta.id ? esta : p)) : [...paginas, esta];
 }
 
-/** A imagem colada (arquivo) ou, sem ela, um endereço https colado. */
-function imagemColada(e: ClipboardEvent<HTMLElement>): File | string | null {
-  const dados = e.clipboardData;
-  const arquivos = [
-    ...Array.from(dados.files ?? []),
-    ...Array.from(dados.items ?? [])
-      .filter((i) => i.kind === "file")
-      .map((i) => i.getAsFile())
-      .filter((f): f is File => f !== null),
-  ];
-  const imagem = arquivos.find((f) => f.type.startsWith("image/"));
-  if (imagem) return imagem;
-  const texto = dados.getData("text/plain").trim();
-  return /^https:\/\/\S+$/.test(texto) ? texto : null;
-}
-
 function Gravacao({ estado, onTentar }: { estado: EstadoDaGravacao; onTentar(): void }) {
   if (estado === "erro") {
     return (
@@ -126,7 +111,6 @@ const PaginaPage = () => {
   const { urlDe, enviar, apagar } = useArquivos();
   const citacoes = useCitacoes(pagina ? { id: pagina.id, title: pagina.title } : null);
   const comandos = useRef<ComandosDoEditor>(null);
-  const seletorDeCapa = useRef<HTMLInputElement>(null);
   const [capaOcupada, setCapaOcupada] = useState(false);
   const capaEmVoo = useRef(false);
   const [confirmando, setConfirmando] = useState(false);
@@ -268,7 +252,7 @@ const PaginaPage = () => {
     }
   };
 
-  // Capa nova (arquivo enviado ou endereço colado). A antiga, se era do armazenamento, sai de lá.
+  // Capa nova (o arquivo da imagem ou o link dela). A antiga, se era do armazenamento, sai de lá.
   const trocarCapa = (nova: File | string) =>
     mexerNaCapa(async () => {
       const dona = pid;
@@ -290,13 +274,6 @@ const PaginaPage = () => {
       if (!antiga) return;
       if ((await atualizar({ cover: null })) && ehArquivo(antiga)) await apagar(antiga);
     });
-
-  const colarNaCapa = (e: ClipboardEvent<HTMLElement>) => {
-    const nova = imagemColada(e);
-    if (!nova) return;
-    e.preventDefault();
-    void trocarCapa(nova);
-  };
 
   const ligarMencao = async (outra: string) => {
     const ok = await citacoes.ligar(outra);
@@ -367,7 +344,6 @@ const PaginaPage = () => {
   const citam = leuCitacoes ? citacoes.citadoEm.length : (citacoesPorTitulo.get(normalizarTitulo(titulo)) ?? 0);
   const conferido = leuCitacoes && !carregandoPaginas && !erroNasPaginas;
   const frasesDaqui = todas.filter((p) => p.source_note_id === pagina.id).length;
-  const escolherCapa = () => seletorDeCapa.current?.click();
   const tituloDaPagina = (
     <TituloDaPagina
       key={`titulo:${pagina.id}`}
@@ -396,16 +372,11 @@ const PaginaPage = () => {
           <div className="relative">
             <Capa pagina={pagina} urlDe={urlDe} tamanho="pagina" />
             <div className="absolute bottom-3 right-3 flex gap-2">
-              <button
-                type="button"
-                aria-label="Trocar capa"
-                disabled={capaOcupada}
-                onClick={escolherCapa}
-                onPaste={colarNaCapa}
-                className={BOTAO_NA_CAPA}
-              >
-                {capaOcupada ? "Enviando…" : "Trocar"}
-              </button>
+              <EscolherCapa key={pagina.id} onEscolher={(nova) => void trocarCapa(nova)}>
+                <button type="button" aria-label="Trocar capa" disabled={capaOcupada} className={BOTAO_NA_CAPA}>
+                  {capaOcupada ? "Enviando…" : "Trocar"}
+                </button>
+              </EscolherCapa>
               <button
                 type="button"
                 aria-label="Remover capa"
@@ -435,18 +406,18 @@ const PaginaPage = () => {
             </nav>
             <div className="ml-auto flex items-center gap-1.5">
               {!pagina.cover && capaNoTopo && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-3 text-xs text-muted-foreground"
-                  disabled={capaOcupada}
-                  onClick={escolherCapa}
-                  onPaste={colarNaCapa}
-                >
-                  <ImagePlus aria-hidden="true" />
-                  {capaOcupada ? "Enviando…" : "Adicionar capa"}
-                </Button>
+                <EscolherCapa key={pagina.id} onEscolher={(nova) => void trocarCapa(nova)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-3 text-xs text-muted-foreground"
+                    disabled={capaOcupada}
+                  >
+                    <ImagePlus aria-hidden="true" />
+                    {capaOcupada ? "Enviando…" : "Adicionar capa"}
+                  </Button>
+                </EscolherCapa>
               )}
               <Gravacao estado={estado} onTentar={() => void salvarAgora()} />
               <DropdownMenu>
@@ -471,19 +442,6 @@ const PaginaPage = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            {!frase && (
-              <input
-                ref={seletorDeCapa}
-                type="file"
-                accept={TIPOS_DE_IMAGEM.join(",")}
-                hidden
-                onChange={(e) => {
-                  const arquivo = e.target.files?.[0];
-                  e.target.value = "";
-                  if (arquivo) void trocarCapa(arquivo);
-                }}
-              />
-            )}
           </div>
 
           {livro ? (
@@ -492,8 +450,7 @@ const PaginaPage = () => {
               pagina={pagina}
               urlDe={urlDe}
               capaOcupada={capaOcupada}
-              onEscolherCapa={escolherCapa}
-              onColarCapa={colarNaCapa}
+              onEscolherCapa={(nova) => void trocarCapa(nova)}
               onRemoverCapa={() => void removerCapa()}
               onGravarAutor={(author) => atualizar({ author })}
               titulo={tituloDaPagina}

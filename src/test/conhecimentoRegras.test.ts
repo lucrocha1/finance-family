@@ -227,7 +227,9 @@ describe("youtube e arquivos", () => {
     expect(ehArquivo("https://x")).toBe(false);
     expect(caminhoDoArquivo("flow-arquivo:a/b.png")).toBe("a/b.png");
     expect(erroNaImagem({ type: "application/pdf", size: 1 })).toBe("Só imagens PNG, JPG, WebP ou GIF.");
-    expect(erroNaImagem({ type: "image/png", size: 6_000_000 })).toBe("A imagem passa de 5 MB.");
+    // Uma foto copiada chega em PNG, bem maior do que fica depois de encolher: o limite de 5 MB vale depois.
+    expect(erroNaImagem({ type: "image/png", size: 12_000_000 })).toBeNull();
+    expect(erroNaImagem({ type: "image/png", size: 32_000_000 })).toBe("A imagem passa de 30 MB.");
     expect(erroNaImagem({ type: "image/png", size: 1000 })).toBeNull();
   });
 });

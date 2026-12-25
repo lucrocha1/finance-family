@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { TIPO_LABEL } from "../../lib/nomes";
 import type { No, Rede } from "../../lib/rede";
 import type { TipoDePagina } from "../../lib/tipos";
+import { LUGARES, escolherNomes, type Nome, type PontoComNome } from "./nomes";
 import { criarSimulacao, raioDoPonto, type Simulacao } from "./simulacao";
 
 export type ControlesDoGrafo = {
@@ -40,38 +41,75 @@ export type PropsDoGrafo = {
 
 type Vista = { tx: number; ty: number; k: number };
 type Ponto2 = { x: number; y: number };
-type Faixa = "longe" | "normal" | "perto";
 type EstadoDoPonto = "normal" | "aceso" | "apagado";
 
 const ZOOM_MIN = 0.1;
 const ZOOM_MAX = 4;
 const PASSO_DO_ZOOM = 1.25;
-const ZOOM_TITULO_INTEIRO = 1.6;
-// De longe os títulos teriam menos de 6 px: somem (menos os acesos), como no Obsidian.
-const ZOOM_SEM_TITULOS = 0.5;
+/** Uma rede pequena ocupa a tela em vez de ficar no meio dela, mas sem pontos enormes. */
+const ZOOM_DO_ENQUADRAMENTO = 1.9;
+const ZOOM_TITULO_INTEIRO = 2.5;
 const TITULO_CURTO = 24;
+// Com a rede se mexendo, os nomes são escolhidos de novo algumas vezes por segundo, e não a cada quadro.
+const INTERVALO_DOS_NOMES = 120;
 const PASSOS_SEM_ANIMACAO = 300;
+// A física anda pelo relógio, 60 passos por segundo, para a rede se arranjar no mesmo tempo em qualquer tela: num
+// aparelho lento cada quadro vale mais passos, e numa tela de 120 Hz só um quadro em cada dois anda.
+const DURACAO_DO_PASSO = 1000 / 60;
+const PASSOS_POR_QUADRO = 4;
+// Com muitas páginas, os pontos trocam tanto de lugar ao começar que os nomes só piscariam: os que ainda não
+// estão na tela esperam.
+const REDE_GRANDE = 40;
+/** O máximo dessa espera: num aparelho muito lento a rede ainda demora a se arranjar. */
+const ESPERA_DOS_NOMES = 2500;
 const ARRASTO_MINIMO = 3;
 // Ir de um ponto ao vizinho não passa por "nada aceso" (a rede não pisca).
 const ATRASO_AO_SAIR = 60;
 // O jsdom não mede: sem layout, a vista usa este tamanho.
 const TAMANHO_PADRAO = { w: 800, h: 600 };
 
+/** O anel da selecionada, para fora da borda do ponto. O nome começa depois dele. */
+const ANEL = 4;
+
 const limitar = (k: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k));
-const faixaDoZoom = (k: number): Faixa => (k >= ZOOM_TITULO_INTEIRO ? "perto" : k < ZOOM_SEM_TITULOS ? "longe" : "normal");
 const tituloCurto = (t: string) => (t.length > TITULO_CURTO ? `${t.slice(0, TITULO_CURTO).trimEnd()}…` : t);
 const rotuloAcessivel = (no: No) =>
   `${no.title}, ${TIPO_LABEL[no.kind]}, ${no.ligacoes} ${no.ligacoes === 1 ? "ligação" : "ligações"}`;
 const movimentoReduzido = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const bordaDoPonto = (no: No, selecionado: boolean) => raioDoPonto(no) + (selecionado ? ANEL : 0);
 const posicao = (p: Ponto2) => `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`;
 
-function rotuloDo(no: No, estado: EstadoDoPonto, selecionado: boolean, faixa: Faixa, compacto: boolean): string | null {
-  if (compacto) return estado === "aceso" ? no.title : null;
-  if (estado === "aceso" || selecionado || faixa === "perto") return no.title;
-  if (faixa === "longe") return null;
-  return tituloCurto(no.title);
+type Nomes = ReadonlyMap<string, Nome>;
+const SEM_NOMES: Nomes = new Map();
+/** Os nomes novos, com o mesmo objeto de antes em quem não mudou: só esses pontos são desenhados de novo. */
+function reaproveitar(antes: Nomes, novos: Map<string, Nome>): Nomes {
+  let mudou = antes.size !== novos.size;
+  for (const [id, nome] of novos) {
+    const antigo = antes.get(id);
+    if (antigo?.texto === nome.texto && antigo.lugar === nome.lugar) novos.set(id, antigo);
+    else mudou = true;
+  }
+  return mudou ? novos : antes;
 }
+
+/** Mede o nome como ele sai na tela. Sem canvas (nos testes), uma média por letra. */
+function criarRegua(): (texto: string, fonte: string) => number {
+  const medidas = new Map<string, number>();
+  const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(1, 1).getContext("2d");
+  return (texto, fonte) => {
+    if (!ctx) return texto.length * 6.2;
+    let largura = medidas.get(texto);
+    if (largura === undefined) {
+      ctx.font = `11px ${fonte}`;
+      largura = ctx.measureText(texto).width;
+      medidas.set(texto, largura);
+    }
+    return largura;
+  };
+}
+
+type Avisos = { aceso(id: string | null): void; nomes(nomes: Nomes): void };
 
 type AcoesDoPonto = {
   registrar(id: string, el: SVGGElement | null): void;
@@ -87,13 +125,15 @@ type AcoesDoPonto = {
 
 /**
  * O que muda a cada quadro (posições, arestas, vista) vai direto ao DOM, sem passar pelo React:
- * com 1.000 páginas, o React só desenha de novo quando muda o aceso, a seleção, a busca ou a faixa
- * de zoom dos títulos.
+ * com 1.000 páginas, o React só desenha de novo quando muda o aceso, a seleção, a busca ou os nomes
+ * que cabem.
  */
 class MotorDoGrafo implements AcoesDoPonto {
   props: PropsDoGrafo;
+  /** Os pontos acesos agora (o que está sob o mouse e os vizinhos, ou a busca). */
+  acesos: ReadonlySet<string> | null = null;
   private readonly reduzido: boolean;
-  private readonly avisar: { aceso(id: string | null): void; faixa(f: Faixa): void };
+  private readonly avisar: Avisos;
 
   private svg: SVGSVGElement | null = null;
   private camada: SVGGElement | null = null;
@@ -104,9 +144,18 @@ class MotorDoGrafo implements AcoesDoPonto {
   private sim: Simulacao | null = null;
   private rede: Rede = { nos: [], arestas: [] };
   private quadro: number | null = null;
+  private ultimoQuadro: number | null = null;
+  private tempoQueSobrou = 0;
   private vista: Vista = { tx: 0, ty: 0, k: 1 };
   private tamanho = { ...TAMANHO_PADRAO };
-  private faixa: Faixa = "normal";
+  private nomes = SEM_NOMES;
+  private zoomDosNomes = 0;
+  private regua = criarRegua();
+  private fonte = "sans-serif";
+  private ultimaEscolha = -Infinity;
+  /** Até quando esperar uma rede grande nova (ao abrir, ao trocar de modo ou de filtro) se arranjar. */
+  private esperaAte = 0;
+  private relogioDosNomes: ReturnType<typeof setTimeout> | null = null;
   /** A vista acompanha a rede até a pessoa mexer nela (o compacto sempre acompanha). */
   private seguir = true;
 
@@ -117,11 +166,7 @@ class MotorDoGrafo implements AcoesDoPonto {
   private readonly ponteiros = new Map<number, Ponto2>();
   private toqueNoFundo: (Ponto2 & { moveu: boolean }) | null = null;
 
-  constructor(
-    props: PropsDoGrafo,
-    reduzido: boolean,
-    avisar: { aceso(id: string | null): void; faixa(f: Faixa): void },
-  ) {
+  constructor(props: PropsDoGrafo, reduzido: boolean, avisar: Avisos) {
     this.props = props;
     this.reduzido = reduzido;
     this.avisar = avisar;
@@ -151,6 +196,8 @@ class MotorDoGrafo implements AcoesDoPonto {
     const anterior = this.sim;
     this.sim = criarSimulacao(rede, { centro, inicio: anterior?.posicoes });
     anterior?.parar();
+    // Antes de mexer na vista, que já escolhe os nomes da rede nova.
+    this.esperaAte = rede.nos.length > REDE_GRANDE && !this.semAnimacao ? performance.now() + ESPERA_DOS_NOMES : 0;
     if (anterior) this.compensarDeslocamento(anterior.posicoes, this.sim.posicoes);
     this.rede = rede;
     this.seguir = true;
@@ -185,7 +232,10 @@ class MotorDoGrafo implements AcoesDoPonto {
   desmontar() {
     if (this.quadro !== null) cancelAnimationFrame(this.quadro);
     this.quadro = null;
+    this.ultimoQuadro = null;
     this.limparSaida();
+    if (this.relogioDosNomes !== null) clearTimeout(this.relogioDosNomes);
+    this.relogioDosNomes = null;
     this.sim?.parar();
     // Montar de novo (o StrictMode faz isso no desenvolvimento) começa do zero, como em produção.
     this.sim = null;
@@ -196,22 +246,40 @@ class MotorDoGrafo implements AcoesDoPonto {
     if (this.quadro === null) this.quadro = requestAnimationFrame(this.quadroSeguinte);
   }
 
-  private quadroSeguinte = () => {
+  private quadroSeguinte = (agora: number) => {
     this.quadro = null;
     const sim = this.sim;
     if (!sim) return;
-    sim.passo();
+    const passos = this.passosAte(agora);
+    if (passos === 0) {
+      this.animar();
+      return;
+    }
+    sim.passo(passos);
     if (this.seguir && !this.arrasto) {
+      const quanto = 1 - 0.88 ** passos;
       const alvo = this.enquadramento();
       const v = this.vista;
-      v.k += (alvo.k - v.k) * 0.12;
-      v.tx += (alvo.tx - v.tx) * 0.12;
-      v.ty += (alvo.ty - v.ty) * 0.12;
+      v.k += (alvo.k - v.k) * quanto;
+      v.tx += (alvo.tx - v.tx) * quanto;
+      v.ty += (alvo.ty - v.ty) * quanto;
       this.aplicarVista();
     }
     this.desenhar();
-    if (!sim.assentada()) this.animar();
+    if (sim.assentada()) this.ultimoQuadro = null;
+    else this.animar();
   };
+
+  /** Quantos passos a física deve desde o último quadro. Ao começar (ou recomeçar), um. */
+  private passosAte(agora: number): number {
+    const recomeco = this.ultimoQuadro === null;
+    const passou = recomeco ? DURACAO_DO_PASSO : agora - this.ultimoQuadro! + this.tempoQueSobrou;
+    const tempo = Math.min(passou, PASSOS_POR_QUADRO * DURACAO_DO_PASSO);
+    const passos = Math.max(0, Math.round(tempo / DURACAO_DO_PASSO));
+    this.ultimoQuadro = agora;
+    this.tempoQueSobrou = tempo - passos * DURACAO_DO_PASSO;
+    return passos;
+  }
 
   private assentar() {
     this.sim?.passo(PASSOS_SEM_ANIMACAO);
@@ -239,6 +307,48 @@ class MotorDoGrafo implements AcoesDoPonto {
       if (p) el.setAttribute("transform", posicao(p));
     }
     this.desenharLinhas();
+    this.pedirNomes();
+  }
+
+  private pedirNomes() {
+    if (this.relogioDosNomes !== null) return;
+    const espera = this.ultimaEscolha + INTERVALO_DOS_NOMES - performance.now();
+    if (espera <= 0) this.escolherNomes();
+    else this.relogioDosNomes = setTimeout(() => this.escolherNomes(), espera);
+  }
+
+  /** Os nomes que cabem agora. Vêm antes o ponto sob o mouse, a selecionada, os acesos e os mais ligados. */
+  escolherNomes() {
+    if (this.relogioDosNomes !== null) clearTimeout(this.relogioDosNomes);
+    this.relogioDosNomes = null;
+    const pos = this.sim?.posicoes;
+    if (!pos) return;
+    if (this.sim?.calma()) this.esperaAte = 0;
+    this.ultimaEscolha = performance.now();
+    const arrumando = this.ultimaEscolha < this.esperaAte;
+    const { rede, selecionada, compacto } = this.props;
+    const { tx, ty, k } = this.vista;
+    const { w, h } = this.tamanho;
+    const vez = ({ id }: No) => (id === this.pairado ? 0 : id === selecionada ? 1 : this.acesos?.has(id) ? 2 : 3);
+    const pontos: PontoComNome[] = [];
+    for (const no of [...rede.nos].sort((a, b) => vez(a) - vez(b) || b.ligacoes - a.ligacoes)) {
+      const p = pos.get(no.id);
+      if (!p) continue;
+      const sempre = vez(no) < 2;
+      const inteiro = vez(no) < 3 || k >= ZOOM_TITULO_INTEIRO;
+      const curto = tituloCurto(no.title);
+      // No compacto só os acesos têm nome; os outros só ocupam o lugar do ponto.
+      const semNome = (compacto && !this.acesos?.has(no.id)) || (arrumando && vez(no) === 3 && !this.nomes.has(no.id));
+      const textos = semNome ? [] : inteiro ? [no.title, curto] : [curto];
+      const apagado = !!this.acesos && vez(no) === 3;
+      pontos.push({ id: no.id, x: p.x * k, y: p.y * k, raio: bordaDoPonto(no, no.id === selecionada) * k, textos, sempre, apagado });
+    }
+    const area = { x0: -w / 2 - tx, x1: w / 2 - tx, y0: -h / 2 - ty, y1: h / 2 - ty };
+    const largura = (texto: string) => this.regua(texto, this.fonte);
+    const nomes = reaproveitar(this.nomes, escolherNomes(pontos, largura, this.nomes, area));
+    if (nomes === this.nomes) return;
+    this.nomes = nomes;
+    this.avisar.nomes(nomes);
   }
 
   private desenharLinhas() {
@@ -265,6 +375,15 @@ class MotorDoGrafo implements AcoesDoPonto {
   observarTamanho(): (() => void) | undefined {
     const svg = this.svg;
     if (!svg) return;
+    this.fonte = getComputedStyle(svg).fontFamily || this.fonte;
+    // A letra do app pode chegar depois da tela: os nomes foram medidos com outra.
+    const remedir = () => {
+      this.regua = criarRegua();
+      this.pedirNomes();
+    };
+    document.fonts?.addEventListener("loadingdone", remedir);
+    void document.fonts?.ready.then(remedir); // o Safari não avisa pelo evento
+    const desligar = () => document.fonts?.removeEventListener("loadingdone", remedir);
     const medir = () => {
       const r = svg.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) return;
@@ -273,10 +392,13 @@ class MotorDoGrafo implements AcoesDoPonto {
       else this.aplicarVista();
     };
     medir();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return desligar;
     const observador = new ResizeObserver(medir);
     observador.observe(svg);
-    return () => observador.disconnect();
+    return () => {
+      desligar();
+      observador.disconnect();
+    };
   }
 
   ouvirRoda(): (() => void) | undefined {
@@ -290,14 +412,12 @@ class MotorDoGrafo implements AcoesDoPonto {
     const { tx, ty, k } = this.vista;
     const { w, h } = this.tamanho;
     this.camada?.setAttribute("transform", `translate(${(w / 2 + tx).toFixed(1)} ${(h / 2 + ty).toFixed(1)}) scale(${k.toFixed(4)})`);
-    const faixa = faixaDoZoom(k);
-    if (faixa !== this.faixa) {
-      this.faixa = faixa;
-      this.avisar.faixa(faixa);
-    }
+    if (k !== this.zoomDosNomes) this.camada?.style.setProperty("--tamanho-do-nome", (1 / k).toFixed(4));
+    this.zoomDosNomes = k;
+    this.pedirNomes();
   }
 
-  /** A vista que mostra a rede inteira, sem passar do tamanho natural. */
+  /** A vista que mostra a rede inteira. */
   private enquadramento(): Vista {
     const pos = this.sim?.posicoes;
     if (!pos || pos.size === 0) return { tx: 0, ty: 0, k: 1 };
@@ -311,10 +431,19 @@ class MotorDoGrafo implements AcoesDoPonto {
       x1 = Math.max(x1, p.x);
       y1 = Math.max(y1, p.y);
     }
-    const folga = 24; // o ponto e o título em volta
-    const margem = this.props.compacto ? 12 : 32;
+    const folga = 24; // o ponto e um respiro em volta
+    const { compacto } = this.props;
     const { w, h } = this.tamanho;
-    const k = limitar(Math.min((w - 2 * margem) / (x1 - x0 + 2 * folga), (h - 2 * margem) / (y1 - y0 + 2 * folga), 1));
+    // Dos lados cabe metade de um nome, sem comer a tela do celular.
+    const margemX = compacto ? 12 : Math.min(72, w * 0.08);
+    const margemY = compacto ? 12 : 32;
+    const k = limitar(
+      Math.min(
+        (w - 2 * margemX) / (x1 - x0 + 2 * folga),
+        (h - 2 * margemY) / (y1 - y0 + 2 * folga),
+        compacto ? 1 : ZOOM_DO_ENQUADRAMENTO,
+      ),
+    );
     return { k, tx: (-(x0 + x1) / 2) * k, ty: (-(y0 + y1) / 2) * k };
   }
 
@@ -538,16 +667,18 @@ function Forma({ kind, r }: { kind: TipoDePagina; r: number }) {
 type PropsDoPonto = {
   no: No;
   estado: EstadoDoPonto;
-  rotulo: string | null;
+  nome: Nome | null;
   selecionado: boolean;
   acoes: AcoesDoPonto;
 };
 
-const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, rotulo, selecionado, acoes }: PropsDoPonto) {
+const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, nome, selecionado, acoes }: PropsDoPonto) {
   const { id } = no;
   const r = raioDoPonto(no);
   const registrar = useCallback((el: SVGGElement | null) => acoes.registrar(id, el), [acoes, id]);
   const aceso = estado === "aceso";
+  const lugar = nome && LUGARES[nome.lugar];
+  const borda = bordaDoPonto(no, selecionado);
   return (
     <g
       ref={registrar}
@@ -572,23 +703,27 @@ const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, rotulo, selecionad
       {/* Área de toque maior que o ponto. */}
       <circle r={Math.max(12, r + 6)} fill="transparent" />
       {selecionado && (
-        <circle r={r + 4} fill="none" strokeWidth={1.5} vectorEffect="non-scaling-stroke" className="stroke-data" />
+        <circle r={borda} fill="none" strokeWidth={1.5} vectorEffect="non-scaling-stroke" className="stroke-data" />
       )}
       <Forma kind={no.kind} r={r} />
-      {rotulo !== null && (
-        <text
-          y={r + 12}
-          textAnchor="middle"
-          paintOrder="stroke"
-          strokeWidth={3}
-          strokeLinejoin="round"
-          className={cn(
-            "pointer-events-none select-none stroke-background text-[11px]",
-            aceso || selecionado ? "fill-foreground" : "fill-muted-foreground",
-          )}
-        >
-          {rotulo}
-        </text>
+      {lugar && (
+        // Desfaz o zoom da camada: o nome não cresce nem encolhe com a rede.
+        <g style={{ transform: `translate(${lugar.dx * borda}px, ${lugar.dy * borda}px) scale(var(--tamanho-do-nome, 1))` }}>
+          <text
+            x={lugar.x}
+            y={lugar.y}
+            textAnchor={lugar.dx === 0 ? "middle" : lugar.dx === 1 ? "start" : "end"}
+            paintOrder="stroke"
+            strokeWidth={3}
+            strokeLinejoin="round"
+            className={cn(
+              "pointer-events-none select-none stroke-background text-[11px] animate-in fade-in-0 duration-200 motion-reduce:animate-none",
+              aceso || selecionado ? "fill-foreground" : "fill-muted-foreground",
+            )}
+          >
+            {nome.texto}
+          </text>
+        </g>
       )}
     </g>
   );
@@ -602,8 +737,8 @@ const PontoDoGrafo = memo(function PontoDoGrafo({ no, estado, rotulo, selecionad
 export const Grafo = forwardRef<ControlesDoGrafo, PropsDoGrafo>(function Grafo(props, ref) {
   const { rede, selecionada, centro = null, destaque, compacto = false } = props;
   const [aceso, setAceso] = useState<string | null>(null);
-  const [faixa, setFaixa] = useState<Faixa>("normal");
-  const [motor] = useState(() => new MotorDoGrafo(props, movimentoReduzido(), { aceso: setAceso, faixa: setFaixa }));
+  const [nomes, setNomes] = useState(SEM_NOMES);
+  const [motor] = useState(() => new MotorDoGrafo(props, movimentoReduzido(), { aceso: setAceso, nomes: setNomes }));
   motor.props = props;
 
   // A física recomeça só quando muda a forma da rede (pontos, tipos, ligações) ou o centro,
@@ -646,6 +781,10 @@ export const Grafo = forwardRef<ControlesDoGrafo, PropsDoGrafo>(function Grafo(p
     if (aceso !== null && ids.has(aceso)) return new Set([aceso, ...(vizinhos.get(aceso) ?? [])]);
     return destaque ?? null;
   }, [aceso, ids, vizinhos, destaque]);
+  motor.acesos = acesos;
+
+  // Antes de pintar: o nome do ponto sob o mouse aparece junto com o brilho.
+  useLayoutEffect(() => motor.escolherNomes(), [motor, acesos, selecionada, compacto, rede]);
 
   return (
     <svg
@@ -684,7 +823,7 @@ export const Grafo = forwardRef<ControlesDoGrafo, PropsDoGrafo>(function Grafo(p
               no={no}
               estado={estado}
               selecionado={selecionado}
-              rotulo={rotuloDo(no, estado, selecionado, faixa, compacto)}
+              nome={nomes.get(no.id) ?? null}
               acoes={motor}
             />
           );
