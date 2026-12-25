@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/sonner";
 import { CofreProvider, useCofre } from "@/modules/vida/hooks/useCofre";
 import { useLogins } from "@/modules/vida/hooks/useLogins";
-import { abrirComSenha, cifrarLogin, decifrarLogin, type ConteudoDoLogin, type SessaoDoCofre } from "@/modules/vida/lib/cofre";
+import { SegredoErrado, abrirComSenha, cifrarLogin, decifrarLogin, trocarSenha, type ConteudoDoLogin, type SessaoDoCofre } from "@/modules/vida/lib/cofre";
 import { banco } from "./vidaBancoFalso";
 import { CONTEUDO_FIXO, LOGIN_FIXO, REGISTRO_FIXO, SENHA_FIXA } from "./vidaCofreFixo";
 
@@ -108,7 +108,7 @@ describe("ler", () => {
     banco.falhar["logins.select"] = "500";
     const r = await montar();
     banco.falhar = {};
-    let lendo: Promise<void>;
+    let lendo: Promise<unknown>;
     act(() => void (lendo = r.result.current.api.recarregar()));
     expect(r.result.current.api).toMatchObject({ carregando: true, erro: false });
     await act(() => lendo);
@@ -138,12 +138,13 @@ describe("gravar", () => {
   it("criar: vai cifrado, volta aberto, e nada secreto sai em claro", async () => {
     const r = await montar();
     await destravar(r);
-    let id: string | null = null;
-    await act(async () => void (id = await r.result.current.api.criar(NOVO, true)));
-    const linha = banco.logins.find((l) => l.id === id)!;
+    let saida: string | undefined;
+    await act(async () => void (saida = await r.result.current.api.criar(ID2, NOVO, true)));
+    expect(saida).toBe("ok");
+    const linha = banco.logins.find((l) => l.id === ID2)!;
     expect(linha).toMatchObject({ name: "Netflix", site: "https://netflix.com", favorite: true, vault_id: REGISTRO_FIXO.id, version: 1 });
     expect(await decifrarLogin(linha as Parameters<typeof decifrarLogin>[0], sessao)).toEqual(NOVO);
-    expect(r.result.current.api.logins.find((l) => l.id === id)).toMatchObject({ conteudo: NOVO, favorito: true });
+    expect(r.result.current.api.logins.find((l) => l.id === ID2)).toMatchObject({ conteudo: NOVO, favorito: true });
     const mandado = JSON.stringify(banco.enviados);
     for (const t of ["conta-secreta", "senha-secreta", "anterior-secreta", "etapa-secreta", "dono-secreto", "nota-secreta"]) expect(mandado).not.toContain(t);
   });
@@ -174,16 +175,16 @@ describe("gravar", () => {
   it("trancou no meio da gravação: não grava com a chave que já não vale na tela", async () => {
     const r = await montar();
     act(() => r.result.current.cofre.trancar());
-    let id: string | null = "x";
-    await act(async () => void (id = await r.result.current.api.criar(NOVO, false)));
-    expect(id).toBeNull();
+    let saida: string | undefined;
+    await act(async () => void (saida = await r.result.current.api.criar(ID2, NOVO, false)));
+    expect(saida).toBe("erro");
     expect(banco.enviados).toHaveLength(0);
   });
 
   it("notas grandes demais: explica e não grava", async () => {
     const r = await montar();
     await destravar(r);
-    await act(async () => void (await r.result.current.api.criar({ ...NOVO, notas: "é".repeat(5_000) }, false)));
+    await act(async () => void (await r.result.current.api.criar(ID2, { ...NOVO, notas: "é".repeat(5_000) }, false)));
     expect(toast.error).toHaveBeenCalledWith("As notas estão grandes demais.");
     expect(banco.enviados).toHaveLength(0);
   });
@@ -192,7 +193,7 @@ describe("gravar", () => {
     const r = await montar();
     await destravar(r);
     banco.falhar["logins.insert"] = "23503";
-    await act(async () => void (await r.result.current.api.criar(NOVO, false)));
+    await act(async () => void (await r.result.current.api.criar(ID2, NOVO, false)));
     expect(r.result.current.cofre.sessao).toBeNull();
   });
 
@@ -265,5 +266,137 @@ describe("o cofre", () => {
     expect(r.result.current.api).toMatchObject({ cofre: null, logins: [] });
     expect(r.result.current.cofre.sessao).toBeNull();
     expect(toast.info).not.toHaveBeenCalled();
+  });
+});
+
+// No iPhone, trocar de app corta o pedido: o banco pode ter gravado e a tela não ficar sabendo.
+describe("o banco gravou e a resposta se perdeu", () => {
+  const { version: _v, ...semVersao } = REGISTRO_FIXO;
+  const CAMPOS = { recovery_wrapped_key: "b".repeat(64), recovery_iv: "b".repeat(16) };
+  const semRede = () => (banco.falhar = { "vaults.select": "sem rede" });
+  type Api = Awaited<ReturnType<typeof montar>>["result"]["current"]["api"];
+  const chamar = async <T,>(r: Awaited<ReturnType<typeof montar>>, fazer: (api: Api) => Promise<T>) => {
+    let saida!: T;
+    await act(async () => void (saida = await fazer(r.result.current.api)));
+    return saida;
+  };
+
+  it("criar o cofre: relê, vê que é o mesmo e abre", async () => {
+    banco.zerar();
+    const r = await montar();
+    banco.perder["vaults.insert"] = 1;
+    expect(await chamar(r, (api) => api.criarCofre(semVersao, sessao))).toBe("ok");
+    expect(r.result.current.api.cofre?.id).toBe(REGISTRO_FIXO.id);
+    expect(r.result.current.cofre.sessao).toBe(sessao);
+  });
+
+  it("criar o cofre sem conseguir reler: não se sabe; de novo, com rede, é o mesmo cofre", async () => {
+    banco.zerar();
+    const r = await montar();
+    banco.perder["vaults.insert"] = 1;
+    semRede();
+    expect(await chamar(r, (api) => api.criarCofre(semVersao, sessao))).toBe("incerto");
+    expect(r.result.current.cofre.sessao).toBeNull();
+    banco.falhar = {};
+    expect(await chamar(r, (api) => api.criarCofre(semVersao, sessao))).toBe("ok");
+    expect(banco.vaults).toHaveLength(1);
+    expect(r.result.current.cofre.sessao).toBe(sessao);
+  });
+
+  it("a rede caiu antes de chegar no banco: diz que não gravou", async () => {
+    banco.zerar();
+    const r = await montar();
+    banco.naoChegar["vaults.insert"] = 1;
+    expect(await chamar(r, (api) => api.criarCofre(semVersao, sessao))).toBe("erro");
+    banco.vaults = [{ ...REGISTRO_FIXO }];
+    banco.naoChegar["vaults.update"] = 1;
+    expect(await chamar(r, (api) => api.mudarCofre(REGISTRO_FIXO, CAMPOS))).toBe("erro");
+  });
+
+  it("mudar o cofre: relê, vê o que mandou e dá como feito", async () => {
+    const r = await montar();
+    banco.perder["vaults.update"] = 1;
+    expect(await chamar(r, (api) => api.mudarCofre(REGISTRO_FIXO, CAMPOS))).toBe("ok");
+    expect(r.result.current.api.cofre).toMatchObject({ ...CAMPOS, version: 2 });
+  });
+
+  it("mudar o cofre sem conseguir reler: não se sabe; de novo, com rede, vale a primeira", async () => {
+    const r = await montar();
+    banco.perder["vaults.update"] = 1;
+    semRede();
+    expect(await chamar(r, (api) => api.mudarCofre(REGISTRO_FIXO, CAMPOS))).toBe("incerto");
+    banco.falhar = {};
+    expect(await chamar(r, (api) => api.mudarCofre(REGISTRO_FIXO, CAMPOS))).toBe("ok");
+    expect(banco.vaults[0].version).toBe(2);
+  });
+
+  it("o banco recusou a mudança: erro, e o antigo continua", async () => {
+    const r = await montar();
+    banco.falhar["vaults.update"] = "500";
+    expect(await chamar(r, (api) => api.mudarCofre(REGISTRO_FIXO, CAMPOS))).toBe("erro");
+    expect(r.result.current.api.cofre?.version).toBe(1);
+  });
+
+  it("criar um login: um só, já na lista", async () => {
+    const r = await montar();
+    await destravar(r);
+    banco.perder["logins.insert"] = 1;
+    expect(await chamar(r, (api) => api.criar(ID2, NOVO, false))).toBe("ok");
+    expect(banco.logins).toHaveLength(2);
+    expect(r.result.current.api.logins.find((l) => l.id === ID2)?.conteudo).toEqual(NOVO);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("criar um login sem conseguir reler: salvar de novo não faz outro, e vale o que está no formulário", async () => {
+    const r = await montar();
+    await destravar(r);
+    banco.perder["logins.insert"] = 1;
+    semRede();
+    expect(await chamar(r, (api) => api.criar(ID2, NOVO, false))).toBe("erro");
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    banco.falhar = {};
+    expect(await chamar(r, (api) => api.criar(ID2, { ...NOVO, notas: "mudei antes de tentar de novo" }, false))).toBe("ok");
+    expect(banco.logins).toHaveLength(2);
+    const linha = banco.logins.find((l) => l.id === ID2)!;
+    expect((await decifrarLogin(linha as Parameters<typeof decifrarLogin>[0], sessao)).notas).toBe("mudei antes de tentar de novo");
+  });
+
+  it("salvar um login: dá como feito; e a segunda tentativa não culpa outro aparelho", async () => {
+    const r = await montar();
+    await destravar(r);
+    banco.perder["logins.update"] = 1;
+    expect(await chamar(r, (api) => api.salvar(LOGIN_FIXO.id, 3, { ...CONTEUDO_FIXO, notas: "um" }, false))).toBe("ok");
+    expect(doFixo(r)).toMatchObject({ version: 4, conteudo: { notas: "um" } });
+    banco.perder["logins.update"] = 1;
+    semRede();
+    expect(await chamar(r, (api) => api.salvar(LOGIN_FIXO.id, 4, { ...CONTEUDO_FIXO, notas: "dois" }, false))).toBe("erro");
+    banco.falhar = {};
+    expect(await chamar(r, (api) => api.salvar(LOGIN_FIXO.id, 4, { ...CONTEUDO_FIXO, notas: "três" }, false))).toBe("ok");
+    expect(await decifrarLogin(banco.logins[0] as Parameters<typeof decifrarLogin>[0], sessao)).toMatchObject({ notas: "três" });
+  });
+});
+
+describe("a senha do cofre mudou em outro aparelho, com esta tela parada", () => {
+  const NOVA = "varanda pinho sereno lagoa";
+
+  it("a senha nova abre, e a errada continua errada", async () => {
+    const r = await montar();
+    banco.vaults = [{ ...REGISTRO_FIXO, ...(await trocarSenha(SENHA_FIXA, NOVA, REGISTRO_FIXO)), version: 2 }];
+    let aberta: SessaoDoCofre | undefined;
+    await act(async () => void (aberta = await r.result.current.api.usarCofre((c) => abrirComSenha(NOVA, c))));
+    expect(aberta?.cofreId).toBe(REGISTRO_FIXO.id);
+    expect(r.result.current.api.cofre?.version).toBe(2);
+    let falha: unknown;
+    await act(async () => void (await r.result.current.api.usarCofre((c) => abrirComSenha("errada errada errada", c)).catch((e) => (falha = e))));
+    expect(falha).toBeInstanceOf(SegredoErrado);
+  });
+
+  it("nada mudou: tenta uma vez só", async () => {
+    const r = await montar();
+    const usar = vi.fn(async () => {
+      throw new SegredoErrado("Senha do cofre errada.");
+    });
+    await act(async () => void (await r.result.current.api.usarCofre(usar).catch(() => {})));
+    expect(usar).toHaveBeenCalledTimes(1);
   });
 });

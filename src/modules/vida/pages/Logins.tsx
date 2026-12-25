@@ -118,11 +118,11 @@ const LoginsPage = () => {
       <Cortina />
       {janela?.tipo === "criar" && <JanelaCriarCofre onFechar={fecharJanela} criarCofre={api.criarCofre} />}
       {cofre && janela?.tipo === "recuperar" && (
-        <JanelaRecuperar onFechar={fecharJanela} cofre={cofre} mudarCofre={api.mudarCofre} onApagar={() => setJanela({ tipo: "apagar" })} />
+        <JanelaRecuperar onFechar={fecharJanela} usarCofre={api.usarCofre} mudarCofre={api.mudarCofre} onApagar={() => setJanela({ tipo: "apagar" })} />
       )}
       {cofre && janela?.tipo === "apagar" && <JanelaApagarCofre onFechar={fecharJanela} quantos={logins.length} apagarCofre={api.apagarCofre} />}
-      {cofre && sessao && janela?.tipo === "trocar" && <JanelaTrocarSenha onFechar={fecharJanela} cofre={cofre} mudarCofre={api.mudarCofre} />}
-      {cofre && sessao && janela?.tipo === "outro" && <JanelaOutroCodigo onFechar={fecharJanela} cofre={cofre} mudarCofre={api.mudarCofre} />}
+      {cofre && sessao && janela?.tipo === "trocar" && <JanelaTrocarSenha onFechar={fecharJanela} usarCofre={api.usarCofre} mudarCofre={api.mudarCofre} />}
+      {cofre && sessao && janela?.tipo === "outro" && <JanelaOutroCodigo onFechar={fecharJanela} usarCofre={api.usarCofre} mudarCofre={api.mudarCofre} />}
       {aberto && (janela?.tipo === "novo" || janela?.tipo === "editar") && (
         <JanelaLogin
           key={janela.tipo === "editar" ? janela.id : "novo"}
@@ -162,7 +162,7 @@ const LoginsPage = () => {
   return (
     <div className="space-y-4">
       <BarraDoCofre
-        cofre={cofre}
+        usarCofre={api.usarCofre}
         campo={campoDaSenha}
         onEsqueci={() => setJanela({ tipo: "recuperar" })}
         onAcao={(tipo) => setJanela({ tipo })}

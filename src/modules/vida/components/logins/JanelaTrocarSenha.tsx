@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
+import { avisarEFicar, useAvisoSeSumir } from "../../hooks/useAvisoSeSumir";
 import { useCofre } from "../../hooks/useCofre";
 import type { UseLogins } from "../../hooks/useLogins";
 import { useSenhaNova } from "../../hooks/useSenhaNova";
@@ -11,13 +12,15 @@ import { CampoDaSenhaDoCofre, UsuarioDoCofre } from "./CampoDaSenhaDoCofre";
 import { CamposDaSenhaNova } from "./CamposDaSenhaNova";
 import { Janela } from "./Janela";
 
+const DUVIDA = "A conexão caiu, e não dá para saber qual senha do cofre vale. Se a nova não abrir, use a antiga.";
+
 export const JanelaTrocarSenha = ({
   onFechar,
-  cofre,
+  usarCofre,
   mudarCofre,
 }: {
   onFechar: () => void;
-  cofre: RegistroDoCofre;
+  usarCofre: UseLogins["usarCofre"];
   mudarCofre: UseLogins["mudarCofre"];
 }) => {
   const { trancarOutras } = useCofre();
@@ -26,24 +29,39 @@ export const JanelaTrocarSenha = ({
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
+  const [incerto, setIncerto] = useState(false);
+  // A troca que já foi mandada: se a resposta se perdeu, tentar de novo confere a mesma, em vez de fazer outra.
+  const mandada = useRef<{ atual: string; senha: string; base: RegistroDoCofre; campos: CamposDaSenha } | null>(null);
+  const saida = useAvisoSeSumir(incerto && !ocupado ? DUVIDA : null);
+
   const trocar = async (e: FormEvent) => {
     e.preventDefault();
     const senha = ocupado ? null : nova.conferir();
     if (!senha) return;
     setOcupado(true);
     try {
-      let campos: CamposDaSenha;
-      try {
-        campos = await trocarSenha(atual, senha, cofre);
-      } catch (x) {
-        return setErro(mensagemDoErro(x));
+      let troca = mandada.current;
+      if (troca?.atual !== atual || troca.senha !== senha) {
+        try {
+          troca = await usarCofre(async (base) => ({ atual, senha, base, campos: await trocarSenha(atual, senha, base) }));
+        } catch (x) {
+          return setErro(mensagemDoErro(x));
+        }
+        mandada.current = troca;
       }
-      const r = await mudarCofre(cofre, campos);
-      if (!avisarMudanca(r)) return;
+      const r = await mudarCofre(troca.base, troca.campos);
+      avisarMudanca(r);
       if (r === "ok") {
         trancarOutras();
         toast.success("Senha do cofre trocada. O código de recuperação continua valendo.");
       }
+      if (saida.sumiu()) {
+        if (r === "incerto") avisarEFicar(DUVIDA);
+        return;
+      }
+      setIncerto(r === "incerto");
+      if (r === "erro" || r === "incerto") return;
+      saida.decidir();
       onFechar();
     } finally {
       setOcupado(false);
@@ -51,7 +69,7 @@ export const JanelaTrocarSenha = ({
   };
 
   return (
-    <Janela titulo="Trocar a senha do cofre" descricao="Os logins não mudam, e o código de recuperação continua valendo." onFechar={onFechar}>
+    <Janela titulo="Trocar a senha do cofre" descricao="Os logins não mudam, e o código de recuperação continua valendo." onFechar={() => !ocupado && onFechar()}>
       <form onSubmit={(e) => void trocar(e)} className="grid grid-cols-1 gap-4">
         <UsuarioDoCofre />
         <CampoDaSenhaDoCofre
@@ -66,8 +84,14 @@ export const JanelaTrocarSenha = ({
           erro={erro}
         />
         <CamposDaSenhaNova rotulo="Senha nova do cofre" nova={nova} />
+        {incerto && (
+          <p role="alert" className="text-sm text-warning">
+            A conexão caiu, e não dá para saber qual senha vale, a nova ou a antiga. Tente de novo para conferir.
+          </p>
+        )}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onFechar}>
+          {/* Trocando, cancelar não cancelaria: a mudança já está indo para o banco. */}
+          <Button type="button" variant="ghost" disabled={ocupado} onClick={onFechar}>
             Cancelar
           </Button>
           <Button type="submit" disabled={ocupado}>

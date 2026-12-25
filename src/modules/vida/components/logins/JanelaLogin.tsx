@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { format } from "date-fns";
 import { Copy, Eye, EyeOff, Star } from "lucide-react";
 
@@ -8,11 +9,12 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { useAoEsconder } from "../../hooks/useAoEsconder";
+import { avisarEFicar, useAvisoSeSumir } from "../../hooks/useAvisoSeSumir";
 import type { UseLogins } from "../../hooks/useLogins";
 import type { JeitoDeEntrar } from "../../lib/cofre";
 import { copiarSegredo } from "../../lib/copiar";
 import { gerarCaracteres, gerarPalavras } from "../../lib/gerador";
-import { NOME_MAXIMO, SITE_MAXIMO, montarConteudo, situacaoDaSenha, type CamposDoLogin, type LoginNaTela, type ProblemasDoLogin } from "../../lib/logins";
+import { montarConteudo, situacaoDaSenha, type CamposDoLogin, type LoginNaTela, type ProblemasDoLogin } from "../../lib/logins";
 import { CampoSecreto } from "./CampoSecreto";
 import { Janela, Pergunta } from "./Janela";
 
@@ -32,6 +34,7 @@ const ENTRA: { value: JeitoDeEntrar; label: string }[] = [
   { value: "outro", label: "Outro" },
 ];
 const GERAR: Record<TipoDeSenha, () => string> = { palavras: gerarPalavras, caracteres: gerarCaracteres };
+const PERDIDO = "O login que você estava preenchendo não foi salvo.";
 const ROTULO = "block text-xs font-medium text-muted-foreground";
 
 const Campo = ({ rotulo, erro, dica, children }: { rotulo: string; erro?: string; dica?: string; children: (id: string, texto?: string) => ReactNode }) => {
@@ -72,6 +75,8 @@ export const JanelaLogin = ({
   // De onde o formulário saiu: uma releitura com ele aberto não muda o que foi digitado.
   const [base] = useState(login);
   const [inicial] = useState(() => doLogin(login));
+  // Um por formulário, não por tentativa: se a resposta se perder, salvar de novo não cria outro.
+  const [idNovo] = useState(() => crypto.randomUUID());
   const [f, setF] = useState(inicial);
   const [problemas, setProblemas] = useState<ProblemasDoLogin>({});
   const [mostrar, setMostrar] = useState(!base);
@@ -81,6 +86,7 @@ export const JanelaLogin = ({
   const [perguntando, setPerguntando] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const ocupado = useRef(false);
+  const formulario = useRef<HTMLFormElement>(null);
   useAoEsconder(() => setMostrar(false));
 
   const mudar = (campos: Partial<Formulario>) => {
@@ -104,27 +110,47 @@ export const JanelaLogin = ({
   };
 
   const sujo = JSON.stringify(f) !== JSON.stringify(inicial);
+  // Ele pode já ter usado no site a senha que só estava aqui.
+  const saida = useAvisoSeSumir(sujo && !salvando ? PERDIDO : null);
+  const descartar = () => {
+    saida.decidir();
+    onFechar();
+  };
   const fechar = () => {
     if (ocupado.current) return;
     if (sujo) setPerguntando(true);
     else onFechar();
+  };
+  const copiar = () => {
+    const salva = f.senha === base?.conteudo?.senha;
+    void copiarSegredo(f.senha, salva ? "Senha copiada." : "Senha copiada. Salve o login antes de usar no site.");
   };
 
   /** `sobre` é o login por cima do qual grava; sem ele, cria um. */
   const gravar = async (sobre: LoginNaTela | undefined) => {
     if (ocupado.current) return;
     const { favorito, ...campos } = f;
-    const r = montarConteudo(campos, sobre?.conteudo ?? null, format(new Date(), "yyyy-MM-dd"));
-    if ("problemas" in r) return setProblemas(r.problemas);
+    // Sem `sobre` mas com `base`, ele foi excluído em outro aparelho: a senha de antes ainda vale guardar.
+    const r = montarConteudo(campos, sobre?.conteudo ?? base?.conteudo ?? null, format(new Date(), "yyyy-MM-dd"));
+    if ("problemas" in r) {
+      // Já na tela, para levar ao primeiro campo com problema: no celular ele pode estar fora da vista.
+      flushSync(() => setProblemas(r.problemas));
+      return formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    }
     // O ref, e não o estado: o segundo toque chega antes do próximo desenho.
     ocupado.current = true;
     setSalvando(true);
-    const feito = sobre ? await salvar(sobre.id, sobre.version, r.conteudo, favorito) : (await criar(r.conteudo, favorito)) ? "ok" : "erro";
+    const feito = await (sobre ? salvar(sobre.id, sobre.version, r.conteudo, favorito) : criar(idNovo, r.conteudo, favorito));
     ocupado.current = false;
+    if (feito === "ok") toast.success("Login salvo.");
+    if (saida.sumiu()) {
+      if (feito !== "ok") avisarEFicar(PERDIDO);
+      return;
+    }
     setSalvando(false);
     if (feito === "conflito") setConflito(true);
     if (feito !== "ok") return;
-    toast.success("Login salvo.");
+    saida.decidir();
     onSalvo();
   };
 
@@ -141,6 +167,7 @@ export const JanelaLogin = ({
         onFechar={fechar}
       >
         <form
+          ref={formulario}
           autoComplete="off"
           noValidate
           onSubmit={(e: FormEvent) => {
@@ -157,7 +184,6 @@ export const JanelaLogin = ({
                   aria-describedby={texto}
                   aria-invalid={!!problemas.nome}
                   value={f.nome}
-                  maxLength={NOME_MAXIMO}
                   autoFocus={!base}
                   onChange={(e) => mudar({ nome: e.target.value })}
                   {...semNavegador}
@@ -171,7 +197,6 @@ export const JanelaLogin = ({
                   aria-describedby={texto}
                   aria-invalid={!!problemas.site}
                   value={f.site}
-                  maxLength={SITE_MAXIMO}
                   inputMode="url"
                   autoCapitalize="none"
                   placeholder="netflix.com"
@@ -181,13 +206,13 @@ export const JanelaLogin = ({
               )}
             </Campo>
           </div>
-          <Campo rotulo="Conta" dica="E-mail, usuário ou CPF: o que você digita para entrar.">
+          <Campo rotulo="Conta" erro={problemas.conta} dica="E-mail, usuário ou CPF: o que você digita para entrar.">
             {(id, texto) => (
               <Input
                 id={id}
                 aria-describedby={texto}
+                aria-invalid={!!problemas.conta}
                 value={f.conta}
-                maxLength={200}
                 autoCapitalize="none"
                 onChange={(e) => mudar({ conta: e.target.value })}
                 {...semNavegador}
@@ -232,7 +257,7 @@ export const JanelaLogin = ({
                           disabled={!f.senha}
                           className="h-8 w-8 text-muted-foreground"
                           aria-label="Copiar a senha digitada"
-                          onClick={() => void copiarSegredo(f.senha, "Senha copiada.")}
+                          onClick={copiar}
                         >
                           <Copy />
                         </Button>
@@ -260,24 +285,26 @@ export const JanelaLogin = ({
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Campo rotulo="Código de duas etapas (opcional)">
-              {(id) => (
+            <Campo rotulo="Código de duas etapas (opcional)" erro={problemas.duasEtapas}>
+              {(id, texto) => (
                 <Input
                   id={id}
+                  aria-describedby={texto}
+                  aria-invalid={!!problemas.duasEtapas}
                   value={f.duasEtapas}
-                  maxLength={200}
                   placeholder="Onde chega: SMS, app…"
                   onChange={(e) => mudar({ duasEtapas: e.target.value })}
                   {...semNavegador}
                 />
               )}
             </Campo>
-            <Campo rotulo="De quem é a conta (opcional)">
-              {(id) => (
+            <Campo rotulo="De quem é a conta (opcional)" erro={problemas.deQuem}>
+              {(id, texto) => (
                 <Input
                   id={id}
+                  aria-describedby={texto}
+                  aria-invalid={!!problemas.deQuem}
                   value={f.deQuem}
-                  maxLength={80}
                   placeholder="Minha"
                   onChange={(e) => mudar({ deQuem: e.target.value })}
                   {...semNavegador}
@@ -285,12 +312,13 @@ export const JanelaLogin = ({
               )}
             </Campo>
           </div>
-          <Campo rotulo="Notas secretas (opcional)">
-            {(id) => (
+          <Campo rotulo="Notas secretas (opcional)" erro={problemas.notas}>
+            {(id, texto) => (
               <Textarea
                 id={id}
+                aria-describedby={texto}
+                aria-invalid={!!problemas.notas}
                 value={f.notas}
-                maxLength={4000}
                 rows={3}
                 placeholder="Códigos de reserva, PIN, resposta de segurança"
                 onChange={(e) => mudar({ notas: e.target.value })}
@@ -310,7 +338,7 @@ export const JanelaLogin = ({
                 <Button type="button" size="sm" disabled={salvando || (!!login && !login.conteudo && !login.falhou)} onClick={() => void gravar(login)}>
                   {login ? "Salvar por cima" : "Salvar como novo"}
                 </Button>
-                <Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onFechar}>
+                <Button type="button" size="sm" variant="outline" disabled={salvando} onClick={descartar}>
                   {login ? "Descartar e ver o atual" : "Descartar"}
                 </Button>
               </div>
@@ -337,7 +365,7 @@ export const JanelaLogin = ({
           texto="O que você digitou ainda não foi salvo."
           acao="Descartar"
           onVoltar={() => setPerguntando(false)}
-          onConfirmar={onFechar}
+          onConfirmar={descartar}
         />
       )}
     </>

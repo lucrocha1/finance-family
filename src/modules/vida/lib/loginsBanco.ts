@@ -23,11 +23,15 @@ const COLUNAS_LOGIN = "id, name, site, favorite, content, content_iv, version, l
 
 /** O código do Postgres quando o banco recusa ("" se nem chegou nele). */
 type Falha = { erro: string };
-const falha = (error: { code?: string } | null): Falha => ({ erro: error?.code ?? "" });
+const falha = (error: { code?: string } | null): Falha => ({ erro: error?.code ?? SEM_RESPOSTA });
 export const JA_EXISTE = "23505";
 export const SEM_COFRE = "23503";
+/** A conexão caiu: o pedido pode não ter chegado, ou o banco gravou e a resposta se perdeu. */
+export const SEM_RESPOSTA = "";
 
-export async function lerTudo(): Promise<{ cofre: RegistroDoCofre | null; linhas: LinhaDoLogin[] } | Falha> {
+export type Lido = { cofre: RegistroDoCofre | null; linhas: LinhaDoLogin[] };
+
+export async function lerTudo(): Promise<Lido | Falha> {
   const [cofre, linhas] = await Promise.all([
     supabase.from("vaults").select(COLUNAS_COFRE).maybeSingle(),
     supabase.from("logins").select(COLUNAS_LOGIN),

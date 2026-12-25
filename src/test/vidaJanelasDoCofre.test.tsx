@@ -1,4 +1,4 @@
-import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/sonner";
@@ -9,7 +9,7 @@ import { JanelaOutroCodigo } from "@/modules/vida/components/logins/JanelaOutroC
 import { JanelaRecuperar } from "@/modules/vida/components/logins/JanelaRecuperar";
 import { JanelaTrocarSenha } from "@/modules/vida/components/logins/JanelaTrocarSenha";
 import { useCofre } from "@/modules/vida/hooks/useCofre";
-import { abrirComSenha, conferirCodigo } from "@/modules/vida/lib/cofre";
+import { abrirComSenha, conferirCodigo, type RegistroDoCofre } from "@/modules/vida/lib/cofre";
 import { CODIGO_FIXO, REGISTRO_FIXO, SENHA_FIXA } from "./vidaCofreFixo";
 
 // Criar, recuperar, trocar a senha, gerar outro código e apagar o cofre, com a criptografia de verdade.
@@ -24,6 +24,13 @@ vi.mock("@/lib/pwa", () => ({ isIosDevice: vi.fn(() => false), isStandalonePwa: 
 const cofreApi = { sessao: null, abrir: vi.fn(), trancar: vi.fn(), trancarAqui: vi.fn(), trancarOutras: vi.fn() };
 const onFechar = vi.fn();
 const NOVA = "varanda pinho sereno lagoa";
+/** A gravação terminou e a janela responde de novo. */
+const respondeu = () => waitFor(() => expect(screen.getByRole("button", { name: "Já guardei" })).toBeEnabled());
+const usarCofre = <T,>(usar: (c: RegistroDoCofre) => Promise<T>) => usar(REGISTRO_FIXO);
+type Mudou = "ok" | "conflito" | "erro" | "incerto";
+/** Os avisos que ficam até a pessoa fechar. */
+const avisosFixos = () =>
+  vi.mocked(toast.info).mock.calls.filter(([, o]) => o?.duration === Infinity).map(([t]) => t);
 
 const digitar = (rotulo: string | RegExp, valor: string) => fireEvent.change(screen.getByLabelText(rotulo), { target: { value: valor } });
 const clicar = (nome: string | RegExp) => fireEvent.click(screen.getByRole("button", { name: nome }));
@@ -42,7 +49,7 @@ beforeEach(() => {
 });
 
 describe("criar o cofre", () => {
-  const criarCofre = vi.fn(async () => "ok" as "ok" | "existe" | "erro");
+  const criarCofre = vi.fn(async () => "ok" as "ok" | "existe" | "erro" | "incerto");
   const montar = () => render(<JanelaCriarCofre onFechar={onFechar} criarCofre={criarCofre} />);
   const ateOCodigo = async () => {
     montar();
@@ -104,12 +111,40 @@ describe("criar o cofre", () => {
     criarCofre.mockResolvedValueOnce("erro").mockResolvedValueOnce("existe");
     await ateOCodigo();
     confirmarCodigo();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Não deu para gravar o cofre. Tente de novo."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Não deu para gravar. Tente de novo."));
+    await respondeu();
     expect(onFechar).not.toHaveBeenCalled();
     clicar("Já guardei");
     await waitFor(() => expect(onFechar).toHaveBeenCalled());
-    expect(toast.error).toHaveBeenCalledWith("Já existe um cofre, criado em outro aparelho. Este não foi gravado.");
+    expect(toast.error).toHaveBeenCalledWith("Já existe um cofre, e este não foi gravado: o código dele não abre nada.");
   }, 20_000);
+
+  it("a conexão caiu e não se sabe: sair não promete que nada foi criado", async () => {
+    criarCofre.mockResolvedValueOnce("incerto");
+    await ateOCodigo();
+    confirmarCodigo();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("A conexão caiu antes da resposta: não dá para saber se valeu. Tente de novo."));
+    await respondeu();
+    expect(onFechar).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    const pergunta = screen.getByRole("alertdialog");
+    expect(pergunta).toHaveTextContent("não dá para saber se o cofre foi criado. Guarde a senha e este código: eles podem já valer.");
+    expect(pergunta).not.toHaveTextContent("não serve para nada");
+    clicar("Voltar");
+    // De novo, com rede: resolveu.
+    confirmarCodigo();
+    await waitFor(() => expect(onFechar).toHaveBeenCalled());
+  });
+
+  it("a janela sumiu com o código na tela: fica o aviso de que ele não vale", async () => {
+    const { unmount } = render(<JanelaCriarCofre onFechar={onFechar} criarCofre={criarCofre} />);
+    digitar("Senha do cofre", NOVA);
+    digitar("Repita a senha", NOVA);
+    clicar("Criar e ver o código");
+    await screen.findByTestId("codigo-de-recuperacao");
+    unmount();
+    expect(avisosFixos()).toEqual(["O cofre não foi criado: o código que apareceu não abre nada."]);
+  });
 
   it("imprimir some no app instalado do iPhone", async () => {
     vi.mocked(isIosDevice).mockReturnValue(true);
@@ -132,9 +167,9 @@ describe("criar o cofre", () => {
 });
 
 describe("esqueci a senha", () => {
-  const mudarCofre = vi.fn(async () => "ok" as "ok" | "conflito" | "erro");
+  const mudarCofre = vi.fn(async () => "ok" as Mudou);
   const onApagar = vi.fn();
-  const montar = () => render(<JanelaRecuperar onFechar={onFechar} cofre={REGISTRO_FIXO} mudarCofre={mudarCofre} onApagar={onApagar} />);
+  const montar = () => render(<JanelaRecuperar onFechar={onFechar} usarCofre={usarCofre} mudarCofre={mudarCofre} onApagar={onApagar} />);
   beforeEach(() => mudarCofre.mockReset().mockResolvedValue("ok"));
 
   it("código incompleto ou errado não passa", async () => {
@@ -190,12 +225,33 @@ describe("esqueci a senha", () => {
   }, 20_000);
 });
 
+describe("esqueci a senha: a conexão caiu", () => {
+  it("não diz que o código antigo ainda vale", async () => {
+    const mudarCofre = vi.fn(async () => "incerto" as Mudou);
+    render(<JanelaRecuperar onFechar={onFechar} usarCofre={usarCofre} mudarCofre={mudarCofre} onApagar={vi.fn()} />);
+    digitar("Código de recuperação", CODIGO_FIXO);
+    clicar("Continuar");
+    await screen.findByLabelText("Senha nova do cofre");
+    digitar("Senha nova do cofre", NOVA);
+    digitar("Repita a senha", NOVA);
+    clicar("Trocar e ver o código novo");
+    await screen.findByTestId("codigo-de-recuperacao");
+    confirmarCodigo();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await respondeu();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Guarde os dois códigos, o novo e o antigo: um deles abre.");
+    expect(screen.getByRole("alertdialog")).not.toHaveTextContent("continuam valendo");
+    expect(cofreApi.abrir).not.toHaveBeenCalled();
+  });
+});
+
 describe("trocar a senha do cofre", () => {
-  const mudarCofre = vi.fn(async () => "ok" as "ok" | "conflito" | "erro");
+  const mudarCofre = vi.fn(async () => "ok" as Mudou);
   beforeEach(() => mudarCofre.mockReset().mockResolvedValue("ok"));
 
   it("a atual errada para ali; certa, manda só a senha e tranca as outras abas", async () => {
-    render(<JanelaTrocarSenha onFechar={onFechar} cofre={REGISTRO_FIXO} mudarCofre={mudarCofre} />);
+    render(<JanelaTrocarSenha onFechar={onFechar} usarCofre={usarCofre} mudarCofre={mudarCofre} />);
     digitar("Senha atual do cofre", "errada errada errada");
     digitar("Senha nova do cofre", NOVA);
     digitar("Repita a senha", NOVA);
@@ -211,11 +267,110 @@ describe("trocar a senha do cofre", () => {
   }, 20_000);
 });
 
+describe("trocar a senha do cofre: no meio do caminho", () => {
+  const preencher = (mudarCofre: () => Promise<Mudou>) => {
+    const r = render(<JanelaTrocarSenha onFechar={onFechar} usarCofre={usarCofre} mudarCofre={mudarCofre} />);
+    digitar("Senha atual do cofre", SENHA_FIXA);
+    digitar("Senha nova do cofre", NOVA);
+    digitar("Repita a senha", NOVA);
+    clicar("Trocar a senha");
+    return r;
+  };
+
+  it("trocando, não dá para cancelar: a troca já está indo", async () => {
+    let soltar = (_: Mudou) => {};
+    const mudarCofre = vi.fn(() => new Promise<Mudou>((ok) => (soltar = ok)));
+    preencher(mudarCofre);
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onFechar).not.toHaveBeenCalled();
+    await waitFor(() => expect(mudarCofre).toHaveBeenCalled());
+    await act(async () => soltar("ok"));
+    await waitFor(() => expect(onFechar).toHaveBeenCalledTimes(1));
+  });
+
+  it("a conexão caiu: diz que não se sabe, e tentar de novo confere a mesma troca", async () => {
+    const mudarCofre = vi.fn(async () => "incerto" as Mudou);
+    preencher(mudarCofre);
+    expect(await screen.findByText("A conexão caiu, e não dá para saber qual senha vale, a nova ou a antiga. Tente de novo para conferir.")).toBeInTheDocument();
+    mudarCofre.mockResolvedValueOnce("ok");
+    clicar("Trocar a senha");
+    await waitFor(() => expect(onFechar).toHaveBeenCalled());
+    const [primeira, segunda] = mudarCofre.mock.calls as unknown as [unknown, unknown][];
+    expect(segunda[1]).toBe(primeira[1]);
+    expect(avisosFixos()).toEqual([]);
+  });
+
+  it("a conexão caiu e a pessoa saiu: fica o aviso", async () => {
+    const { unmount } = preencher(async () => "incerto");
+    await screen.findByText(/não dá para saber qual senha vale/);
+    clicar("Cancelar");
+    expect(onFechar).toHaveBeenCalled();
+    unmount();
+    expect(avisosFixos()).toEqual(["A conexão caiu, e não dá para saber qual senha do cofre vale. Se a nova não abrir, use a antiga."]);
+  });
+});
+
 describe("gerar outro código", () => {
-  const mudarCofre = vi.fn(async () => "ok" as "ok" | "conflito" | "erro");
+  const mudarCofre = vi.fn(async () => "ok" as Mudou);
+  const ateOCodigo = async () => {
+    const r = render(<JanelaOutroCodigo onFechar={onFechar} usarCofre={usarCofre} mudarCofre={mudarCofre} />);
+    digitar("Senha do cofre", SENHA_FIXA);
+    clicar("Gerar o código");
+    await screen.findByTestId("codigo-de-recuperacao");
+    return r;
+  };
+  beforeEach(() => mudarCofre.mockReset().mockResolvedValue("ok"));
+
+  it("a janela sumiu (trancou): fica o aviso de que vale o antigo", async () => {
+    const { unmount } = await ateOCodigo();
+    unmount();
+    expect(avisosFixos()).toEqual(["O código novo não foi gravado: continua valendo o antigo."]);
+  });
+
+  it("saiu por querer, ou gravou: nenhum aviso sobra", async () => {
+    const { unmount } = await ateOCodigo();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    clicar("Sair sem trocar");
+    unmount();
+    const outra = await ateOCodigo();
+    confirmarCodigo();
+    await waitFor(() => expect(onFechar).toHaveBeenCalledTimes(2));
+    outra.unmount();
+    expect(avisosFixos()).toEqual([]);
+  });
+
+  it("a conexão caiu: sair manda guardar os dois; gravou depois de sumir: não assusta", async () => {
+    mudarCofre.mockResolvedValueOnce("incerto");
+    const { unmount } = await ateOCodigo();
+    confirmarCodigo();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await respondeu();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("não dá para saber qual código vale. Guarde os dois, o novo e o antigo.");
+    clicar("Voltar");
+    let soltar = (_: Mudou) => {};
+    mudarCofre.mockReturnValueOnce(new Promise<Mudou>((ok) => (soltar = ok)));
+    confirmarCodigo();
+    unmount();
+    expect(avisosFixos()).toEqual([]);
+    await act(async () => soltar("ok"));
+    expect(avisosFixos()).toEqual([]);
+    expect(toast.success).toHaveBeenCalledWith("Código trocado. O antigo não vale mais.");
+  });
+
+  it("sumiu enquanto gravava, e não gravou: fica o aviso", async () => {
+    let soltar = (_: Mudou) => {};
+    mudarCofre.mockReturnValueOnce(new Promise<Mudou>((ok) => (soltar = ok)));
+    const { unmount } = await ateOCodigo();
+    confirmarCodigo();
+    unmount();
+    await act(async () => soltar("erro"));
+    expect(avisosFixos()).toEqual(["O código novo não foi gravado: continua valendo o antigo."]);
+  });
 
   it("pede a senha, mostra, e só troca depois de confirmar", async () => {
-    render(<JanelaOutroCodigo onFechar={onFechar} cofre={REGISTRO_FIXO} mudarCofre={mudarCofre} />);
+    render(<JanelaOutroCodigo onFechar={onFechar} usarCofre={usarCofre} mudarCofre={mudarCofre} />);
     digitar("Senha do cofre", SENHA_FIXA);
     clicar("Gerar o código");
     await screen.findByTestId("codigo-de-recuperacao");

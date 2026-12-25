@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/sonner";
 import { CofreProvider, useCofre } from "@/modules/vida/hooks/useCofre";
-import { abrirComSenha, cifrarLogin, decifrarLogin, type ConteudoDoLogin, type SessaoDoCofre } from "@/modules/vida/lib/cofre";
+import { abrirComSenha, cifrarLogin, decifrarLogin, trocarSenha, type ConteudoDoLogin, type SessaoDoCofre } from "@/modules/vida/lib/cofre";
 import LoginsPage from "@/modules/vida/pages/Logins";
 import { banco } from "./vidaBancoFalso";
 import { REGISTRO_FIXO, SENHA_FIXA } from "./vidaCofreFixo";
@@ -70,6 +70,8 @@ const verVisibilidade = (estado: "hidden" | "visible") => {
 const largo = (sim: boolean) => {
   window.matchMedia = ((query: string) => ({ matches: sim, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as never;
 };
+/** Os avisos que ficam até a pessoa fechar. */
+const avisosFixos = () => vi.mocked(toast.info).mock.calls.filter(([, o]) => o?.duration === Infinity).map(([t]) => t);
 const copiado = () => vi.mocked(navigator.clipboard.writeText).mock.calls.map(([t]) => t);
 
 beforeAll(async () => {
@@ -160,6 +162,18 @@ describe("trancado", () => {
   }, 20_000);
 });
 
+describe("a senha do cofre mudou em outro aparelho", () => {
+  it("com esta tela parada, a senha nova abre de primeira", async () => {
+    await montar();
+    const nova = "varanda pinho sereno lagoa";
+    banco.vaults = [{ ...REGISTRO_FIXO, ...(await trocarSenha(SENHA_FIXA, nova, REGISTRO_FIXO)), version: 2 }];
+    digitar("Senha do cofre", nova);
+    clicar("Destravar");
+    expect(await screen.findByText("Cofre destravado")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("lista", () => {
   it("copia a senha no mesmo toque e marca a cópia", async () => {
     await destravado();
@@ -195,6 +209,8 @@ describe("lista", () => {
     expect(await screen.findByText("Não abriu")).toBeInTheDocument();
     clicar(/^Quebrado/);
     const p = painel("Quebrado");
+    // O endereço vem do banco sem conferência: pode ter sido trocado por um falso.
+    expect(p.queryByRole("link")).toBeNull();
     expect(p.queryByRole("button", { name: "Editar" })).toBeNull();
     expect(p.getByRole("button", { name: "Excluir login" })).toBeInTheDocument();
   });
@@ -402,6 +418,59 @@ describe("novo e editar", () => {
     expect(await noBanco(1)).toMatchObject({ notas: "minha versão", senha: NETFLIX.senha, senhaAnterior: deFora.senha });
   });
 
+  it("excluído em outro aparelho no meio de uma troca de senha: o novo guarda a senha antiga", async () => {
+    await editar(1);
+    digitar("Senha", "cadeira-Vento-47-porta-rio");
+    banco.logins = banco.logins.filter((l) => l.id !== id(1));
+    clicar("Salvar login");
+    await screen.findByText(/Este login foi excluído em outro aparelho/);
+    clicar("Salvar como novo");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const novo = banco.logins.find((l) => l.name === "Netflix")!;
+    expect(await decifrarLogin(novo as never, sessao)).toMatchObject({ senha: "cadeira-Vento-47-porta-rio", senhaAnterior: NETFLIX.senha });
+  });
+
+  it("a conexão caiu ao salvar: tocar de novo não cria outro login", async () => {
+    await abrirNovo();
+    digitar("Nome", "Mercado Livre");
+    clicar("Gerar senha");
+    banco.perder["logins.insert"] = 1;
+    banco.falhar["logins.select"] = "sem rede";
+    clicar("Salvar login");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Não deu para salvar. Tente de novo."));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Salvar login" })).toBeEnabled());
+    banco.falhar = {};
+    clicar("Salvar login");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(banco.logins.filter((l) => l.name === "Mercado Livre")).toHaveLength(1);
+    expect(screen.queryByText("repetida", { selector: "aside *" })).toBeNull();
+  });
+
+  it("copiar uma senha que ainda não foi salva manda salvar antes de usar", async () => {
+    await editar(1);
+    clicar("Copiar a senha digitada");
+    await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith("Senha copiada.", expect.anything()));
+    clicar("Gerar senha");
+    clicar("Copiar a senha digitada");
+    await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith("Senha copiada. Salve o login antes de usar no site.", expect.anything()));
+  });
+
+  it("colar um texto grande demais não corta: diz o limite e leva até o campo", async () => {
+    await abrirNovo();
+    digitar("Nome", "GitHub");
+    digitar("Senha", "qualquer coisa boa 77");
+    const codigos = "abcd-1234 ".repeat(450);
+    const notas = screen.getByLabelText("Notas secretas (opcional)");
+    expect(notas).not.toHaveAttribute("maxlength");
+    expect(screen.getByLabelText("Site")).not.toHaveAttribute("maxlength");
+    digitar("Notas secretas (opcional)", codigos);
+    clicar("Salvar login");
+    expect(screen.getByText("Cabem 4.000 caracteres, e aqui há 4.500.")).toBeInTheDocument();
+    expect(notas).toHaveValue(codigos);
+    expect(notas).toHaveFocus();
+    expect(banco.logins).toHaveLength(4);
+  });
+
   it("fechar com mudança pergunta; sem mudança, fecha", async () => {
     await editar(1);
     expect(screen.getByRole("dialog")).toHaveFocus();
@@ -431,9 +500,56 @@ describe("trancar", () => {
     expect(document.documentElement.outerHTML).not.toMatch(/digitada@|familia@/);
     await waitFor(() => expect(endereco).toBe(""));
     expect(banco.enviados).toHaveLength(0);
+    // Ele pode ter usado no site uma senha que só estava no formulário.
+    expect(avisosFixos()).toEqual(["O login que você estava preenchendo não foi salvo."]);
     act(() => cofre.abrir(sessao));
     await screen.findAllByText("familia@exemplo.com");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("formulário sem mudança, descartado ou salvo: nenhum aviso sobra", async () => {
+    await destravado(`/vida/logins?login=${id(1)}`);
+    clicar("Editar");
+    act(() => cofre.trancar());
+    act(() => cofre.abrir(sessao));
+    await screen.findAllByText("familia@exemplo.com");
+    clicar(/^Netflix/);
+    clicar("Editar");
+    digitar("Conta", "outra@exemplo.com");
+    clicar("Cancelar");
+    clicar("Descartar");
+    clicar("Editar");
+    digitar("Conta", "nova@exemplo.com");
+    clicar("Salvar login");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(avisosFixos()).toEqual([]);
+  });
+
+  it("trancou enquanto salvava e não salvou: fica o aviso", async () => {
+    await destravado(`/vida/logins?login=${id(1)}`);
+    clicar("Editar");
+    digitar("Conta", "digitada@exemplo.com");
+    let soltar = () => {};
+    banco.espera = new Promise((ok) => (soltar = ok));
+    banco.falhar["logins.update"] = "500";
+    clicar("Salvar login");
+    await waitFor(() => expect(banco.enviados).toHaveLength(1));
+    act(() => cofre.trancar());
+    expect(avisosFixos()).toEqual([]);
+    soltar();
+    await waitFor(() => expect(avisosFixos()).toEqual(["O login que você estava preenchendo não foi salvo."]));
+  });
+
+  it("com o código novo na tela: fica o aviso de que vale o antigo", async () => {
+    await destravado();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Opções do cofre" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Gerar outro código/ }));
+    digitar("Senha do cofre", SENHA_FIXA);
+    clicar("Gerar o código");
+    await screen.findByTestId("codigo-de-recuperacao");
+    act(() => cofre.trancar());
+    expect(screen.queryByTestId("codigo-de-recuperacao")).toBeNull();
+    expect(avisosFixos()).toEqual(["O código novo não foi gravado: continua valendo o antigo."]);
   });
 
   it("Trancar agora", async () => {

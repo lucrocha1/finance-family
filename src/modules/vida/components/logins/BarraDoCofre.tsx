@@ -11,18 +11,19 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useCofre } from "../../hooks/useCofre";
-import { SegredoErrado, abrirComSenha, mensagemDoErro, type RegistroDoCofre } from "../../lib/cofre";
+import type { UseLogins } from "../../hooks/useLogins";
+import { SegredoErrado, abrirComSenha, mensagemDoErro } from "../../lib/cofre";
 import { UsuarioDoCofre } from "./CampoDaSenhaDoCofre";
 
 const ERROS_ATE_LEMBRAR = 3;
 const MOLDURA = "glass-card flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl px-4 py-3";
 
 const Trancado = ({
-  cofre,
+  usarCofre,
   campo,
   onEsqueci,
 }: {
-  cofre: RegistroDoCofre;
+  usarCofre: UseLogins["usarCofre"];
   campo: RefObject<HTMLInputElement>;
   onEsqueci: () => void;
 }) => {
@@ -39,7 +40,7 @@ const Trancado = ({
     setAbrindo(true);
     setErro(null);
     try {
-      abrir(await abrirComSenha(senha, cofre));
+      abrir(await usarCofre((c) => abrirComSenha(senha, c)));
     } catch (x) {
       setErro(mensagemDoErro(x));
       if (x instanceof SegredoErrado) setErradas((n) => n + 1);
@@ -134,17 +135,17 @@ const Destravado = ({ onAcao }: { onAcao: (a: AcaoDoCofre) => void }) => {
 };
 
 export const BarraDoCofre = ({
-  cofre,
+  usarCofre,
   campo,
   onEsqueci,
   onAcao,
 }: {
-  cofre: RegistroDoCofre;
+  usarCofre: UseLogins["usarCofre"];
   /** O campo da senha: a tela leva o foco para ele. */
   campo: RefObject<HTMLInputElement>;
   onEsqueci: () => void;
   onAcao: (a: AcaoDoCofre) => void;
 }) => {
   const { sessao } = useCofre();
-  return sessao ? <Destravado onAcao={onAcao} /> : <Trancado cofre={cofre} campo={campo} onEsqueci={onEsqueci} />;
+  return sessao ? <Destravado onAcao={onAcao} /> : <Trancado usarCofre={usarCofre} campo={campo} onEsqueci={onEsqueci} />;
 };

@@ -233,7 +233,8 @@ o `DetailPanel`, que no celular ocupa a tela inteira. O login aberto mora no end
 | Favorito | sim ou não |
 
 Embaixo da senha, a situação dela na hora: "Forte, e não é usada em outro login", "Fraca: …" ou "Igual à do Steam". Fraca
-ou repetida avisa, não impede. Fechar com mudanças não salvas pergunta antes. Passou dos 8.192 bytes (só com notas
+ou repetida avisa, não impede. Fechar com mudanças não salvas pergunta antes. Texto maior que o limite de um campo
+é recusado com o tamanho dito, nunca cortado (o fim pode ser um código de reserva). Passou dos 8.192 bytes (só com notas
 enormes): "As notas estão grandes demais.", sem salvar.
 
 Mudou em outro aparelho: o formulário fica aberto e oferece **Salvar por cima** ou **Descartar e ver o atual**.
@@ -266,6 +267,18 @@ antigo deixa de valer.
 perdem, pede para digitar APAGAR e apaga o cofre e os logins. Não tem volta.
 
 Enquanto o app grava, um `version` diferente do lido para tudo: "O cofre mudou em outro aparelho. Tente de novo."
+
+**A conexão caiu no meio** (no iPhone, trocar de app corta o pedido): o banco pode ter gravado sem a tela saber. O app
+relê e compara: o mesmo `id` do cofre, os mesmos campos embrulhados ou o mesmo `content_iv` provam que valeu. Se nem reler
+dá, a tela diz que não dá para saber e manda guardar os dois códigos; nunca afirma que o antigo vale. O id de um login novo
+nasce com o formulário, então salvar de novo não cria outro.
+
+**A senha ou o código não abriu:** antes de dizer que está errado, o app relê o cofre; se ele mudou em outro aparelho, tenta
+mais uma vez com o de agora.
+
+**A janela sumiu sozinha** (o cofre trancou, ou ele foi para outra tela) com um código ainda não gravado ou um login com
+mudanças: fica um aviso até ele fechar, dizendo que nada foi gravado. Copiar uma senha ainda não salva avisa: "Senha copiada.
+Salve o login antes de usar no site."
 
 ## Copiar
 

@@ -196,7 +196,21 @@ describe("do formulário para o login", () => {
     expect(montarConteudo({ ...campos, nome: " ", site: "ftp://a.com", senha: "" }, null, "2026-12-25")).toEqual({
       problemas: { nome: "Dê um nome ao login.", site: "Digite um endereço como netflix.com.", senha: "Digite ou gere uma senha." },
     });
-    expect(montarConteudo({ ...campos, senha: "x".repeat(501) }, null, "2026-12-25")).toEqual({ problemas: { senha: "A senha pode ter até 500 caracteres." } });
+    expect(montarConteudo({ ...campos, senha: "x".repeat(501) }, null, "2026-12-25")).toEqual({ problemas: { senha: "Cabem 500 caracteres, e aqui há 501." } });
     expect(montarConteudo({ ...campos, entra: "apple", senha: "" }, null, "2026-12-25")).toHaveProperty("conteudo");
+  });
+
+  it("texto longo demais é recusado inteiro, nunca cortado", () => {
+    const x = (n: number) => "x".repeat(n);
+    expect(montarConteudo({ ...campos, nome: x(81), conta: x(201), duasEtapas: x(201), deQuem: x(81), notas: x(4_210) }, null, "2026-12-25")).toEqual({
+      problemas: {
+        nome: "Cabem 80 caracteres, e aqui há 81.",
+        conta: "Cabem 200 caracteres, e aqui há 201.",
+        duasEtapas: "Cabem 200 caracteres, e aqui há 201.",
+        deQuem: "Cabem 80 caracteres, e aqui há 81.",
+        notas: "Cabem 4.000 caracteres, e aqui há 4.210.",
+      },
+    });
+    expect(montarConteudo({ ...campos, nome: x(80), conta: x(200), duasEtapas: x(200), deQuem: x(80), notas: x(4_000) }, null, "2026-12-25")).toHaveProperty("conteudo");
   });
 });

@@ -10,7 +10,7 @@ import { SegredoErrado, conferirCodigo, lerCodigo, mensagemDoErro, recuperar, ty
 import { avisarMudanca } from "./avisoDoCofre";
 import { UsuarioDoCofre } from "./CampoDaSenhaDoCofre";
 import { CamposDaSenhaNova } from "./CamposDaSenhaNova";
-import { JanelaDoCodigo } from "./CodigoDeRecuperacao";
+import { JanelaDoCodigo, type GravouOCodigo } from "./CodigoDeRecuperacao";
 import { Janela } from "./Janela";
 
 type Feito = Awaited<ReturnType<typeof recuperar>> & { base: RegistroDoCofre };
@@ -19,12 +19,12 @@ type Feito = Awaited<ReturnType<typeof recuperar>> & { base: RegistroDoCofre };
 // depois de a pessoa confirmar que guardou o novo: até lá valem os antigos.
 export const JanelaRecuperar = ({
   onFechar,
-  cofre,
+  usarCofre,
   mudarCofre,
   onApagar,
 }: {
   onFechar: () => void;
-  cofre: RegistroDoCofre;
+  usarCofre: UseLogins["usarCofre"];
   mudarCofre: UseLogins["mudarCofre"];
   onApagar: () => void;
 }) => {
@@ -44,7 +44,7 @@ export const JanelaRecuperar = ({
     if ("problema" in lido) return setErro(lido.problema);
     setOcupado(true);
     try {
-      await conferirCodigo(lido.codigo, cofre);
+      await usarCofre((c) => conferirCodigo(lido.codigo, c));
       setCodigo(lido.codigo);
     } catch (x) {
       setErro(mensagemDoErro(x));
@@ -59,7 +59,7 @@ export const JanelaRecuperar = ({
     if (!senha || !codigo) return;
     setOcupado(true);
     try {
-      setFeito({ ...(await recuperar(codigo, senha, cofre)), base: cofre });
+      setFeito(await usarCofre(async (base) => ({ ...(await recuperar(codigo, senha, base)), base })));
     } catch (x) {
       // O código foi trocado em outro aparelho enquanto a senha era digitada.
       if (x instanceof SegredoErrado) {
@@ -71,29 +71,28 @@ export const JanelaRecuperar = ({
     }
   };
 
-  const gravar = async () => {
-    if (!feito) return;
-    setOcupado(true);
+  const gravar = async (): Promise<GravouOCodigo> => {
+    if (!feito) return "fim";
     const r = await mudarCofre(feito.base, feito.campos);
-    setOcupado(false);
-    if (!avisarMudanca(r)) return;
+    avisarMudanca(r);
     if (r === "ok") {
       trancarOutras();
       abrir(feito.sessao);
       toast.success("Senha do cofre trocada. O código antigo não vale mais.");
     }
-    onFechar();
+    return r === "erro" || r === "incerto" ? r : "fim";
   };
 
   if (feito) {
     return (
       <JanelaDoCodigo
         codigo={feito.codigo}
-        gravando={ocupado}
         sair="Sair sem trocar"
         aviso="A senha ainda não foi trocada. Se sair, continuam valendo a senha e o código antigos."
+        perdido="A senha não foi trocada: continuam valendo a senha e o código antigos."
+        duvida="A conexão caiu, e não dá para saber se a troca valeu. Guarde os dois códigos, o novo e o antigo: um deles abre."
         descricao="Este é o código novo. O antigo deixa de valer quando você confirmar."
-        onConfirmado={() => void gravar()}
+        gravar={gravar}
         onFechar={onFechar}
       />
     );

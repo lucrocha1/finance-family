@@ -6,17 +6,17 @@ import type { UseLogins } from "../../hooks/useLogins";
 import { gerarOutroCodigo, mensagemDoErro, type RegistroDoCofre } from "../../lib/cofre";
 import { avisarMudanca } from "./avisoDoCofre";
 import { CampoDaSenhaDoCofre, UsuarioDoCofre } from "./CampoDaSenhaDoCofre";
-import { JanelaDoCodigo } from "./CodigoDeRecuperacao";
+import { JanelaDoCodigo, type GravouOCodigo } from "./CodigoDeRecuperacao";
 import { Janela } from "./Janela";
 
 // Pede a senha mesmo com o cofre aberto: a chave em memória não pode ser copiada para outro embrulho.
 export const JanelaOutroCodigo = ({
   onFechar,
-  cofre,
+  usarCofre,
   mudarCofre,
 }: {
   onFechar: () => void;
-  cofre: RegistroDoCofre;
+  usarCofre: UseLogins["usarCofre"];
   mudarCofre: UseLogins["mudarCofre"];
 }) => {
   const [senha, setSenha] = useState("");
@@ -29,7 +29,7 @@ export const JanelaOutroCodigo = ({
     if (ocupado) return;
     setOcupado(true);
     try {
-      setFeito({ ...(await gerarOutroCodigo(senha, cofre)), base: cofre });
+      setFeito(await usarCofre(async (base) => ({ ...(await gerarOutroCodigo(senha, base)), base })));
     } catch (x) {
       setErro(mensagemDoErro(x));
     } finally {
@@ -37,25 +37,24 @@ export const JanelaOutroCodigo = ({
     }
   };
 
-  const gravar = async () => {
-    if (!feito) return;
-    setOcupado(true);
+  const gravar = async (): Promise<GravouOCodigo> => {
+    if (!feito) return "fim";
     const r = await mudarCofre(feito.base, feito.campos);
-    setOcupado(false);
-    if (!avisarMudanca(r)) return;
+    avisarMudanca(r);
     if (r === "ok") toast.success("Código trocado. O antigo não vale mais.");
-    onFechar();
+    return r === "erro" || r === "incerto" ? r : "fim";
   };
 
   if (feito) {
     return (
       <JanelaDoCodigo
         codigo={feito.codigo}
-        gravando={ocupado}
         sair="Sair sem trocar"
         aviso="O código ainda não foi trocado. Se sair, continua valendo o antigo."
+        perdido="O código novo não foi gravado: continua valendo o antigo."
+        duvida="A conexão caiu, e não dá para saber qual código vale. Guarde os dois, o novo e o antigo."
         descricao="Este é o código novo. O antigo deixa de valer quando você confirmar."
-        onConfirmado={() => void gravar()}
+        gravar={gravar}
         onFechar={onFechar}
       />
     );

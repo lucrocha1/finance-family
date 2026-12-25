@@ -234,7 +234,8 @@ const Corpo = ({ login, aviso, largo, api, onExcluir }: Omit<Props, "onEditar" |
 // O login aberto: uma coluna ao lado da lista na tela larga; no celular, a tela inteira.
 export const PainelDoLogin = ({ login, aviso, largo, api, onEditar, onFechar }: Props) => {
   const [excluindo, setExcluindo] = useState(false);
-  const site = login.site && (
+  // Só o site conferido (o de dentro do texto cifrado): o do banco pode ter sido trocado por um falso.
+  const site = login.conteudo && login.site && (
     <a
       href={login.site}
       target="_blank"

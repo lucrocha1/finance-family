@@ -10,6 +10,10 @@ export const banco = {
   logins: [] as Linha[],
   /** "logins.insert" → código do erro que a próxima e as seguintes devolvem. */
   falhar: {} as Record<string, string | undefined>,
+  /** "logins.insert" → quantas vezes o banco grava, mas a resposta se perde no caminho. */
+  perder: {} as Record<string, number | undefined>,
+  /** O mesmo, mas o pedido nem chega no banco. */
+  naoChegar: {} as Record<string, number | undefined>,
   /** Segura as respostas até a promessa resolver (internet lenta). */
   espera: null as Promise<void> | null,
   enviados: [] as { tabela: string; op: string; corpo: Linha }[],
@@ -17,9 +21,19 @@ export const banco = {
     this.vaults = [];
     this.logins = [];
     this.falhar = {};
+    this.perder = {};
+    this.naoChegar = {};
     this.espera = null;
     this.enviados = [];
   },
+};
+
+// Como o supabase-js devolve a queda da rede: sem código.
+const CAIU: Resposta = { data: null, error: { code: "", message: "TypeError: Load failed" } };
+const gastar = (quantas: Record<string, number | undefined>, chave: string) => {
+  const n = quantas[chave] ?? 0;
+  if (n > 0) quantas[chave] = n - 1;
+  return n > 0;
 };
 
 const PADRAO: Record<string, Linha> = {
@@ -37,10 +51,14 @@ function consulta(tabela: "vaults" | "logins") {
   const executar = async (): Promise<Resposta> => {
     if (op === "insert" || op === "update") banco.enviados.push({ tabela, op, corpo });
     if (banco.espera) await banco.espera;
+    if (gastar(banco.naoChegar, `${tabela}.${op}`)) return CAIU;
     const codigo = banco.falhar[`${tabela}.${op}`];
     if (codigo) return { data: null, error: { code: codigo, message: "erro do banco" } };
     let linhas: Linha[];
     if (op === "insert") {
+      // Um cofre por usuário, e nenhum id repetido.
+      const repetido = banco[tabela].some((l) => tabela === "vaults" || l.id === corpo.id);
+      if (repetido) return { data: null, error: { code: "23505", message: "duplicate key" } };
       linhas = [{ ...PADRAO[tabela], ...corpo }];
       banco[tabela] = [...banco[tabela], ...linhas];
     } else if (op === "update") {
@@ -53,6 +71,7 @@ function consulta(tabela: "vaults" | "logins") {
         if (tabela === "vaults" && linhas.length) banco.logins = [];
       }
     }
+    if (gastar(banco.perder, `${tabela}.${op}`)) return CAIU;
     return { data: unico ? (linhas[0] ?? null) : linhas, error: null };
   };
 

@@ -6,6 +6,7 @@ import { useLista } from "@/hooks/useLista";
 import { requireUser } from "@/lib/authGuard";
 import {
   ConteudoGrande,
+  SegredoErrado,
   cifrarLogin,
   decifrarLogin,
   type CamposDaSenha,
@@ -16,12 +17,14 @@ import {
 } from "../lib/cofre";
 import type { LoginNaTela } from "../lib/logins";
 import * as banco from "../lib/loginsBanco";
-import type { LinhaDoLogin } from "../lib/loginsBanco";
+import type { Lido, LinhaDoLogin } from "../lib/loginsBanco";
 import { useCofre } from "./useCofre";
 
 const ERRO = "Não deu para salvar. Tente de novo.";
 
 export type Gravou = "ok" | "conflito" | "erro";
+/** "incerto": a conexão caiu e nem deu para reler. O banco pode ter gravado. */
+export type MudouOCofre = Gravou | "incerto";
 /** O que já foi decifrado, preso à sessão que abriu: trancou, deixa de valer na hora. */
 type Abertos = { sessao: SessaoDoCofre; conteudos: Map<string, ConteudoDoLogin | null> };
 
@@ -45,26 +48,30 @@ export function useLogins() {
   const refLeu = useRef(false);
   // Uma gravação descarta a leitura que estava a caminho: ela é mais velha.
   const pedido = useRef(0);
+  // As cifras que esta tela mandou: a linha do banco com uma delas saiu daqui, mesmo que a resposta tenha se perdido.
+  const mandadas = useRef(new Set<string>());
 
   const definirCofre = useCallback((c: RegistroDoCofre | null) => {
     refCofre.current = c;
     setCofre(c);
   }, []);
 
-  const ler = useCallback(async () => {
+  /** Devolve o que está no banco, ou nulo se não deu para ler. */
+  const ler = useCallback(async (): Promise<Lido | null> => {
     const meu = ++pedido.current;
     setErro(false);
     const lido = await banco.lerTudo();
-    if (meu !== pedido.current) return;
+    if (meu !== pedido.current) return "erro" in lido ? null : lido;
     if ("erro" in lido) {
       // Com a lista na tela, uma releitura que falha não a derruba.
       if (!refLeu.current) setErro(true);
-      return;
+      return null;
     }
     refLeu.current = true;
     setLeu(true);
     definirCofre(lido.cofre);
     mudarLinhas(() => lido.linhas);
+    return lido;
   }, [definirCofre, mudarLinhas]);
 
   // Aberto com a chave de um cofre que não é mais o do banco: nada abriria.
@@ -145,7 +152,9 @@ export function useLogins() {
 
   const cifrar = async (c: ConteudoDoLogin, id: string, versao: number, s: SessaoDoCofre) => {
     try {
-      return await cifrarLogin(c, id, versao, s);
+      const cifrado = await cifrarLogin(c, id, versao, s);
+      mandadas.current.add(cifrado.content_iv);
+      return cifrado;
     } catch (e) {
       toast.error(e instanceof ConteudoGrande ? e.message : ERRO);
       return null;
@@ -159,19 +168,43 @@ export function useLogins() {
     void ler();
   };
 
-  const criar = async (c: ConteudoDoLogin, favorito: boolean): Promise<string | null> => {
+  // O banco não confirmou, e só lendo dá para saber: a resposta pode ter se perdido depois de gravar.
+  // `versao` é a que estava no banco antes de gravar (nula para um login novo).
+  const conferirLogin = async (
+    id: string,
+    versao: number | null,
+    iv: string,
+    c: ConteudoDoLogin,
+    favorito: boolean,
+    s: SessaoDoCofre,
+  ): Promise<Gravou> => {
+    const lido = await ler();
+    const linha = lido?.linhas.find((l) => l.id === id);
+    if (linha?.content_iv === iv) {
+      guardarLinha(linha, c, s);
+      return "ok";
+    }
+    // Uma tentativa anterior daqui valeu sem a tela saber: grava por cima dela.
+    if (linha && linha.version !== versao && mandadas.current.has(linha.content_iv)) return salvar(id, linha.version, c, favorito);
+    if (lido && (linha ? linha.version !== versao : versao !== null)) return "conflito";
+    toast.error(ERRO);
+    return "erro";
+  };
+
+  /** `id` nasce com o formulário, não com a tentativa: salvar de novo não cria outro. */
+  const criar = async (id: string, c: ConteudoDoLogin, favorito: boolean): Promise<Gravou> => {
     const s = refSessao.current;
-    if (!s || !requireUser(user?.id)) return null;
-    const id = crypto.randomUUID();
+    if (!s || !requireUser(user?.id)) return "erro";
     const cifrado = await cifrar(c, id, 1, s);
-    if (!cifrado) return null;
+    if (!cifrado) return "erro";
     const linha = await banco.inserirLogin({ id, vault_id: s.cofreId, name: c.nome, site: c.site, favorite: favorito, ...cifrado });
     if ("erro" in linha) {
+      if (linha.erro === banco.SEM_RESPOSTA || linha.erro === banco.JA_EXISTE) return conferirLogin(id, null, cifrado.content_iv, c, favorito, s);
       recusou(linha.erro);
-      return null;
+      return "erro";
     }
     guardarLinha(linha, c, s);
-    return id;
+    return "ok";
   };
 
   const salvar = async (id: string, versao: number, c: ConteudoDoLogin, favorito: boolean): Promise<Gravou> => {
@@ -180,9 +213,8 @@ export function useLogins() {
     const cifrado = await cifrar(c, id, versao + 1, s);
     if (!cifrado) return "erro";
     const linha = await banco.atualizarLogin(id, versao, { name: c.nome, site: c.site, favorite: favorito, ...cifrado });
-    if (linha === null) {
-      await ler();
-      return "conflito";
+    if (linha === null || ("erro" in linha && linha.erro === banco.SEM_RESPOSTA)) {
+      return conferirLogin(id, versao, cifrado.content_iv, c, favorito, s);
     }
     if ("erro" in linha) {
       recusou(linha.erro);
@@ -220,13 +252,17 @@ export function useLogins() {
     return true;
   };
 
-  const criarCofre = async (r: Omit<RegistroDoCofre, "version">, s: SessaoDoCofre): Promise<"ok" | "existe" | "erro"> => {
+  const criarCofre = async (r: Omit<RegistroDoCofre, "version">, s: SessaoDoCofre): Promise<"ok" | "existe" | "erro" | "incerto"> => {
     if (!requireUser(user?.id)) return "erro";
-    const novo = await banco.inserirCofre(r);
+    let novo = await banco.inserirCofre(r);
     if ("erro" in novo) {
-      if (novo.erro !== banco.JA_EXISTE) return "erro";
-      await ler();
-      return "existe";
+      if (novo.erro !== banco.SEM_RESPOSTA && novo.erro !== banco.JA_EXISTE) return "erro";
+      const lido = await ler();
+      if (!lido) return "incerto";
+      if (!lido.cofre) return "erro";
+      if (lido.cofre.id !== r.id) return "existe";
+      // É este mesmo: gravou, e a resposta se perdeu.
+      novo = lido.cofre;
     }
     ++pedido.current;
     definirCofre(novo);
@@ -236,18 +272,40 @@ export function useLogins() {
   };
 
   // `base` é o registro de onde os campos saíram: se o cofre mudou (ou foi recriado) enquanto a janela
-  // estava aberta, não grava por cima.
-  const mudarCofre = async (base: RegistroDoCofre, campos: Partial<CamposDaSenha & CamposDoCodigo>): Promise<Gravou> => {
+  // estava aberta, não grava por cima. Sem confirmação, relê: os campos têm sal e IV sorteados, então
+  // encontrá-los no banco prova que a mudança valeu.
+  const mudarCofre = async (base: RegistroDoCofre, campos: Partial<CamposDaSenha & CamposDoCodigo>): Promise<MudouOCofre> => {
     if (!requireUser(user?.id)) return "erro";
-    const novo = await banco.atualizarCofre(base, campos);
-    if (novo === null) {
-      await ler();
-      return "conflito";
+    let novo = await banco.atualizarCofre(base, campos);
+    if (novo && "erro" in novo && novo.erro !== banco.SEM_RESPOSTA) return "erro";
+    if (!novo || "erro" in novo) {
+      const lido = await ler();
+      if (!lido) return "incerto";
+      const agora = lido.cofre;
+      if (agora?.id !== base.id) return "conflito";
+      if (!(Object.keys(campos) as (keyof typeof campos)[]).every((k) => agora[k] === campos[k])) {
+        return agora.version === base.version ? "erro" : "conflito";
+      }
+      novo = agora;
     }
-    if ("erro" in novo) return "erro";
     ++pedido.current;
     definirCofre(novo);
     return "ok";
+  };
+
+  // Abrir com a senha ou o código usa o cofre que a tela leu. Se não abriu, relê: a senha pode ter mudado em
+  // outro aparelho com esta tela parada, e a certa não pode aparecer como errada.
+  const usarCofre = async <T>(usar: (c: RegistroDoCofre) => Promise<T>): Promise<T> => {
+    const antes = refCofre.current;
+    if (!antes) throw new Error("Não há cofre.");
+    try {
+      return await usar(antes);
+    } catch (e) {
+      if (!(e instanceof SegredoErrado) || !navigator.onLine) throw e;
+      const agora = (await ler())?.cofre;
+      if (!agora || (agora.id === antes.id && agora.version === antes.version)) throw e;
+      return usar(agora);
+    }
   };
 
   const apagarCofre = async (): Promise<boolean> => {
@@ -269,6 +327,7 @@ export function useLogins() {
     logins,
     /** O cofre está destravado e os logins já abriram. */
     aberto: conteudos !== null,
+    usarCofre,
     criarCofre,
     mudarCofre,
     apagarCofre,

@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isIosDevice, isStandalonePwa } from "@/lib/pwa";
+import { avisarEFicar, useAvisoSeSumir } from "../../hooks/useAvisoSeSumir";
 import { gruposDoCodigo } from "../../lib/cofre";
 import { copiarSegredo } from "../../lib/copiar";
 import { Janela, Pergunta } from "./Janela";
@@ -110,26 +111,54 @@ export const CodigoDeRecuperacao = ({
   );
 };
 
-/** O passo do código em uma janela: nada foi gravado ainda, então sair pergunta antes. */
+/** "fim": gravou, ou o código da tela já não serve; a janela fecha. */
+export type GravouOCodigo = "fim" | "erro" | "incerto";
+
+// O passo do código em uma janela. Nada foi gravado ainda: sair pergunta antes, e se a janela sumir sozinha (o
+// cofre trancou) fica um aviso, porque a pessoa pode já ter o código no papel.
 export const JanelaDoCodigo = ({
   codigo,
-  gravando,
   sair,
   aviso,
+  perdido,
+  duvida,
   descricao = "Se esquecer a senha do cofre, só este código abre. Ele aparece uma vez.",
-  onConfirmado,
+  gravar,
   onFechar,
 }: {
   codigo: string;
-  gravando: boolean;
   /** O botão de sair ("Sair sem criar") e o que se perde ao sair. */
   sair: string;
   aviso: string;
+  /** O que dizer se a janela sumiu sem gravar. */
+  perdido: string;
+  /** O que dizer se a conexão caiu e não dá para saber se gravou. */
+  duvida: string;
   descricao?: string;
-  onConfirmado: () => void;
+  gravar: () => Promise<GravouOCodigo>;
   onFechar: () => void;
 }) => {
   const [perguntando, setPerguntando] = useState(false);
+  const [gravando, setGravando] = useState(false);
+  const [incerto, setIncerto] = useState(false);
+  const saida = useAvisoSeSumir(gravando ? null : incerto ? duvida : perdido);
+
+  const confirmar = async () => {
+    setGravando(true);
+    const r = await gravar();
+    if (saida.sumiu()) {
+      if (r !== "fim") avisarEFicar(r === "incerto" ? duvida : perdido);
+      return;
+    }
+    setGravando(false);
+    setIncerto(r === "incerto");
+    if (r === "fim") fechar();
+  };
+  const fechar = () => {
+    saida.decidir();
+    onFechar();
+  };
+
   return (
     <>
       <Janela
@@ -138,10 +167,16 @@ export const JanelaDoCodigo = ({
         escondida={perguntando}
         onFechar={() => !gravando && setPerguntando(true)}
       >
-        <CodigoDeRecuperacao codigo={codigo} gravando={gravando} onConfirmado={onConfirmado} />
+        <CodigoDeRecuperacao codigo={codigo} gravando={gravando} onConfirmado={() => void confirmar()} />
       </Janela>
       {perguntando && (
-        <Pergunta titulo="Sair agora?" texto={aviso} acao={sair} onVoltar={() => setPerguntando(false)} onConfirmar={onFechar} />
+        <Pergunta
+          titulo="Sair agora?"
+          texto={incerto ? duvida : aviso}
+          acao={incerto ? "Sair assim mesmo" : sair}
+          onVoltar={() => setPerguntando(false)}
+          onConfirmar={fechar}
+        />
       )}
     </>
   );
