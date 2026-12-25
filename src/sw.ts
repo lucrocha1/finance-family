@@ -4,6 +4,7 @@ import { registerRoute, NavigationRoute } from "workbox-routing";
 import { NetworkFirst, CacheFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
+import { foraDoCache } from "./lib/semCache";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -22,7 +23,7 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL("/index.html"), {
 }));
 
 registerRoute(
-  ({ url }) => /\.supabase\.co$/.test(url.host),
+  ({ url }) => /\.supabase\.co$/.test(url.host) && !foraDoCache(url),
   new NetworkFirst({
     cacheName: "supabase-api",
     networkTimeoutSeconds: 5,

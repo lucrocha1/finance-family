@@ -154,3 +154,10 @@ it("telas do Conhecimento ficam no módulo", () => {
     expect(app, tela).toMatch(new RegExp(`path="/conhecimento/${tela}/:id" element=\\{[^\\n]*<PaginaPage />`));
   }
 });
+
+it("telas de Vida ficam no módulo", () => {
+  expect(existsSync("src/modules/vida/pages/Logins.tsx")).toBe(true);
+  const app = readFileSync("src/App.tsx", "utf8");
+  expect(app).toContain('path="/vida/logins"');
+  expect(app).toContain('lazy(() => import("@/modules/vida/pages/Logins.tsx"))');
+});

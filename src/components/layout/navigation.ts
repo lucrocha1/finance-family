@@ -259,10 +259,7 @@ export const NAV_SPACES: NavSpace[] = [
       emBreve("Documentos", "/vida/documentos", FileText, 8, [
         "Documentos com vencimento e onde estão guardados",
       ]),
-      emBreve("Logins", "/vida/logins", KeyRound, 8, [
-        "Suas contas: o serviço, o usuário e o link de cada uma",
-        "A senha fica no gerenciador (ex.: Bitwarden); aqui, só a referência",
-      ]),
+      pronto("Logins", "/vida/logins", KeyRound),
       emBreve("Carros", "/vida/carros", Car, 8, [
         "Os carros que você quer, com o preço da tabela FIPE",
         "A ficha técnica de cada um",
