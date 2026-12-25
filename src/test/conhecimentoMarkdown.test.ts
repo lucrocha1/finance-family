@@ -550,6 +550,89 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     // a cerca que ficou aberta termina na numerada à esquerda dela
     ["1. x\n   ```\n   a\n2. y", "ol[li[p(x) code(a)] li[p(y)]]", "1. x\n   ```\n   a\n   ```\n2. y"],
     ["1. x\n    ```\n    a\n   1. y\n   - z\n     1. w", "ol[li[p(x) code(a) ol[li[p(y)]] ul[li[p(z) ol[li[p(w)]]]]]]", "1. x\n   ```\n   a\n   ```\n   1. y\n   - z\n     1. w"],
+    // na tarefa com 4 espaços, ou no tópico que não começa por um texto, o que vem depois da numerada também sai dela
+    ["- [ ] a\n\n    p\n\n    1. b\n\n    c", "tarefas[tarefa[p(a) p(  p) ol[li[p(b)]] p(c)]]", "- [ ] a\n\n    p\n  1. b\n\n  c"],
+    [
+      "- [ ] a\n\n    > p\n\n    1. b\n    2. c\n\n    ```\n    1. x\n    y\n    ```\n\n    - fim",
+      "tarefas[tarefa[p(a) blockquote[p(p)] ol[li[p(b)] li[p(c)]] code(1. x\ny) ul[li[p(fim)]]]]",
+      "- [ ] a\n  > p\n  1. b\n  2. c\n  ```\n  1. x\n  y\n  ```\n  - fim",
+    ],
+    // o recuo a mais da numerada não fica na frente dos textos de baixo; no de um texto, ele continua como está na nota
+    ["- [ ] a\n\n    1. b\n\n    c\n\n    d", "tarefas[tarefa[p(a) ol[li[p(b)]] p(c) p(d)]]", "- [ ] a\n  1. b\n\n  c\n\n  d"],
+    ["- [ ] a\n\n    b", "tarefas[tarefa[p(a) p(  b)]]"],
+    ["- ![[N]]\n    1. b\n    - c", "ul[li[p(![[N]]) ol[li[p(b)]] ul[li[p(c)]]]]", "- ![[N]]\n  1. b\n  - c"],
+    // a citação que está num item é uma página de novo
+    ["- a\n  >   1. b\n  >\n  >   c", "ul[li[p(a) blockquote[ol[li[p(b) p(c)]]]]]", "- a\n  > 1. b\n  >\n  >    c"],
+    // a lista da página toda recuada, com um código na coluna dela
+    ["  1. a\n  ```\n  1. x\n  ```\n  2. b", "ol[li[p(a) code(1. x)] li[p(b)]]", "1. a\n   ```\n   1. x\n   ```\n2. b"],
+    // o ```assim``` numa linha só não abre código
+    ["  1. a\n  ```x```\n  2. b", "ol[li[p(a) p(x)] li[p(b)]]", "1. a\n\n   `x`\n2. b"],
+    // coladas embaixo da sublista, no recuo do item de cima, a citação e o HTML são dele, como o editor já gravou
+    ["1. a\n   1. b\n   > q\n2. d", "ol[li[p(a) ol[li[p(b)]] blockquote[p(q)]] li[p(d)]]"],
+    ["- a\n  1. b\n  > [!nota] T\n  > q\n- d", "ul[li[p(a) ol[li[p(b)]] destaque[p(q)]] li[p(d)]]"],
+    ["- [ ] a\n  1. b\n  <aside>\n  x\n  </aside>\n- [ ] d", "tarefas[tarefa[p(a) ol[li[p(b)]] cru(<aside>\nx\n</aside>)] tarefa[p(d)]]"],
+    ["- a\n  - x\n  - [ ] b\n    1. c\n    > q", "ul[li[p(a) ul[li[p(x)]] tarefas[tarefa[p(b) ol[li[p(c)]] blockquote[p(q)]]]]]"],
+    // a não ser que a linha depois da citação volte para dentro da sublista; uma que não chega lá não a leva
+    ["- a\n  1. b\n  > q\n\n     c", "ul[li[p(a) ol[li[p(b) blockquote[p(q)] p(c)]]]]", "- a\n  1. b\n     > q\n  \n     c"],
+    ["- a\n  1. b\n  > q\n\n    c", "ul[li[p(a) ol[li[p(b)]] blockquote[p(q)] p(  c)]]"],
+    ["- a\n  1. b\n\n  > q\n\n     c", "ul[li[p(a) ol[li[p(b)]] blockquote[p(q)] p(   c)]]"],
+    ["- a\n  1. b\n\n  > q\n\n  > r\n\n     c", "ul[li[p(a) ol[li[p(b)]] blockquote[p(q)] blockquote[p(r)] p(   c)]]"],
+    ["- a\n  1. b\n\n  > q\n\n  \n\n     c", "ul[li[p(a) ol[li[p(b)]] blockquote[p(q)] p() p(   c)]]"],
+    ["- a\n  1. b\n\n  > q\n\n     c<br>", "ul[li[p(a) ol[li[p(b)]] blockquote[p(q)] cru(   c<br>)]]"],
+    ["- a\n  1. b\n  > q\n\n  2. c", "ul[li[p(a) ol[li[p(b)]] blockquote[p(q)] ol:2[li[p(c)]]]]"],
+    // e o texto só continua o da sublista: depois de um código, de um título ou de uma divisória, é outro
+    ["1. a\n   1. b\n      ```\n      x\n      ```\n   c", "ol[li[p(a) ol[li[p(b) code(x)]] p(c)]]", "1. a\n   1. b\n      ```\n      x\n      ```\n\n   c"],
+    ["- a\n  1. b\n     ## t\n  c", "ul[li[p(a) ol[li[p(b) heading[t]]] p(c)]]", "- a\n  1. b\n     ## t\n\n  c"],
+    ["- [ ] a\n  1. b\n     ***\n  c", "tarefas[tarefa[p(a) ol[li[p(b) horizontalRule[]]] p(c)]]", "- [ ] a\n  1. b\n  \n     ---\n\n  c"],
+    ["1. a\n   1. b\n   c", "ol[li[p(a) ol[li[p(b↵c)]]]]", "1. a\n   1. b\n     c"],
+    // a numerada à esquerda da cerca fecha o código que ficou aberto
+    [
+      "1. a\n   1. b\n        ```\n        x\n      1. c\n   > q",
+      "ol[li[p(a) ol[li[p(b) code(x) ol[li[p(c)]]]] blockquote[p(q)]]]",
+      "1. a\n   1. b\n      ```\n      x\n      ```\n      1. c\n   > q",
+    ],
+    // no código colado sem recuo, a linha de HTML ou com `>` ainda é dele
+    ["- a\n  1. b\n     ```\n  <b>\n  > x\n     ```", "ul[li[p(a) ol[li[p(b) code(<b>\n> x)]]]]", "- a\n  1. b\n     ```\n     <b>\n     > x\n     ```"],
+    // a cerca com 4 espaços a mais não o fecha
+    [
+      "- a\n  1. b\n     ```\n     x\n         ```\n  c",
+      "ul[li[p(a) ol[li[p(b) code(x\n    ```\nc)]]]]",
+      "- a\n  1. b\n     ```\n     x\n         ```\n     c\n     ```",
+    ],
+    // a linha em branco com espaços não puxa a citação para a sublista
+    ["- a\n  1. b\n  > q\n     \n- c", "ul[li[p(a) ol[li[p(b)]] blockquote[p(q)]] li[p(c)]]", "- a\n  1. b\n  > q\n- c"],
+    // na página continuam no item, também quando ela abre bloco a bloco, por causa de uma lista crua
+    ["- x<br>\n\ny\n\n  1. a\n > q", "cru(- x<br>) p(y) ol[li[p(a) blockquote[p(q)]]]", "- x<br>\n\ny\n\n1. a\n   > q"],
+    ["1. a\n> q", "ol[li[p(a) blockquote[p(q)]]]", "1. a\n   > q"],
+    ["1. a\n   ```\n   x\n   ```\nc", "ol[li[p(a) code(x) p(c)]]", "1. a\n   ```\n   x\n   ```\n\n   c"],
+    // a tabulação ao lado de 3 espaços, uma coluna além deles, é o mesmo nível
+    ["1. a\n   1. b\n\t2. c\n\t3. d\n2. e", "ol[li[p(a) ol[li[p(b)] li[p(c)] li[p(d)]]] li[p(e)]]", "1. a\n   1. b\n   2. c\n   3. d\n2. e"],
+    ["1. a\n   1. b\n\n\tc", "ol[li[p(a) ol[li[p(b)]] p(c)]]", "1. a\n   1. b\n\n   c"],
+    // a que passa mais, ou que vem depois dos 3 espaços, está dentro; e com espaços basta uma coluna
+    ["1. a\n\t1. b\n     - c", "ol[li[p(a) ol[li[p(b) ul[li[p(c)]]]]]]", "1. a\n   1. b\n      - c"],
+    ["1. a\n   1. b\n   \t- c", "ol[li[p(a) ol[li[p(b) ul[li[p(c)]]]]]]", "1. a\n   1. b\n      - c"],
+    ["1. a\n   1. b\n\t\t2. c", "ol[li[p(a) ol[li[p(b) ol:2[li[p(c)]]]]]]", "1. a\n   1. b\n      2. c"],
+  ];
+
+  // O `---` e o `===` embaixo do texto de um item. O marked faz dele um título, e a linha sumia ao abrir.
+  const SUBLINHADO: Caso[] = [
+    ["- a\n  ---\n- b", "ul[li[p(a) horizontalRule[]] li[p(b)]]", "- a\n\n  ---\n- b"],
+    ["- a\n  ===\n- b", "ul[li[p(a↵===)] li[p(b)]]", "- a\n  \\=\\=\\=\n- b"],
+    ["- a\n  -\n- b", "ul[li[p(a↵-)] li[p(b)]]", "- a\n  \\-\n- b"],
+    ["- a\n  b **c**\n  ---\n\n  d", "ul[li[p(a↵b **c**) horizontalRule[] p(d)]]", "- a\n  b **c**\n\n  ---\n\n  d"],
+    ["- a\n  - b\n    ---\n- c", "ul[li[p(a) ul[li[p(b) horizontalRule[]]]] li[p(c)]]", "- a\n  - b\n  \n    ---\n- c"],
+    ["1. a\n   ---\n2. b", "ol[li[p(a) horizontalRule[]] li[p(b)]]", "1. a\n\n   ---\n2. b"],
+    // num item que começa na linha de baixo, é um título, como na página
+    ["-\n  a\n  ---", "ul[li[p() heading[a]]]", "-\n  ## a"],
+    // com HTML ou imagem no texto, a lista continua crua
+    ["- a<br>\n  ---\n\n- b", "cru(- a<br>\n  ---\n\n- b)"],
+    ["- a\n\n- ![x](https://x.y/a.png)\n  ---", "cru(- a\n\n- ![x](https://x.y/a.png)\n  ---)"],
+    // com 4 espaços além do texto, ele é texto
+    ["1. a\n       ---", "ol[li[p(a↵     ---)]]", "1. a\n       \\---"],
+    ["1. a\n  ===\n2. b", "ol[li[p(a↵===)] li[p(b)]]", "1. a\n  \\=\\=\\=\n2. b"],
+    ["- a\n  1. b\n     ---\n- c", "ul[li[p(a) ol[li[p(b) horizontalRule[]]]] li[p(c)]]", "- a\n  1. b\n  \n     ---\n- c"],
+    ["- [ ] a\n  ---\n- [ ] b", "tarefas[tarefa[p(a) horizontalRule[]] tarefa[p(b)]]"],
+    ["- [ ] a\n  ===\n- [ ] b", "tarefas[tarefa[p(a) p(===)] tarefa[p(b)]]", "- [ ] a\n\n  \\=\\=\\=\n- [ ] b"],
   ];
 
   const LINHAS_DO_TEXTO: Caso[] = [
@@ -721,6 +804,7 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
   it.each(CHECKLIST_NO_ITEM_NUMERADO)("o checklist fica no nível dele: %j", confereCaso);
   it.each(BLOCOS_SEGUIDOS)("dois blocos seguidos não se misturam: %j", confereCaso);
   it.each(NO_ITEM_CERTO)("cada linha fica no item dela: %j", confereCaso);
+  it.each(SUBLINHADO)("a linha que sublinha o texto do item não some: %j", confereCaso);
   it.each(LINHAS_DO_TEXTO)("as linhas do texto do item não andam a cada gravação: %j", confereCaso);
   it.each(PARECE_MARCADOR)("o texto que parece marcador continua texto: %j", confereCaso);
   it.each(IMAGEM_NO_ITEM)("a imagem embaixo do texto do item é um bloco: %j", confereCaso);

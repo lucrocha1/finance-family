@@ -212,6 +212,25 @@ const DEFINICAO_REPETIDA: TokenizerExtension = {
 export const comCaixaNoFim = (md: string, espaco: string) =>
   md.replace(/(?:^|\n)[ \t]*[-+*][ \t]+\[[ xX]\](?=\n*$)/, `$&${espaco}`);
 
+/** O que se lê agora está num tópico ou numa tarefa? A leitura da numerada não sabe, então quem lê o item diz. */
+let noItem = false;
+export const estaNoItem = () => noItem;
+
+export function lerNoItem<T>(sim: boolean, ler: () => T): T {
+  const deFora = noItem;
+  noItem = sim;
+  try {
+    return ler();
+  } finally {
+    noItem = deFora;
+  }
+}
+
+/** A citação do marked: dentro dela é como na página, mesmo quando ela está num item. */
+function lerCitacao(this: Tokenizer, src: string) {
+  return lerNoItem(false, () => Tokenizer.prototype.blockquote.call(this, src));
+}
+
 /** A lista do marked. Quando ela junta tópicos e tarefas, o TipTap os separa pelo texto de cada item. */
 function lerLista(this: Tokenizer, src: string) {
   const { lexer } = this;
@@ -227,7 +246,7 @@ function lerLista(this: Tokenizer, src: string) {
     return lidos;
   };
   const doItem = Object.create(lexer, { blockTokens: { value: blockTokens } });
-  const lista = Tokenizer.prototype.list.call(Object.create(this, { lexer: { value: doItem } }), src);
+  const lista = lerNoItem(true, () => Tokenizer.prototype.list.call(Object.create(this, { lexer: { value: doItem } }), src));
   const ultimo = lista?.items.at(-1);
   if (ultimo) ultimo.raw = comCaixaNoFim(ultimo.raw, " ");
   return lista;
@@ -258,7 +277,12 @@ export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
     const realce = (no.marks ?? []).some((marca) => marca.type === "highlight");
     return escaparTexto(texto, pai?.type, realce);
   };
-  gerente.instance.use({ extensions: [LISTA_COM_ITEM_VAZIO, DEFINICAO_REPETIDA], tokenizer: { list: lerLista } });
+  gerente.instance.use({
+    extensions: [LISTA_COM_ITEM_VAZIO, DEFINICAO_REPETIDA],
+    tokenizer: { list: lerLista, blockquote: lerCitacao },
+  });
+  // Por aqui o TipTap lê só o que está embaixo de uma tarefa emendada em tópicos.
+  gerente.instance.lexer = (src) => lerNoItem(true, () => Lexer.lex(src, gerente.instance.defaults));
   const escrever = gerente.serialize.bind(gerente);
   gerente.serialize = (no) => terminar(escrever(no));
   return gerente;

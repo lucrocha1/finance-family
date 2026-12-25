@@ -127,6 +127,44 @@ describe("o que fica dentro de um item de lista volta igual", () => {
   });
 });
 
+describe("o que vem depois da numerada sai dela, com o recuo de quem escreve", () => {
+  const RECUOS = { "3 espaços": "   ", "4 espaços": "    ", tabulação: "\t" };
+  const ITENS = { topico: ["- a", topicos, li], tarefa: ["- [ ] a", tarefas, tarefa] } as const;
+  const citacao = (...content: JSONContent[]): JSONContent => ({ type: "blockquote", content });
+  const codigo = (t: string): JSONContent => ({ type: "codeBlock", content: [texto(t)] });
+  const titulo = (t: string): JSONContent => ({ type: "heading", attrs: { level: 2 }, content: [texto(t)] });
+  const ANTES: [md: string, bloco: JSONContent][] = [
+    ["p", p("p")],
+    ["- p", topicos(li(p("p")))],
+    ["> p", citacao(p("p"))],
+    ["```\np\n```", codigo("p")],
+    ["## p", titulo("p")],
+  ];
+  const DEPOIS: [md: string, bloco: JSONContent][] = [
+    ["f", p("f")],
+    ["- f", topicos(li(p("f")))],
+    ["> f", citacao(p("f"))],
+    ["```\n1. f\nz\n```", codigo("1. f\nz")],
+    ["---", { type: "horizontalRule" }],
+  ];
+  const casos = Object.keys(ITENS).flatMap((item) => Object.keys(RECUOS).map((recuo) => [item, recuo]));
+
+  it.each(casos)("em %s, com %s", (item, recuo) => {
+    const [marcador, lista, itemDe] = ITENS[item as keyof typeof ITENS];
+    const recuar = (md: string) => md.replace(/^/gm, RECUOS[recuo as keyof typeof RECUOS]);
+    const falhas = ANTES.flatMap(([antes, deCima]) =>
+      DEPOIS.filter(([depois, deBaixo]) => {
+        const md = [marcador, ...[antes, "1. b\n2. c", depois].map(recuar)].join("\n\n");
+        const certo = lista(itemDe(p("a"), deCima, numerada(1, li(p("b")), li(p("c"))), deBaixo));
+        // O espaço que sobra do recuo na frente de um parágrafo não é daqui.
+        const aberto = JSON.stringify(deMarkdown(md)).replace(/"text":" +/g, '"text":"');
+        return aberto !== JSON.stringify(esquema.nodeFromJSON({ type: "doc", content: [certo] }).toJSON());
+      }).map(([depois]) => `${antes} + ${depois}`),
+    );
+    expect(falhas).toEqual([]);
+  });
+});
+
 describe("o texto que parece marcador volta como texto", () => {
   /** Cada linha é uma quebra (Shift+Enter) no mesmo parágrafo. */
   const comLinhas = (t: string): JSONContent => ({

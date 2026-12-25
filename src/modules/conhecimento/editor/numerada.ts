@@ -2,7 +2,7 @@ import type { MarkdownLexerConfiguration, MarkdownToken, MarkdownTokenizer } fro
 import { getListMarker, parseListMarker } from "@tiptap/extension-list";
 import { Lexer } from "marked";
 import { LINHA_DE_CITACAO } from "./FraseCitada";
-import { ALINHAMENTO_DE_TABELA, continuaComLetra, lerMarcador } from "./escapes";
+import { ALINHAMENTO_DE_TABELA, continuaComLetra, estaNoItem, lerMarcador } from "./escapes";
 
 // A leitura da lista numerada. O TipTap não usa a do marked: tem uma própria, que aceita "a." e "iv." e aninha
 // com 2 espaços. Esta aceita o mesmo, e decide pela coluna de que item é cada linha: o que está à direita do
@@ -16,10 +16,19 @@ type Item = {
   /** As linhas do item como estão na nota, a do marcador e as de baixo. */
   linhas: string[];
   depoisDeBranco: boolean;
+  /** O código que está aberto na última linha. */
+  cerca: { coluna: number; fecha: RegExp } | null;
+  /** A última linha fechou um código, ou é um título ou uma divisória: não há texto que a de baixo continue. */
+  semTexto: boolean;
+  /**
+   * Onde começa, nas linhas, a citação colada na sublista e no recuo do item de cima. É dele, a não ser que uma linha
+   * depois dela volte para o conteúdo deste.
+   */
+  citacaoDeCima: number | null;
 };
 
 const TOPICO = /^[-+*]\s+/;
-const CERCA = /^(`{3,}|~{3,})/;
+const CERCA = /^(?:`{3}|~{3})/;
 const TITULO = /^#{1,6}(?:\s|$)/;
 const FORMULA = /^\$\$/;
 const DIVISORIA = /^(?:(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})$/;
@@ -27,7 +36,16 @@ const DIVISORIA = /^(?:(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})$/;
 /** Uma linha sem recuo, colada na de cima, ainda é do item (texto solto), a não ser que comece um destes. */
 const SAI_DO_ITEM = [TOPICO, CERCA, TITULO, FORMULA, DIVISORIA];
 
-/** Na linha de baixo, termina o texto do item. O `---` não: ali ele sublinharia o texto, como num título. */
+/** O HTML que o marked aceita fora do recuo do item, em vez de continuar o texto dele. */
+export const HTML_SAI_DA_LISTA = /^ ?<(?:[a-z].*>|!--)/i;
+
+/** Se a linha abre um código (o ```assim``` não abre), a cerca que o fecha: a mesma, com o mesmo tamanho ou maior. */
+function cercaQueFecha(texto: string): RegExp | null {
+  const abre = /^(`{3,}(?!.*`)|~{3,})/.exec(texto);
+  return abre && new RegExp(`^${abre[1]}[~\`]*\\s*$`);
+}
+
+/** Na linha de baixo, termina um texto. O `---` não: ele o sublinharia, como num título (menos no texto do item). */
 function comecaBloco(texto: string): boolean {
   if ([TOPICO, CERCA, TITULO, FORMULA, /^>/].some((bloco) => bloco.test(texto))) return true;
   return DIVISORIA.test(texto) && !texto.startsWith("-");
@@ -55,6 +73,10 @@ function andarNoRecuo(linha: string, limite = Infinity): { coluna: number; resto
 /** A coluna em que a linha começa. O espaço que não quebra, que vem no texto colado da web, vale um espaço. */
 const colunaDe = (linha: string) => andarNoRecuo(linha.replace(/[^\S\t ]/g, " ")).coluna;
 
+/** A tabulação que não continua o recuo do marcador: ao lado de 3 espaços, ela passa uma coluna e é o mesmo nível. */
+const noMesmoNivel = (marcador: string, linha: string) =>
+  /^ *\t/.test(linha) && !linha.startsWith(marcador.slice(0, marcador.search(/\S/)));
+
 /** Os números não precisam estar em ordem. A letra, sim: "M." depois de "J." seria gravada como "K.". */
 function continua(itens: Item[], marcador: string): boolean {
   const { start, type } = parseListMarker(itens[0].marcador);
@@ -67,28 +89,51 @@ function continua(itens: Item[], marcador: string): boolean {
  */
 function juntar(itens: Item[], linha: string, deDentro = false): boolean {
   const atual = itens.at(-1);
-  const marcador = lerMarcador(linha);
   const coluna = colunaDe(linha);
-  const dentro = !!atual && coluna > atual.coluna;
+  const texto = linha.trimStart();
+  // À esquerda da cerca, a numerada não é do código: ele ficou aberto.
+  const marcador = atual?.cerca && coluna >= atual.cerca.coluna ? null : lerMarcador(linha);
+  const dentro = !!atual && coluna > atual.coluna + (noMesmoNivel(atual.linhas[0], linha) ? 1 : 0);
   if (marcador && !dentro) {
-    if (atual && !continua(itens, marcador.marcador)) return false;
-    itens.push({ ...marcador, coluna, linhas: [linha], depoisDeBranco: false });
+    if (atual && (atual.citacaoDeCima !== null || !continua(itens, marcador.marcador))) return false;
+    itens.push({ ...marcador, coluna, linhas: [linha], depoisDeBranco: false, cerca: null, semTexto: false, citacaoDeCima: null });
     return true;
   }
   if (!atual) return false;
-  const emBranco = linha.trim() === "";
-  const solta = !emBranco && coluna <= (deDentro ? atual.coluna : 0);
-  if (solta && (atual.depoisDeBranco || SAI_DO_ITEM.some((bloco) => bloco.test(linha.trimStart())))) return false;
+  const solta = texto !== "" && (deDentro ? !dentro : coluna === 0);
+  if (solta && (atual.depoisDeBranco || SAI_DO_ITEM.some((bloco) => bloco.test(texto)))) return false;
+  if (solta && deDentro && !atual.cerca) {
+    if (atual.semTexto || HTML_SAI_DA_LISTA.test(texto)) return false;
+    if (texto.startsWith(">")) atual.citacaoDeCima ??= atual.linhas.length;
+  }
+  if (texto !== "" && coluna >= atual.coluna + atual.marcador.length + 2) atual.citacaoDeCima = null;
   // A numerada de dentro começa outro texto, que a linha solta pode continuar.
-  atual.depoisDeBranco = emBranco || (atual.depoisDeBranco && !marcador);
+  atual.depoisDeBranco = texto === "" || (atual.depoisDeBranco && !marcador);
+  if (atual.cerca && !marcador) {
+    atual.semTexto = coluna < atual.cerca.coluna + 4 && atual.cerca.fecha.test(texto);
+    if (atual.semTexto) atual.cerca = null;
+  } else {
+    const fecha = cercaQueFecha(texto);
+    atual.cerca = fecha && { coluna, fecha };
+    atual.semTexto = TITULO.test(texto) || DIVISORIA.test(texto);
+  }
   atual.linhas.push(linha);
   return true;
 }
 
-/** A leitura junta esta linha, logo embaixo da numerada `md`, ao último item dela? */
-export function juntaAoUltimoItem(md: string, linha: string): boolean {
+/** Tira do último item a citação que é do item de cima, e diz quantas linhas a lista tem. */
+function fechar(itens: Item[]): number {
+  const ultimo = itens.at(-1);
+  if (ultimo && ultimo.citacaoDeCima !== null) ultimo.linhas.length = ultimo.citacaoDeCima;
+  return itens.reduce((total, item) => total + item.linhas.length, 0);
+}
+
+/** A leitura junta o que está em `abaixo`, colado na numerada `md`, ao último item dela? */
+export function juntaAoUltimoItem(md: string, abaixo: string, deDentro = false): boolean {
   const itens: Item[] = [];
-  return [...md.split("\n"), linha].every((l) => juntar(itens, l));
+  const daLista = md.split("\n");
+  for (const linha of [...daLista, ...abaixo.split("\n")]) if (!juntar(itens, linha, deDentro)) break;
+  return fechar(itens) > daLista.length;
 }
 
 /** A linha sem até `colunas` do recuo. A tabulação que passa do corte deixa a sobra em espaços. */
@@ -148,8 +193,8 @@ function lerBlocos(linhas: string[], conteudo: number, lexer: MarkdownLexerConfi
     if (lerMarcador(linha) && !maisFundo && !(cerca && coluna >= cerca.medida)) {
       lerOsDeCima();
       const itens: Item[] = [];
-      while (i < linhas.length && juntar(itens, linhas[i], true)) i++;
-      i--;
+      for (let fim = i; fim < linhas.length && juntar(itens, linhas[fim], true); ) fim++;
+      i += fechar(itens) - 1;
       tokens.push(montarLista(itens, lexer));
       [cerca, terminou] = [null, true];
       continue;
@@ -175,11 +220,10 @@ function lerBlocos(linhas: string[], conteudo: number, lexer: MarkdownLexerConfi
     }
     const saida = tirarRecuo(linha, corte);
 
-    const abre = CERCA.exec(texto);
+    const fecha = cercaQueFecha(texto);
     // A 4 espaços ou mais, ela não abre nem fecha código: é texto.
     const recuoDaCerca = andarNoRecuo(saida).coluna;
-    if (abre && (doTopico || recuoDaCerca < 4)) {
-      const fecha = new RegExp(`^${abre[1]}[~\`]*\\s*$`);
+    if (fecha && (doTopico || recuoDaCerca < 4)) {
       cerca = { fecha, medida: Math.min(coluna, corte), ate: (doTopico ? recuoDaCerca : 0) + 3 };
     }
     colada = /^>/.test(texto) || LINHA_DE_CITACAO.test(saida);
@@ -198,13 +242,15 @@ function tokensDoItem({ coluna, marcador, texto, linhas }: Item, lexer: Markdown
   // "1.": é assim que o ItemDeLista as grava.
   const recuoDoTexto = espacos(primeira) + marcador.length + 1;
   const comoTexto = (linha: string) => linha.slice(Math.min(espacos(linha), recuoDoTexto));
+  const recuoDosBlocos = coluna + marcador.length + 2;
   const fimDoTexto =
     texto.trim() === ""
       ? 0
       : outras.findIndex((linha, i) => {
           const conteudo = linha.trimStart();
           // A citação aceita até 3 espaços na frente; com mais que isso, é texto.
-          if (conteudo === "" || LINHA_DE_CITACAO.test(comoTexto(linha)) || comecaBloco(conteudo)) return true;
+          if (conteudo === "" || LINHA_DE_CITACAO.test(comoTexto(linha))) return true;
+          if (comecaBloco(conteudo) || (DIVISORIA.test(conteudo) && colunaDe(linha) < recuoDosBlocos + 4)) return true;
           return !!lerMarcador(linha) || comecaTabela(conteudo, (outras[i + 1] ?? "").trimStart());
         });
   const doTexto = fimDoTexto === -1 ? outras : outras.slice(0, fimDoTexto);
@@ -214,7 +260,7 @@ function tokensDoItem({ coluna, marcador, texto, linhas }: Item, lexer: Markdown
   const md = [texto, ...doTexto.map(semEspacos)].join("\n").trim();
   return [
     ...(md ? [{ type: "paragraph", raw: md, text: md, tokens: lexer.inlineTokens(md) }] : []),
-    ...lerBlocos(outras.slice(doTexto.length), coluna + marcador.length + 2, lexer),
+    ...lerBlocos(outras.slice(doTexto.length), recuoDosBlocos, lexer),
   ];
 }
 
@@ -235,15 +281,13 @@ export const LEITURA_DA_NUMERADA: MarkdownTokenizer = {
   start: () => -1,
   tokenize(src, tokens, lexer) {
     if (continuaComLetra(src, tokens)) return undefined;
-    // Só o tópico começa por um token de texto; a página começa por um parágrafo.
-    const deDentro = tokens.find(({ type }) => type !== "space")?.type === "text";
     // Só lê até onde a lista vai.
     const itens: Item[] = [];
     for (let inicio = 0, fim; inicio <= src.length; inicio = fim + 1) {
       fim = src.indexOf("\n", inicio);
       if (fim === -1) fim = src.length;
-      if (!juntar(itens, src.slice(inicio, fim), deDentro)) break;
+      if (!juntar(itens, src.slice(inicio, fim), estaNoItem())) break;
     }
-    return itens.length ? montarLista(itens, lexer) : undefined;
+    return fechar(itens) ? montarLista(itens, lexer) : undefined;
   },
 };

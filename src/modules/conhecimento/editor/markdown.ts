@@ -1,6 +1,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import type { Schema } from "@tiptap/pm/model";
+import { Lexer } from "marked";
 import { comEscapesDoFlow } from "./escapes";
 import { OPCOES_DO_MARKDOWN, SO_CRU, blocoCru, extensoesDoTexto } from "./extensoes";
 
@@ -54,7 +55,7 @@ function lido({ esquema, md }: Motor, texto: string): JSONContent | null {
  */
 function blocosDoTexto({ md }: Motor, texto: string): { type?: string; raw?: string }[] {
   try {
-    return md.instance.lexer(texto);
+    return Lexer.lex(texto, md.instance.defaults);
   } catch {
     return [{ raw: texto }];
   }

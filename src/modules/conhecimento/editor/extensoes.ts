@@ -32,6 +32,7 @@ import {
   escaparLegenda,
   escaparMarcador,
   lerMarcador,
+  lerNoItem,
 } from "./escapes";
 import { FraseCitada, atributosDoLink, escreverLink } from "./FraseCitada";
 import { escreverBloco, escreverItem, paragrafoVazio } from "./item";
@@ -368,6 +369,19 @@ function emBlocos(tokens: MarkdownToken[]): MarkdownToken[] {
 }
 
 const SO_O_MARCADOR = /^\s*\S+[ \t]*(?:\n|$)/;
+/** A linha que faz um título do texto em cima dela. */
+const SUBLINHA = /\n {0,3}(-+|=+) *\n*$/;
+
+/**
+ * Embaixo do texto de um item, o `---` é uma divisória, e o `===` (ou um `-` só) é mais uma linha do texto. Com HTML
+ * ou imagem nele, a lista fica crua.
+ */
+function semSublinhado(token: MarkdownToken, h: MarkdownParseHelpers): MarkdownToken[] {
+  const linha = token.type === "heading" && SUBLINHA.exec(token.raw ?? "")?.[1];
+  if (!linha || temTrechoCru(token.tokens) || token.tokens?.some(({ type }) => type === "image")) return [token];
+  if (linha.startsWith("---")) return [tokenDeParagrafo(token.text ?? "", h), { type: "hr", raw: linha }];
+  return [tokenDeParagrafo(`${token.text}\n${linha}`, h)];
+}
 
 /**
  * O item com o texto dele num parágrafo, vazio se não há nada na linha do marcador, e cada bloco de baixo no lugar.
@@ -376,10 +390,11 @@ const SO_O_MARCADOR = /^\s*\S+[ \t]*(?:\n|$)/;
  */
 function comBlocosNoLugar(item: MarkdownToken, h: MarkdownParseHelpers): MarkdownToken {
   const tokens = item.tokens ?? [];
-  const [primeiro, ...resto] = tokens.slice(tokens.findIndex((t) => t.type !== "space"));
+  const [doMarked, ...outros] = tokens.slice(tokens.findIndex((t) => t.type !== "space"));
   const semTexto = SO_O_MARCADOR.test(item.raw ?? "");
   const temCitacao = tokens.some((t) => t.type === "fraseCitada");
-  if (!primeiro) return item;
+  if (!doMarked) return item;
+  const [primeiro, ...resto] = [...(semTexto ? [doMarked] : semSublinhado(doMarked, h)), ...outros];
   // `- # Título`: o TipTap faz do título o texto do item. Com outro texto embaixo a lista fica crua, e o # não some;
   // com uma citação ela já abria.
   if (primeiro.type === "heading" && !semTexto) return temCitacao ? { ...item, tokens: [primeiro, ...emBlocos(resto)] } : item;
@@ -533,8 +548,8 @@ function comMarcas(src: string): string {
 }
 
 /**
- * Os blocos de uma tarefa que começam por uma numerada, sem o recuo dela. Embaixo de quem escreve com 4 espaços ela
- * chega recuada, como uma lista da página, e levaria o que vem depois para dentro do último item.
+ * Os blocos de uma tarefa que começam por uma numerada, sem o recuo dela. O TipTap tira 2 espaços; de quem escreve com
+ * 4, os outros 2 ficariam na frente dos textos que vêm depois.
  */
 function semRecuoDaNumerada(md: string): string {
   const blocos = md.replace(/^(?:[ \t]*\n)+/, "");
@@ -549,7 +564,7 @@ const ListaDeTarefas = TaskList.extend({
       if (continuaComLetra(src, tokens)) return undefined;
       const lista = LEITURA_DAS_TAREFAS.tokenize(comMarcas(src), tokens, {
         ...lexer,
-        blockTokens: (md) => lexer.blockTokens(semRecuoDaNumerada(semMarcas(md))),
+        blockTokens: (md) => lerNoItem(true, () => lexer.blockTokens(semRecuoDaNumerada(semMarcas(md)))),
         isParagraphContinuation: (linha) => !linha.includes(MARCA_DE_TABELA) && !!lexer.isParagraphContinuation?.(linha),
       });
       return lista && { ...lista, raw: semMarcas(lista.raw ?? "") };

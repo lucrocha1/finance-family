@@ -1,7 +1,7 @@
 import type { JSONContent, MarkdownRendererHelpers, RenderContext } from "@tiptap/core";
 import { Lexer } from "marked";
 import { ALINHAMENTO_DE_TABELA, MARCA_DO_LINK, comecaComLetra, escaparMarcador } from "./escapes";
-import { juntaAoUltimoItem } from "./numerada";
+import { HTML_SAI_DA_LISTA, juntaAoUltimoItem } from "./numerada";
 
 // A escrita do item de lista (tópico, numerada, tarefa). O TipTap cola cada bloco no de cima, e o Markdown lê
 // muitos deles como continuação: o `---` faz do texto um título, a tabela entra na citação, o HTML engole tudo.
@@ -10,6 +10,8 @@ import { juntaAoUltimoItem } from "./numerada";
 export function paragrafoVazio(no: JSONContent | undefined): boolean {
   return no?.type === "paragraph" && !no.content?.length;
 }
+
+const ehCitacao = ({ type }: JSONContent) => type === "blockquote" || type === "destaque";
 
 const REGRAS = Lexer.rules.block;
 
@@ -28,8 +30,6 @@ function tipoDoCru(md: string): Cru {
 
 /** O HTML vai até a próxima linha em branco, menos o comentário e as marcas que têm fim, como <pre>. */
 const htmlAberto = (md: string) => !!REGRAS.gfm.html.exec(`${md}\na`)?.[0].endsWith("\na");
-/** As linhas de HTML que o marked aceita fora do recuo do tópico, em vez de continuar o texto dele. */
-const HTML_SAI_DO_TOPICO = /^ ?<(?:[a-z].*>|!--)/i;
 
 const SEM_TEXTO = new Set(["codeBlock", "heading", "horizontalRule"]);
 
@@ -43,8 +43,7 @@ function terminaFechado(no: JSONContent, md: string): boolean {
     const fim = ultimo?.content?.at(-1);
     return SEM_TEXTO.has(fim?.type ?? "") || (no.type === "taskList" && paragrafoVazio(fim)) || TERMINA_FUNDA.test(md);
   }
-  const citacao = ultimo?.type === "blockquote" || ultimo?.type === "destaque";
-  return ultimo?.type === "codeBlock" || (citacao && terminaFechado(ultimo, ""));
+  return ultimo?.type === "codeBlock" || (!!ultimo && ehCitacao(ultimo) && terminaFechado(ultimo, ""));
 }
 
 /** Uma lista de tarefas logo embaixo de uma de tópicos: o marked lê as duas como uma só. */
@@ -89,6 +88,8 @@ type Lugar = {
   sublinha: boolean;
   /** O bloco de cima é uma lista de tarefas emendada numa de tópicos. */
   emendada: boolean;
+  /** Embaixo de uma citação, o texto que vem depois dela. Com espaços na frente, ele a poria na sublista de cima. */
+  depois: string;
 };
 
 /** Embaixo de um texto. A leitura da tarefa e a da numerada têm regras próprias para as linhas do texto do item. */
@@ -131,13 +132,13 @@ function cabeColado(acima: JSONContent, mdDeCima: string, abaixo: JSONContent, m
 
   if (deCima === "tabela") return interrompe(linha);
   if (deCima) return deCima !== "html" || !htmlAberto(mdDeCima);
-  if (acima.type === "blockquote" || acima.type === "destaque") {
+  if (ehCitacao(acima)) {
     return !linha.startsWith(">") && (terminaFechado(acima, mdDeCima) || interrompe(linha));
   }
-  if (acima.type === "orderedList") return tipo !== "orderedList" && !juntaAoUltimoItem(mdDeCima, linha);
+  if (acima.type === "orderedList") return tipo !== "orderedList" && !juntaAoUltimoItem(mdDeCima, md + lugar.depois, true);
   if (terminaFechado(acima, mdDeCima)) return true;
   if (acima.type === "bulletList" || lugar.emendada) {
-    return cru ? HTML_SAI_DO_TOPICO.test(linha) : tipo !== "image" && !comLetras;
+    return cru ? HTML_SAI_DA_LISTA.test(linha) : tipo !== "image" && !comLetras;
   }
   return true; // a lista de tarefas: quem lê é o TipTap, que para na primeira linha com menos recuo
 }
@@ -151,6 +152,12 @@ function sublinhaDepois({ type }: JSONContent, md: string, continua: boolean): b
 
 /** As linhas depois da primeira que a leitura da numerada tomaria por item saem com a barra. */
 const escaparLinhas = (md: string) => md.split("\n").map((linha, i) => (i ? escaparMarcador(linha) : linha)).join("\n");
+
+/** O primeiro bloco depois das citações, se é um texto. */
+function textoDepois(blocos: JSONContent[]): JSONContent | undefined {
+  const bloco = blocos.find((b) => !ehCitacao(b) && !paragrafoVazio(b));
+  return bloco?.type === "paragraph" || bloco?.type === "markdownCru" ? bloco : undefined;
+}
 
 /** O texto do item é só uma citação (`- ![[Nome]]`): a leitura dela leva junto as linhas em branco de baixo. */
 const SO_CITACAO = new RegExp(`^\\S+ !${MARCA_DO_LINK}\\[\\[[^[\\]]*\\]\\][ \\t]*$`);
@@ -180,6 +187,7 @@ export function escreverItem(cabeca: string, item: JSONContent, h: MarkdownRende
     porLinha: lugarDaLista.porLinha || lista === "bulletList",
     sublinha: !soMarcador && lista !== "taskList",
     emendada: false,
+    depois: "",
   };
   blocos.forEach((bloco, i) => {
     const vazio = paragrafoVazio(bloco);
@@ -192,6 +200,8 @@ export function escreverItem(cabeca: string, item: JSONContent, h: MarkdownRende
     if (bloco.type === "paragraph" && (lista === "orderedList" || lugar.porLinha)) md = escaparLinhas(md);
     if (vazio ? temCitacao || sozinho : md.trim() === "") return;
 
+    const seguinte = ehCitacao(bloco) && acima.type === "orderedList" ? textoDepois(blocos.slice(i + 1)) : undefined;
+    lugar.depois = seguinte ? `\n\n${escreverBloco(seguinte, i + 2, h, bloco)}` : "";
     const colado = semTextoEmCima ? bloco.type !== "paragraph" : cabeColado(acima, mdDeCima, bloco, md, lugar);
     // Um parágrafo embaixo do marcador sozinho seria o texto do item.
     if (soMarcador && semTextoEmCima && !colado) saida += "&nbsp;";
