@@ -136,11 +136,11 @@ const FrasesPage = () => {
               ) : (
                 <p className="glass rounded-xl p-4.5 text-sm text-muted-foreground">Escolha uma frase para ver de onde ela veio e quem a cita.</p>
               )}
-              <section aria-label="Como citar numa nota" className="glass flex flex-col gap-1.5 rounded-xl p-4">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Como citar numa nota</h2>
+              <section aria-label="Como citar numa página" className="glass flex flex-col gap-1.5 rounded-xl p-4">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Como citar numa página</h2>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Digite <span className="tabular-nums text-foreground/90">[[</span> e o começo da frase. Ela entra inteira, com a origem embaixo, e
-                  continua ligada: corrigir a frase aqui muda em todas as notas.
+                  continua ligada: corrigir a frase aqui muda em todas as páginas.
                 </p>
               </section>
             </aside>

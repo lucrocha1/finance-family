@@ -95,7 +95,7 @@ export function LateralDaPagina(props: Props) {
   return (
     <aside aria-label="Ligações da página" className="flex min-w-0 flex-col gap-3 lg:w-80 lg:shrink-0">
       {titulos.length > 0 && (
-        <Secao key="nesta-nota" titulo="Nesta nota" recolhivel={recolhivel}>
+        <Secao key="nesta-pagina" titulo="Nesta página" recolhivel={recolhivel}>
           <ul className="-mx-2 flex flex-col">
             {titulos.map((t) => (
               <li key={t.indice}>
@@ -202,7 +202,7 @@ export function LateralDaPagina(props: Props) {
               <button
                 key={t}
                 type="button"
-                title="Ainda não existe: tocar cria a nota"
+                title="Ainda não existe: tocar cria o conceito"
                 onClick={() => props.onAbrirLink(t)}
                 className="max-w-full truncate rounded-full border border-dashed border-white/15 px-2.5 py-0.5 text-xs text-faint transition-colors hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >

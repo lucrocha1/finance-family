@@ -97,11 +97,11 @@ describe("Grafo", () => {
     render(<Grafo {...props()} />);
     expect(screen.getByRole("group", { name: "Grafo das páginas" })).toBeInTheDocument();
     expect(screen.getAllByRole("button")).toHaveLength(REDE.nos.length);
-    const discurso = screen.getByRole("button", { name: "Discurso, Nota, 2 ligações" });
+    const discurso = screen.getByRole("button", { name: "Discurso, Conceito, 2 ligações" });
     expect(discurso).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("button", { name: "Comunicação – G4, Conteúdo, 1 ligação" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Solta, Nota, 0 ligações" })).toBeInTheDocument();
-    // Nota é círculo; conteúdo, quadrado arredondado.
+    expect(screen.getByRole("button", { name: "Solta, Conceito, 0 ligações" })).toBeInTheDocument();
+    // Conceito é círculo; conteúdo, quadrado arredondado.
     expect(discurso.querySelector('circle[fill="currentColor"]')).not.toBeNull();
     expect(discurso.querySelector("rect")).toBeNull();
     expect(botao("Comunicação – G4").querySelector('rect[fill="currentColor"]')).not.toBeNull();

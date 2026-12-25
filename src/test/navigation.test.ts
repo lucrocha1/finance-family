@@ -27,10 +27,10 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   },
   Conhecimento: {
     fase: 5,
-    excecoes: { "Second Brain": "pronto", Notas: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
+    excecoes: { "Second Brain": "pronto", Conceitos: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
     telas: [
       ["Second Brain", "/conhecimento/grafo"],
-      ["Notas", "/conhecimento/notas"],
+      ["Conceitos", "/conhecimento/notas"],
       ["Diário", "/conhecimento/diario"],
       ["Livros", "/conhecimento/livros"],
       ["Aprendizado", "/conhecimento/aprendizado"],
@@ -216,6 +216,10 @@ it("a página de um projeto tem o título da tela-mãe, Projetos", () => {
 it("o nome antigo de uma tela ainda acha ela", () => {
   expect(searchNavItems("dashboard")[0]?.item.label).toBe("Visão geral");
   expect(searchNavItems("Metas & Orçamento")[0]?.item.path).toBe("/goals");
+});
+
+it("quem ainda procura por Notas acha Conceitos", () => {
+  for (const busca of ["notas", "Conceitos"]) expect(searchNavItems(busca)[0]?.item.path).toBe("/conhecimento/notas");
 });
 
 it("quem ainda procura por Grafo acha o Second Brain", () => {

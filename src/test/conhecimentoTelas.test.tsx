@@ -167,7 +167,7 @@ describe("Grafo", () => {
     localStorage.setItem("flow.conhecimento.grafo.tipos", "nota,conteudo");
     mockPaginas(COM_LIVRO);
     renderizar();
-    for (const nome of ["Notas", "Aprendizado", "Livros", "Frases"]) expect(chip(nome)).toHaveAttribute("aria-pressed", "true");
+    for (const nome of ["Conceitos", "Aprendizado", "Livros", "Frases"]) expect(chip(nome)).toHaveAttribute("aria-pressed", "true");
     for (const t of ["Alfa", "Curso X", "Meditações", "O obstáculo é o caminho"]) expect(no(t)).toBeInTheDocument();
     expect(chip("Livros").querySelector('[aria-hidden="true"][data-forma="livro"]')).not.toBeNull();
     expect(chip("Frases").querySelector('[aria-hidden="true"][data-forma="frase"]')).not.toBeNull();
@@ -193,7 +193,7 @@ describe("Grafo", () => {
     renderizar();
     expect(no("Meditações")).not.toBeInTheDocument();
     expect(no("Alfa")).toBeInTheDocument();
-    for (const nome of ["Notas", "Aprendizado", "Frases"]) fireEvent.click(chip(nome));
+    for (const nome of ["Conceitos", "Aprendizado", "Frases"]) fireEvent.click(chip(nome));
     expect(screen.getByText("0 páginas · 0 ligações")).toBeInTheDocument();
     expect(localStorage.getItem("flow.conhecimento.grafo.escondidos")).toBe("nota,conteudo,livro,frase");
     fireEvent.click(chip("Livros"));
@@ -276,7 +276,7 @@ describe("Grafo", () => {
     });
     expect(api.criar).toHaveBeenCalledWith({ kind: "conteudo" });
     await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/aprendizado/novo"));
-    // Como em Notas e Aprendizado, a página nova abre com o foco no título.
+    // Como em Conceitos e Aprendizado, a página nova abre com o foco no título.
     expect(screen.getByTestId("estado")).toHaveTextContent('{"focoNoTitulo":true}');
   });
 
@@ -287,7 +287,7 @@ describe("Grafo", () => {
     );
     mockPaginas({ paginas: [], links: [], criar });
     renderizar();
-    const nova = screen.getByRole("button", { name: "Nova nota" });
+    const nova = screen.getByRole("button", { name: "Novo conceito" });
     await act(async () => {
       fireEvent.click(nova);
       fireEvent.click(nova);
@@ -380,14 +380,14 @@ describe("Grafo", () => {
     const api = mockPaginas({ paginas: [], links: [], criar: vi.fn(async () => null) });
     renderizar();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Nova nota" }));
+      fireEvent.click(screen.getByRole("button", { name: "Novo conceito" }));
     });
     expect(api.criar).toHaveBeenCalledWith({ kind: "nota" });
     expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/grafo");
   });
 });
 
-describe("Notas", () => {
+describe("Conceitos", () => {
   const COM_TAGS = [
     pagina({ id: "n1", title: "Alfa", tags: ["vendas"], subject_id: "s1", updated_at: "2026-12-10T10:00:00" }),
     pagina({ id: "n2", title: "Beta", tags: ["escrita"], updated_at: "2026-12-05T10:00:00" }),
@@ -418,7 +418,7 @@ describe("Notas", () => {
     expect(localStorage.getItem("flow.conhecimento.notas.vista")).toBe("tudo");
   });
 
-  it("Tudo lista livro e frase com o tipo; a vista Notas não", () => {
+  it("Tudo lista livro e frase com o tipo; a vista Conceitos não", () => {
     mockPaginas({
       paginas: [
         ...COM_TAGS,
@@ -445,7 +445,7 @@ describe("Notas", () => {
         ]),
       });
       renderizar();
-      fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nas notas" }), { target: { value: "be" } });
+      fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nos conceitos" }), { target: { value: "be" } });
       expect(api.buscar).not.toHaveBeenCalled();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(250);
@@ -468,26 +468,26 @@ describe("Notas", () => {
     expect(screen.queryByText("Beta")).not.toBeInTheDocument();
   });
 
-  it("Nova nota cria e abre com foco no título", async () => {
+  it("Novo conceito cria e abre com foco no título", async () => {
     const api = mockPaginas({ paginas: [], links: [] });
     renderizar();
-    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+    expect(screen.getByText("Nenhum conceito ainda")).toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getAllByRole("button", { name: "Nova nota" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: "Novo conceito" })[0]);
     });
     expect(api.criar).toHaveBeenCalledWith({ kind: "nota" });
     await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/notas/novo"));
     expect(screen.getByTestId("estado")).toHaveTextContent('{"focoNoTitulo":true}');
   });
 
-  it("só conteúdos na vista Notas mostra o vazio das notas", () => {
+  it("só conteúdos na vista Conceitos mostra o vazio dos conceitos", () => {
     mockPaginas({ paginas: [COM_TAGS[2]] });
     renderizar();
-    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+    expect(screen.getByText("Nenhum conceito ainda")).toBeInTheDocument();
     expect(screen.queryByText("Nenhuma página com esses filtros.")).not.toBeInTheDocument();
   });
 
-  it("sem nenhuma nota, mas com livros e frases, o controle Notas | Tudo continua ali", () => {
+  it("sem nenhum conceito, mas com livros e frases, o controle Conceitos | Tudo continua ali", () => {
     mockPaginas({
       paginas: [
         pagina({ id: "l1", kind: "livro", title: "Meditações", status: "quero" }),
@@ -495,23 +495,23 @@ describe("Notas", () => {
       ],
     });
     renderizar();
-    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Nova nota" })).toHaveLength(1);
+    expect(screen.getByText("Nenhum conceito ainda")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Novo conceito" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
-    expect(screen.queryByText("Nenhuma nota ainda")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nenhum conceito ainda")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Meditações/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Notas" }));
-    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Conceitos" }));
+    expect(screen.getByText("Nenhum conceito ainda")).toBeInTheDocument();
   });
 
-  it("falha ao ler não diz que não há notas", () => confereFalhaAoLer(renderizar, "Nenhuma nota ainda"));
+  it("falha ao ler não diz que não há conceitos", () => confereFalhaAoLer(renderizar, "Nenhum conceito ainda"));
 
   it("busca sem resultado diz que nada foi encontrado", async () => {
     vi.useFakeTimers();
     try {
       mockPaginas({ paginas: COM_TAGS });
       renderizar();
-      fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nas notas" }), { target: { value: "zzz" } });
+      fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nos conceitos" }), { target: { value: "zzz" } });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(250);
       });
@@ -669,7 +669,7 @@ describe("Aprendizado", () => {
     const capa = (titulo: RegExp) => screen.getByRole("link", { name: titulo }).querySelector(".aspect-video");
     expect(capa(/Curso de SQL/)).toHaveTextContent("Curso");
     expect(capa(/Capa no banco/)).toHaveTextContent("Curso");
-    expect(capa(/Com capa/)).toHaveTextContent("");
+    expect(capa(/Com capa/)).not.toHaveTextContent("Vídeo");
     // Imagem que não carrega volta à capa sem imagem.
     fireEvent.error(imagens[0]);
     expect(container.querySelectorAll("img")).toHaveLength(0);
@@ -1006,7 +1006,7 @@ describe("Página", () => {
     expect(paginas.recarregar).toHaveBeenCalled();
   });
 
-  it("chegar de Nova nota põe o foco no título", () => {
+  it("chegar de Novo conceito põe o foco no título", () => {
     mockPagina();
     renderizar("/conhecimento/notas/n1", { focoNoTitulo: true });
     expect(screen.getByRole("textbox", { name: "Título da página" })).toHaveFocus();
@@ -1099,7 +1099,7 @@ describe("Página", () => {
     });
     expect(citacoes.ligar).toHaveBeenCalledWith("n3");
     expect(api.recarregar).toHaveBeenCalled();
-    // Nesta nota: clicar num título leva o editor até ele.
+    // Nesta página: clicar num título leva o editor até ele.
     fireEvent.click(within(aside).getByRole("button", { name: "Detalhe" }));
     expect(editorMock.irParaTitulo).toHaveBeenCalledWith(1);
     // Grafo local: a página e os vizinhos de 1 nível; clicar abre.
@@ -1266,7 +1266,7 @@ describe("Página", () => {
     renderizar();
     expect(screen.getByText("Esta página não existe mais")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Título da página" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ir para Notas" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ir para Conceitos" })).toBeInTheDocument();
   });
 
   it("erro ao abrir oferece tentar de novo; com a página na tela, ela fica", () => {

@@ -26,7 +26,7 @@ import type { TipoDePagina } from "../lib/tipos";
 
 type Modo = "tudo" | "ao-redor";
 const TIPOS: { value: TipoDePagina; label: string }[] = [
-  { value: "nota", label: "Notas" },
+  { value: "nota", label: "Conceitos" },
   { value: "conteudo", label: "Aprendizado" },
   { value: "livro", label: "Livros" },
   { value: "frase", label: "Frases" },
@@ -131,7 +131,7 @@ const GrafoPage = () => {
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Button className="rounded-full" disabled={criando} onClick={() => void novaPagina("nota")}>
-              <Plus aria-hidden="true" /> Nova nota
+              <Plus aria-hidden="true" /> Novo conceito
             </Button>
             <Button variant="outline" className="rounded-full" disabled={criando} onClick={() => void novaPagina("conteudo")}>
               <Plus aria-hidden="true" /> Novo conteúdo

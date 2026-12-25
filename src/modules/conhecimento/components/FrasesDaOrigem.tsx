@@ -37,7 +37,7 @@ export function FrasesDaOrigem({ origem, paginas, erro, citacoes, onGuardar, onA
     <section aria-labelledby={idDoTitulo} className="flex flex-col gap-2.5">
       <div className="flex min-h-9 items-center justify-between gap-2.5">
         <h3 id={idDoTitulo} className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {nota ? "Frases desta nota" : origem.kind === "livro" ? "Frases deste livro" : "Frases deste conteúdo"}
+          {nota ? "Frases deste conceito" : origem.kind === "livro" ? "Frases deste livro" : "Frases deste conteúdo"}
           {!erro && ` · ${frases.length}`}
         </h3>
         {!nota && (

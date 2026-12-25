@@ -122,7 +122,7 @@ export const NAV_SPACES: NavSpace[] = [
     items: [
       emBreve("Inbox", "/inbox", Inbox, 1, [
         "Qualquer coisa entra em 2 segundos: pelo atalho, pelo celular ou pelo Claude",
-        "Depois vira tarefa, nota ou item de uma coleção",
+        "Depois vira tarefa, conceito ou item de uma coleção",
       ]),
     ],
   },
@@ -153,9 +153,9 @@ export const NAV_SPACES: NavSpace[] = [
     icon: Brain,
     items: [
       pronto("Second Brain", "/conhecimento/grafo", Waypoints, ["Grafo", "Rede"]),
-      pronto("Notas", "/conhecimento/notas", NotebookPen),
+      pronto("Conceitos", "/conhecimento/notas", NotebookPen, ["Notas"]),
       emBreve("Diário", "/conhecimento/diario", BookText, 5, [
-        "Uma nota por dia, ligada à tela Hoje",
+        "Uma página por dia, ligada à tela Hoje",
       ]),
       pronto("Livros", "/conhecimento/livros", BookOpen),
       pronto("Aprendizado", "/conhecimento/aprendizado", Lightbulb),

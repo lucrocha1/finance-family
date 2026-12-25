@@ -431,7 +431,7 @@ const PaginaPage = () => {
                   {(pagina.kind === "nota" || pagina.kind === "conteudo") && (
                     <>
                       <DropdownMenuItem onSelect={() => void mudarTipo(pagina.kind === "nota" ? "conteudo" : "nota")}>
-                        {pagina.kind === "nota" ? "Mudar para conteúdo" : "Mudar para nota"}
+                        {pagina.kind === "nota" ? "Mudar para conteúdo" : "Mudar para conceito"}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                     </>

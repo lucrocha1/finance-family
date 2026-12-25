@@ -47,7 +47,7 @@ export function NovaFraseDialog({ aberto, botao, paginas, onGuardar, onFechar }:
       >
         <DialogHeader>
           <DialogTitle>Nova frase</DialogTitle>
-          <DialogDescription>Vira uma página própria. Dá para citar em qualquer nota.</DialogDescription>
+          <DialogDescription>Vira uma página própria. Dá para citar em qualquer outra.</DialogDescription>
         </DialogHeader>
         <FormularioDaFrase origem={null} fixa={false} emJanela paginas={paginas} onGuardar={guardar} onFechar={fechar} />
       </DialogContent>

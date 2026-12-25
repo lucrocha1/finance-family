@@ -111,7 +111,7 @@ export function FormularioDaFrase({ origem, fixa, emJanela = false, paginas, onG
       <div className="flex flex-wrap items-center justify-end gap-2.5">
         {!emJanela && (
           <p className="min-w-52 flex-1 text-xs text-muted-foreground">
-            Vira uma página própria{fixa && `, ligada a este ${origem?.kind === "livro" ? "livro" : "conteúdo"}`}. Dá para citar em qualquer nota.
+            Vira uma página própria{fixa && `, ligada a este ${origem?.kind === "livro" ? "livro" : "conteúdo"}`}. Dá para citar em qualquer outra.
           </p>
         )}
         {/* Fechar no meio da gravação levaria o que foi digitado, se ela falhasse. */}

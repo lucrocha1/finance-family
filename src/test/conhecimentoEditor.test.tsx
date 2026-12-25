@@ -196,7 +196,7 @@ describe("EditorDeTexto", () => {
     const lista = await screen.findByRole("listbox", { name: "Páginas" });
     await waitFor(() => expect(within(lista).getAllByRole("option")).toHaveLength(3));
     const opcoes = within(lista).getAllByRole("option");
-    expect(opcoes.map((o) => o.textContent)).toEqual(["DiscursoNota", "Discussão em grupoNota", "Criar «disc»"]);
+    expect(opcoes.map((o) => o.textContent)).toEqual(["DiscursoConceito", "Discussão em grupoConceito", "Criar «disc»"]);
     expect(opcoes[0]).toHaveAttribute("aria-selected", "true");
 
     fireEvent.keyDown(oTexto(), { key: "ArrowDown" });
@@ -307,7 +307,7 @@ describe("EditorDeTexto", () => {
     const cartao = await screen.findByRole("tooltip");
     await waitFor(() => expect(cartao).toHaveTextContent("O uso da linguagem num contexto."));
     expect(previa).toHaveBeenCalledWith("Discurso");
-    expect(cartao).toHaveTextContent("Nota");
+    expect(cartao).toHaveTextContent("Conceito");
     expect(cartao).toHaveTextContent("Citado em 3");
     fireEvent.mouseOut(link, { relatedTarget: document.body });
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
