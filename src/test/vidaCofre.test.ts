@@ -21,6 +21,9 @@ import {
 } from "@/modules/vida/lib/cofre";
 import { CODIGO_FIXO, CONTEUDO_FIXO, LOGIN_FIXO, REGISTRO_FIXO, SENHA_FIXA } from "./vidaCofreFixo";
 
+// A derivação da senha é lenta de propósito, e mais ainda com a suíte inteira rodando.
+vi.setConfig({ testTimeout: 20_000 });
+
 // A criptografia do cofre de logins, com o WebCrypto de verdade. Todo dado aqui é inventado.
 const SENHA = "varanda pinho sereno lagoa";
 const ID = "20000000-0000-4000-8000-000000000001";
