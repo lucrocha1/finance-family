@@ -376,6 +376,11 @@ O Markdown é o que o MCP e a importação vão ler e escrever. Cada bloco do ed
 | Código | bloco com três crases e a linguagem |
 | Divisória | `---` |
 
+Dentro de um item de lista, cada bloco fica no recuo do item, colado no de cima, ou depois de uma linha em branco quando,
+colados, os dois se misturariam; o primeiro item, sem texto, é só `-`. O texto que a leitura tomaria por numerada leva uma
+barra (`1\. Introdução`, `J\. Silva`; na linha do marcador, a letra não precisa), o endereço com espaço vai entre `<` e `>`,
+e a definição de link repetida fica num bloco cru.
+
 **Regra de ida e volta**: um Markdown nessa forma, aberto e gravado sem mudança, volta igual (antimeta).
 
 **Markdown fora da forma** (escrito pelo Claude ou importado) — chamada 27:

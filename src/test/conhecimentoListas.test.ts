@@ -60,25 +60,6 @@ const NOMES = Object.keys(BLOCOS);
 const PARES = NOMES.flatMap((a) => NOMES.filter((b) => !seJuntam(a, b)).map((b) => [a, b]));
 
 type Combinacao = string[];
-const comCodigo = (nomes: Combinacao) => nomes.includes("codigo");
-const comNumerada = (nomes: Combinacao) => nomes.some((nome) => LISTAS[nome] === "ol");
-const embaixoDeNumerada = (nomes: Combinacao) => nomes.length > 1 && LISTAS[nomes[0]] === "ol";
-const naNumerada = (nomes: Combinacao) => comCodigo(nomes) || embaixoDeNumerada(nomes);
-const emListaNaNumerada = (nomes: Combinacao) => comCodigo(nomes) || comNumerada(nomes);
-
-/**
- * O que ainda não volta, e é da leitura da numerada (editor/numerada.ts): ela lê como item a linha "1. cod3" de dentro
- * do código, põe na sublista o que vem embaixo dela e tira do tópico a numerada que está dentro dele.
- */
-const FALTA: Record<string, (nomes: Combinacao) => boolean> = {
-  numerada: naNumerada,
-  numerada10: naNumerada,
-  numeradaVazia: naNumerada,
-  numeradaEmTopico: naNumerada,
-  numeradaEmNumerada: naNumerada,
-  topicoEmNumerada: emListaNaNumerada,
-  tarefaEmNumerada: emListaNaNumerada,
-};
 
 const esquema = getSchema(extensoesDoTexto());
 /** O documento como o editor o guarda, com os atributos padrão. */
@@ -98,16 +79,14 @@ describe("o que fica dentro de um item de lista volta igual", () => {
     const semItem = ["pagina", "citacao", "destaque"].includes(recipiente); // sem nada dentro, não há o que gravar
     const combinacoes = [...(semItem ? [] : [[]]), ...NOMES.map((nome) => [nome]), ...PARES];
     const falhas = combinacoes.filter((nomes) => !voltaIgual(documento(recipiente, nomes)));
-    expect(porNome(falhas)).toEqual(porNome(combinacoes.filter(FALTA[recipiente] ?? (() => false))));
+    expect(porNome(falhas)).toEqual([]);
   });
 
   // A linha em branco que separa dois blocos. As de dentro do código e dos textos levam o recuo do item.
   const SEPARACAO = /\n\n/;
   const EM_LISTA = ["topico", "tarefa", "numerada"];
   const separados = (recipiente: string) =>
-    PARES.filter((nomes) => !FALTA[recipiente]?.(nomes))
-      .map((nomes) => ({ nomes, md: paraMarkdown(documento(recipiente, nomes)) }))
-      .filter(({ md }) => SEPARACAO.test(md));
+    PARES.map((nomes) => ({ nomes, md: paraMarkdown(documento(recipiente, nomes)) })).filter(({ md }) => SEPARACAO.test(md));
 
   /** Os blocos do primeiro item para quem lê o Markdown fora do Flow. Dois textos seguidos, ou duas listas, são um. */
   const semRepetir = (tipos: string[]) => tipos.filter((tipo, i) => tipo !== tipos[i - 1]).join(" ");
@@ -145,5 +124,48 @@ describe("o que fica dentro de um item de lista volta igual", () => {
       return !soDoFlow && foraDoFlow(md) !== semRepetir(["texto", ...nomes.map((nome) => TIPOS[nome])]);
     });
     expect(porNome(diferentes.map(({ nomes }) => nomes))).toEqual(JA_ERA_ASSIM[recipiente]);
+  });
+});
+
+describe("o texto que parece marcador volta como texto", () => {
+  /** Cada linha é uma quebra (Shift+Enter) no mesmo parágrafo. */
+  const comLinhas = (t: string): JSONContent => ({
+    type: "paragraph",
+    content: t.split("\n").flatMap((linha, i) => [...(i ? [{ type: "hardBreak" }] : []), texto(linha)]),
+  });
+  const TEXTOS = ["J. Silva", "1. Introdução", "2024. ano", "a) b", "1234567890. a", "J. Silva\nM. Souza", "a\nJ. Silva", "a\n2024. ano\nb) c"];
+  const EMBAIXO: Record<string, JSONContent[]> = {
+    nada: [],
+    texto: [p("pa")],
+    codigo: [BLOCOS.codigo],
+    frase: [BLOCOS.frase],
+    topicos: [BLOCOS.topicos],
+    numerada: [BLOCOS.numerada],
+    numerada2: [BLOCOS.numerada2],
+    letras: [{ type: "orderedList", attrs: { start: 1, type: "a" }, content: [li(p("la")), li(p("lb"))] }],
+    numeroGrande: [numerada(1234567890, li(p("ga")))],
+  };
+  const NO_COMECO: Record<string, (t: JSONContent, b: JSONContent[]) => JSONContent[]> = {
+    topico: (t, b) => [topicos(li(t, ...b), li(p("z")))],
+    numerada: (t, b) => [numerada(1, li(t, ...b), li(p("z")))],
+    tarefa: (t, b) => [tarefas(tarefa(t, ...b), tarefa(p("z")))],
+    topicoEmNumerada: (t, b) => [numerada(1, li(p("w"), topicos(li(t, ...b))), li(p("z")))],
+    segundoTextoDoTopico: (t, b) => [topicos(li(p("w"), t, ...b), li(p("z")))],
+    segundoTextoDaNumerada: (t, b) => [numerada(1, li(p("w"), t, ...b), li(p("z")))],
+    segundoTextoDaTarefa: (t, b) => [tarefas(tarefa(p("w"), t, ...b), tarefa(p("z")))],
+    segundoTextoDaTarefaEmTopico: (t, b) => [topicos(li(p("w"), tarefas(tarefa(p("w"), t, ...b))))],
+    pagina: (t, b) => [t, ...b],
+    citacao: (t, b) => [{ type: "blockquote", content: [t, ...b] }],
+    destaque: (t, b) => [{ type: "destaque", attrs: { tipo: "nota", titulo: "T" }, content: [t, t, ...b] }],
+  };
+
+  it.each(Object.keys(NO_COMECO))("em cada lugar, com e sem blocos embaixo: %s", (onde) => {
+    const falhas = TEXTOS.flatMap((t) =>
+      Object.entries(EMBAIXO)
+        .map(([nome, blocos]) => ({ nome, doc: { type: "doc", content: NO_COMECO[onde](comLinhas(t), blocos) } }))
+        .filter(({ doc }) => !voltaIgual(esquema.nodeFromJSON(doc).toJSON() as JSONContent))
+        .map(({ nome }) => `${t} + ${nome}`),
+    );
+    expect(falhas).toEqual([]);
   });
 });

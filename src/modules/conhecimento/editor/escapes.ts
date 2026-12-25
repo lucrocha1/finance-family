@@ -1,6 +1,7 @@
-import type { JSONContent } from "@tiptap/core";
+import type { JSONContent, MarkdownToken } from "@tiptap/core";
+import { ORDERED_LIST_MARKER_PATTERN, detectMarkerType } from "@tiptap/extension-list";
 import type { MarkdownManager } from "@tiptap/markdown";
-import { Lexer, Tokenizer, type TokenizerExtension, type Tokens } from "marked";
+import { Lexer, Tokenizer, type Token, type TokenizerExtension, type Tokens } from "marked";
 import { LINHA_DE_CITACAO } from "../lib/links";
 
 // O TipTap escapa demais o texto ao escrever Markdown: & < > viram entidades (P&amp;L) e \ ` * _ [ ] ~
@@ -118,6 +119,31 @@ export function escaparInicioDeLinha(md: string): string {
     .join("\n");
 }
 
+const MARCADOR = new RegExp(`^\\s*(${ORDERED_LIST_MARKER_PATTERN})[.)]\\s+(.*)$`);
+
+/** O que a leitura da numerada (numerada.ts) toma por item na primeira linha: "1. a", mas também "a) b" e "J. Silva". */
+export function lerMarcador(md: string): { marcador: string; texto: string } | null {
+  const [, marcador, texto] = MARCADOR.exec(md.split("\n", 1)[0]) ?? [];
+  // O padrão também casa com "Dr. Fulano"; o detectMarkerType diz se é mesmo letra ou romano.
+  return marcador && (/^\d/.test(marcador) || detectMarkerType(marcador)) ? { marcador, texto } : null;
+}
+
+/** O item da primeira linha é de letra (ou de mais de 9 algarismos), que o Markdown não tem: para ele, é texto. */
+export const comecaComLetra = (md: string) => /^(?:\D|\d{10})/.test(lerMarcador(md)?.marcador ?? "");
+
+/**
+ * Num tópico cujo texto começa com uma letra (`- J. Silva`), a linha colada nele também é texto quando começa com
+ * outra letra ou com 4 espaços ou mais.
+ */
+export function continuaComLetra(src: string, tokens: MarkdownToken[]): boolean {
+  const acima = tokens.at(-1);
+  if (acima?.type !== "text" || !comecaComLetra(acima.raw ?? "")) return false;
+  return comecaComLetra(src) || /^\n? {4}/.test(src);
+}
+
+/** Com a barra que segura a primeira linha como texto (`J\. Silva`). */
+export const escaparMarcador = (md: string) => (lerMarcador(md) ? md.replace(/[.)]/, "\\$&") : md);
+
 /**
  * Vai na frente de cada [[link]] só enquanto o Markdown é escrito (não existe em texto nenhum). O TipTap põe
  * uma barra no "!" que vem antes de um "[", porque viraria imagem; "![[Nome]]" não vira.
@@ -188,7 +214,20 @@ export const comCaixaNoFim = (md: string, espaco: string) =>
 
 /** A lista do marked. Quando ela junta tópicos e tarefas, o TipTap os separa pelo texto de cada item. */
 function lerLista(this: Tokenizer, src: string) {
-  const lista = Tokenizer.prototype.list.call(this, src);
+  const { lexer } = this;
+  // O tópico `- J. Silva` já vai com a primeira linha lida como texto, e a leitura da numerada não a toma.
+  const blockTokens = (md: string, tokens: Token[]) => {
+    const texto = comecaComLetra(md) && this.text(md);
+    if (!texto) return lexer.blockTokens(md, tokens);
+    const naFila = lexer.inlineQueue.at(-1);
+    const lidos = lexer.blockTokens(md.slice(texto.raw.length), [...tokens, texto]);
+    // O marked tira 4 espaços das linhas que continuam o texto. O `raw` ainda os tem, e a marcação sai da fila.
+    texto.text = texto.raw.replace(/\n\s*$/, "");
+    if (naFila) naFila.src = texto.text;
+    return lidos;
+  };
+  const doItem = Object.create(lexer, { blockTokens: { value: blockTokens } });
+  const lista = Tokenizer.prototype.list.call(Object.create(this, { lexer: { value: doItem } }), src);
   const ultimo = lista?.items.at(-1);
   if (ultimo) ultimo.raw = comCaixaNoFim(ultimo.raw, " ");
   return lista;

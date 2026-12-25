@@ -511,6 +511,99 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     ["- x\n  1. a\n\n  | k |\n  |---|", "ul[li[p(x) ol[li[p(a)]] cru(| k |\n|---|)]]"],
   ];
 
+  // De que item é cada linha, quando há uma numerada dentro de outro item.
+  const NO_ITEM_CERTO: Caso[] = [
+    ["1. a\n   1. b\n\n   c", "ol[li[p(a) ol[li[p(b)]] p(c)]]"],
+    ["1. a\n   1. b\n   ```\n   x\n   ```", "ol[li[p(a) ol[li[p(b)]] code(x)]]"],
+    ["1. a\n   1. b\n   - c\n   2. d\n2. e", "ol[li[p(a) ol[li[p(b)]] ul[li[p(c)]] ol:2[li[p(d)]]] li[p(e)]]"],
+    ["1. a\n   1. b\n   \n      c\n\n   d", "ol[li[p(a) ol[li[p(b) p(c)]] p(d)]]"],
+    // também para quem escreve com 2 ou 4 espaços, com tabulação, ou com a sublista mais recuada
+    ["1. a\n  1. b\n\n  c", "ol[li[p(a) ol[li[p(b)]] p(c)]]", "1. a\n   1. b\n\n   c"],
+    ["1. a\n    1. b\n    - c", "ol[li[p(a) ol[li[p(b)]] ul[li[p(c)]]]]", "1. a\n   1. b\n   - c"],
+    ["1. a\n\t1. b\n\n\tc", "ol[li[p(a) ol[li[p(b)]] p(c)]]", "1. a\n   1. b\n\n   c"],
+    ["1. a\n\t1. b\n  2. c", "ol[li[p(a) ol[li[p(b)] li[p(c)]]]]", "1. a\n   1. b\n   2. c"],
+    ["1. a\n      1. b\n\n     c", "ol[li[p(a) ol[li[p(b)]] p(c)]]", "1. a\n   1. b\n\n   c"],
+    ["- a\n    1. b\n\n    c", "ul[li[p(a) ol[li[p(b)]] p(c)]]", "- a\n  1. b\n\n  c"],
+    ["- [ ] a\n    1. b\n\n    c", "tarefas[tarefa[p(a) ol[li[p(b)]] p(c)]]", "- [ ] a\n  1. b\n\n  c"],
+    ["- [ ] a\n\n    1. b\n    - c", "tarefas[tarefa[p(a) ol[li[p(b)]] ul[li[p(c)]]]]", "- [ ] a\n  1. b\n  - c"],
+    ["1. a\n\u00a0\u00a0\u00a01. b", "ol[li[p(a) ol[li[p(b)]]]]", "1. a\n   1. b"],
+    // na página não há item em cima: o que tem recuo continua no item, também quando a lista toda está recuada
+    ["  1. a\n\n  b", "ol[li[p(a) p(b)]]", "1. a\n\n   b"],
+    // a linha solta continua o texto da sublista, mesmo com uma linha em branco acima dela
+    ["1. a\n\n   1. b\nc", "ol[li[p(a) ol[li[p(b↵c)]]]]", "1. a\n   1. b\n     c"],
+    // depois da sublista começa outro bloco, medido de novo e sem o que valia acima dela
+    ["1. a\n\n      b\n      1. c\n   ---\n    d", "ol[li[p(a) p(b) ol[li[p(c)]] horizontalRule[] p( d)]]", "1. a\n\n   b\n   1. c\n   ---\n\n    d"],
+    // a numerada que está num tópico, ou numa tarefa, fica nele
+    ["1. a\n   - b\n     1. c\n     2. d\n   - e\n2. f", "ol[li[p(a) ul[li[p(b) ol[li[p(c)] li[p(d)]]] li[p(e)]]] li[p(f)]]"],
+    ["1. a\n   - [ ] b\n     1. c\n   - [ ] d", "ol[li[p(a) tarefas[tarefa[p(b) ol[li[p(c)]]] tarefa[p(d)]]]]"],
+    ["1. a\n  - b\n    1. c\n  - d", "ol[li[p(a) ul[li[p(b) ol[li[p(c)]]] li[p(d)]]]]", "1. a\n   - b\n     1. c\n   - d"],
+    ["1. a\n\t- b\n\t\t1. c", "ol[li[p(a) ul[li[p(b) ol[li[p(c)]]]]]]", "1. a\n   - b\n     1. c"],
+    // a que está na coluna do tópico é do item, como o editor grava uma embaixo da outra
+    ["1. a\n   - b\n   2. c", "ol[li[p(a) ul[li[p(b)]] ol:2[li[p(c)]]]]"],
+    ["1. a\n   - b\n   b. c", "ol[li[p(a) ul[li[p(b)]] ol:2[li[p(c)]]]]"],
+    ["1. a\n\n   b\n   2. c", "ol[li[p(a) p(b) ol:2[li[p(c)]]]]"],
+    // dentro do código, nada é item
+    ["1. x\n   ```\n   1. a\n   ```", "ol[li[p(x) code(1. a)]]"],
+    ["1. x\n   - y\n     ```\n     1. a\n     ```\n   1. z", "ol[li[p(x) ul[li[p(y) code(1. a)]] ol[li[p(z)]]]]"],
+    ["1. x\n  ```\n  1. a\n    2. b\n  ```\n2. y", "ol[li[p(x) code(1. a\n  2. b)] li[p(y)]]", "1. x\n   ```\n   1. a\n     2. b\n   ```\n2. y"],
+    ["1. x\n   1. y\n      ```\n      1. a\n      ```\n\n   z", "ol[li[p(x) ol[li[p(y) code(1. a)]] p(z)]]"],
+    // a cerca que ficou aberta termina na numerada à esquerda dela
+    ["1. x\n   ```\n   a\n2. y", "ol[li[p(x) code(a)] li[p(y)]]", "1. x\n   ```\n   a\n   ```\n2. y"],
+    ["1. x\n    ```\n    a\n   1. y\n   - z\n     1. w", "ol[li[p(x) code(a) ol[li[p(y)]] ul[li[p(z) ol[li[p(w)]]]]]]", "1. x\n   ```\n   a\n   ```\n   1. y\n   - z\n     1. w"],
+  ];
+
+  const LINHAS_DO_TEXTO: Caso[] = [
+    ["10. a\n    b", "ol:10[li[p(a↵b)]]", "10. a\n  b"],
+    ["10. a\n  b", "ol:10[li[p(a↵b)]]"],
+    ["iv. a\n      |---", "ol:4[li[p(a↵|---)]]", "iv. a\n  |\\---"],
+    ["1. a\n   10. b\n         c", "ol[li[p(a) ol:10[li[p(b↵c)]]]]", "1. a\n   10. b\n     c"],
+    // recuada demais, a citação continua texto
+    ["10. a\n       ![[A]]", "ol:10[li[p(a↵![[A]])]]", "10. a\n  \\![[A]]"],
+    ["10. a\n      ![[A]]", "ol:10[li[p(a) ![[A]]]]", "10. a\n    ![[A]]"],
+    // com um algarismo, o espaço a mais sempre foi do texto, e volta igual
+    ["1. a\n    b", "ol[li[p(a↵  b)]]"],
+  ];
+
+  // Uma inicial, um "a)" ou um "2024." que a pessoa escreveu. Num tópico, a letra na linha do marcador é texto.
+  const PARECE_MARCADOR: Caso[] = [
+    ["- J. Silva\n  - contador", "ul[li[p(J. Silva) ul[li[p(contador)]]]]"],
+    ["- J. Silva\n\n  b\n- c", "ul[li[p(J. Silva) p(b)] li[p(c)]]"],
+    ["- J. Silva\n  M. Souza\n  c\n  A. Lima\n  > d", "ul[li[p(J. Silva↵M. Souza↵c↵A. Lima) blockquote[p(d)]]]"],
+    ["- J. Silva\n  1. a", "ul[li[p(J. Silva) ol[li[p(a)]]]]"],
+    ["- J. Silva\n  - [ ] a\n    - b", "ul[li[p(J. Silva) tarefas[tarefa[p(a) ul[li[p(b)]]]]]]"],
+    ["- J. Silva\n  1. a\n    - b", "ul[li[p(J. Silva) ol[li[p(a) ul[li[p(b)]]]]]]", "- J. Silva\n  1. a\n     - b"],
+    ["- J. Silva\n\n  a. b", "ul[li[p(J. Silva) ol[li[p(b)]]]]"],
+    // o que tem 4 espaços ou mais também continua esse texto, com os espaços dele
+    ["- J. Silva\n  b\n      c\n       1. d\n      - e", "ul[li[p(J. Silva↵b↵    c↵     1. d↵    - e)]]"],
+    ["- J. Silva\n      - [ ] b\n- c", "ul[li[p(J. Silva↵    - [ ] b)] li[p(c)]]", "- J. Silva\n      - \\[ \\] b\n- c"],
+    ["- J. Silva\n      b\n  > c\n\n      d", "ul[li[p(J. Silva↵    b) blockquote[p(c)] code(d)]]", "- J. Silva\n      b\n  > c\n  ```\n  d\n  ```"],
+    ["- a\n  a. b", "ul[li[p(a) ol[li[p(b)]]]]"],
+    // o Markdown não tem número com mais de 9 algarismos: como a letra, continuaria o que está em cima
+    ["- a\n  - b\n\n  1234567890. c", "ul[li[p(a) ul[li[p(b)]] ol:1234567890[li[p(c)]]]]"],
+    ["- a\n  1234567890. b\n\n  ---", "ul[li[p(a) ol:1234567890[li[p(b)]] horizontalRule[]]]"],
+    ["- [ ] J. Silva\n  - contador", "tarefas[tarefa[p(J. Silva) ul[li[p(contador)]]]]"],
+    ["1. J. Silva\n   - contador", "ol[li[p(J. Silva) ul[li[p(contador)]]]]"],
+    ["- 2024\\. ano\n  - b", "ul[li[p(2024. ano) ul[li[p(b)]]]]"],
+    // na tarefa da página, a segunda linha de um parágrafo nunca começa uma lista
+    ["- [ ] a\n\n  b\n  J. Silva", "tarefas[tarefa[p(a) p(b↵J. Silva)]]"],
+    // no destaque, o que vem logo embaixo do título continua a linha dele: não precisa de barra
+    ["> [!nota] T\n> J. Silva", "destaque[p(J. Silva)]"],
+    ["> [!nota] T\n> J. Silva\n>\n> M\\. Souza", "destaque[p(J. Silva) p(M. Souza)]"],
+    // com número, escrito à mão e com blocos, é uma lista dentro do tópico, como no Markdown
+    ["- 1. a\n  - b", "ul[li[p() ol[li[p(a)]] ul[li[p(b)]]]]", "-\n  1. a\n  - b"],
+    ["- 1. a\n     ```\n     x\n     ```", "ul[li[p() ol[li[p(a) code(x)]]]]", "-\n  1. a\n     ```\n     x\n     ```"],
+    ["1. x\n   - 1. a\n        - b", "ol[li[p(x) ul[li[p() ol[li[p(a) ul[li[p(b)]]]]]]]]", "1. x\n   - &nbsp;\n     1. a\n        - b"],
+    ["- 1. a\n  2. b", "ul[li[p(1. a↵2. b)]]", "- 1\\. a\n  2\\. b"],
+    // a letra fora de ordem começa outra lista: numa só, gravar trocaria a letra
+    ["J. Silva\nM. Souza", "ol:10[li[p(Silva)]] ol:1000[li[p(Souza)]]", "J. Silva\n\nM. Souza"],
+    ["1. a\n\nJ. Silva", "ol[li[p(a)]] ol:10[li[p(Silva)]]"],
+    ["1. a\n   J. Silva\n   M. Souza", "ol[li[p(a) ol:10[li[p(Silva)]] ol:1000[li[p(Souza)]]]]", "1. a\n   J. Silva\n\n   M. Souza"],
+    ["- a\n  1. b\n\n  a. c", "ul[li[p(a) ol[li[p(b)]] ol[li[p(c)]]]]"],
+    ["a. x\n1. y", "ol[li[p(x)]] ol[li[p(y)]]", "a. x\n\n1. y"],
+    ["h. x\ni. y\nj. z", "ol:8[li[p(x)] li[p(y)] li[p(z)]]"],
+    ["1. x\n1. y\n7. z", "ol[li[p(x)] li[p(y)] li[p(z)]]", "1. x\n2. y\n3. z"],
+  ];
+
   const IMAGEM_NO_ITEM: Caso[] = [
     ["- a\n  ![x](https://x.y/a.png)\n- b", "ul[li[p(a) image[]] li[p(b)]]"],
     ["1. a\n   ![x](https://x.y/a.png)\n2. b", "ol[li[p(a) image[]] li[p(b)]]"],
@@ -627,6 +720,9 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
   it.each(EMBAIXO_DO_ITEM_NUMERADO)("o que fica embaixo do item numerado não anda: %j", confereCaso);
   it.each(CHECKLIST_NO_ITEM_NUMERADO)("o checklist fica no nível dele: %j", confereCaso);
   it.each(BLOCOS_SEGUIDOS)("dois blocos seguidos não se misturam: %j", confereCaso);
+  it.each(NO_ITEM_CERTO)("cada linha fica no item dela: %j", confereCaso);
+  it.each(LINHAS_DO_TEXTO)("as linhas do texto do item não andam a cada gravação: %j", confereCaso);
+  it.each(PARECE_MARCADOR)("o texto que parece marcador continua texto: %j", confereCaso);
   it.each(IMAGEM_NO_ITEM)("a imagem embaixo do texto do item é um bloco: %j", confereCaso);
   it.each(ITEM_SEM_TEXTO)("o item sem texto continua item: %j", confereCaso);
   it.each(PARAGRAFOS_VAZIOS)("os parágrafos vazios seguidos não somem aos poucos: %j", confereCaso);

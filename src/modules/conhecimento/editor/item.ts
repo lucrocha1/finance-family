@@ -1,6 +1,6 @@
 import type { JSONContent, MarkdownRendererHelpers, RenderContext } from "@tiptap/core";
 import { Lexer } from "marked";
-import { ALINHAMENTO_DE_TABELA, MARCA_DO_LINK } from "./escapes";
+import { ALINHAMENTO_DE_TABELA, MARCA_DO_LINK, comecaComLetra, escaparMarcador } from "./escapes";
 import { juntaAoUltimoItem } from "./numerada";
 
 // A escrita do item de lista (tópico, numerada, tarefa). O TipTap cola cada bloco no de cima, e o Markdown lê
@@ -82,6 +82,8 @@ type Lugar = {
   lista: "bulletList" | "orderedList" | "taskList";
   /** Só o texto do item, com as imagens dele. */
   noTexto: boolean;
+  /** O texto de um tópico começa com uma letra (`- J. Silva`): a linha de letra colada nele também é texto. */
+  comLetra: boolean;
   porLinha: boolean;
   /** Um `---` colado faria um título: a linha de cima ainda é de um parágrafo. */
   sublinha: boolean;
@@ -110,7 +112,7 @@ function cabeColado(acima: JSONContent, mdDeCima: string, abaixo: JSONContent, m
   const linha = md.split("\n", 1)[0];
   const cru = tipo === "markdownCru" ? tipoDoCru(md) : null;
   const deCima = acima.type === "markdownCru" ? tipoDoCru(mdDeCima) : null;
-  const comLetras = tipo === "orderedList" && !/^\d/.test(linha); // "a." e "iv.", que só a leitura do TipTap conhece
+  const comLetras = tipo === "orderedList" && comecaComLetra(linha);
 
   if (SEM_TEXTO.has(acima.type ?? "")) return true;
   if (acima.type === "fraseCitada") return !cru;
@@ -122,6 +124,7 @@ function cabeColado(acima: JSONContent, mdDeCima: string, abaixo: JSONContent, m
       return lugar.lista === "taskList" && ALINHAMENTO_DE_TABELA.test(linha);
     }
     if (tipo === "image" || tipo === "fraseCitada") return !deCima;
+    if (comLetras && lugar.comLetra) return false;
     return cabeNoTexto(tipo, md, cru, lugar);
   }
   if (tipo === "fraseCitada") return false;
@@ -131,7 +134,7 @@ function cabeColado(acima: JSONContent, mdDeCima: string, abaixo: JSONContent, m
   if (acima.type === "blockquote" || acima.type === "destaque") {
     return !linha.startsWith(">") && (terminaFechado(acima, mdDeCima) || interrompe(linha));
   }
-  if (acima.type === "orderedList") return !juntaAoUltimoItem(mdDeCima, linha);
+  if (acima.type === "orderedList") return tipo !== "orderedList" && !juntaAoUltimoItem(mdDeCima, linha);
   if (terminaFechado(acima, mdDeCima)) return true;
   if (acima.type === "bulletList" || lugar.emendada) {
     return cru ? HTML_SAI_DO_TOPICO.test(linha) : tipo !== "image" && !comLetras;
@@ -143,8 +146,11 @@ function cabeColado(acima: JSONContent, mdDeCima: string, abaixo: JSONContent, m
 function sublinhaDepois({ type }: JSONContent, md: string, continua: boolean): boolean {
   const cru = type === "markdownCru" ? tipoDoCru(md) : null;
   if (type === "paragraph" || type === "image" || type === "fraseCitada" || cru === "texto") return true;
-  return continua && (cru === "rodape" || (type === "orderedList" && !/^\d/.test(md)));
+  return continua && (cru === "rodape" || (type === "orderedList" && comecaComLetra(md)));
 }
+
+/** As linhas depois da primeira que a leitura da numerada tomaria por item saem com a barra. */
+const escaparLinhas = (md: string) => md.split("\n").map((linha, i) => (i ? escaparMarcador(linha) : linha)).join("\n");
 
 /** O texto do item é só uma citação (`- ![[Nome]]`): a leitura dela leva junto as linhas em branco de baixo. */
 const SO_CITACAO = new RegExp(`^\\S+ !${MARCA_DO_LINK}\\[\\[[^[\\]]*\\]\\][ \\t]*$`);
@@ -160,7 +166,8 @@ export function escreverItem(cabeca: string, item: JSONContent, h: MarkdownRende
   const [texto, ...blocos] = item.content ?? [];
   const temCitacao = blocos.some((bloco) => bloco.type === "fraseCitada");
 
-  let saida = cabeca;
+  const comLetra = lista === "bulletList" && comecaComLetra(cabeca.slice(2));
+  let saida = comLetra ? cabeca : escaparLinhas(cabeca);
   /** O marcador sozinho na linha. A tarefa sem texto tem o [ ]. */
   const soMarcador = lista !== "taskList" && /^\S+ $/.test(cabeca);
   /** O bloco não tem em cima um texto que ele possa continuar. */
@@ -169,6 +176,7 @@ export function escreverItem(cabeca: string, item: JSONContent, h: MarkdownRende
   const lugar: Lugar = {
     lista,
     noTexto: !semTextoEmCima,
+    comLetra,
     porLinha: lugarDaLista.porLinha || lista === "bulletList",
     sublinha: !soMarcador && lista !== "taskList",
     emendada: false,
@@ -180,7 +188,8 @@ export function escreverItem(cabeca: string, item: JSONContent, h: MarkdownRende
     // tarefas (quem as lê é o TipTap) e outro bloco.
     const entreTarefas = acima?.type === "taskList" && !lugar.emendada && !!blocos[i + 1];
     const nasLinhas = lista === "bulletList" && !entreTarefas && !(i === 0 && SO_CITACAO.test(cabeca));
-    const md = vazio && !nasLinhas ? "&nbsp;" : escreverBloco(bloco, i + 1, h, acima, lugar.porLinha);
+    let md = vazio && !nasLinhas ? "&nbsp;" : escreverBloco(bloco, i + 1, h, acima, lugar.porLinha);
+    if (bloco.type === "paragraph" && (lista === "orderedList" || lugar.porLinha)) md = escaparLinhas(md);
     if (vazio ? temCitacao || sozinho : md.trim() === "") return;
 
     const colado = semTextoEmCima ? bloco.type !== "paragraph" : cabeColado(acima, mdDeCima, bloco, md, lugar);

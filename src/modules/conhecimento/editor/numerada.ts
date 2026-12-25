@@ -1,30 +1,22 @@
 import type { MarkdownLexerConfiguration, MarkdownToken, MarkdownTokenizer } from "@tiptap/core";
-import { ORDERED_LIST_MARKER_PATTERN, detectMarkerType, parseListMarker } from "@tiptap/extension-list";
+import { getListMarker, parseListMarker } from "@tiptap/extension-list";
 import { Lexer } from "marked";
 import { LINHA_DE_CITACAO } from "./FraseCitada";
-import { ALINHAMENTO_DE_TABELA } from "./escapes";
+import { ALINHAMENTO_DE_TABELA, continuaComLetra, lerMarcador } from "./escapes";
 
 // A leitura da lista numerada. O TipTap não usa a do marked: tem uma própria, que aceita "a." e "iv." e aninha
-// com 2 espaços. Ela tirava um espaço a menos do que fica embaixo do item, pulava os itens menos recuados que o
-// primeiro e lia como texto a tabela colada no item. Esta decide como ela o que é item e de que item é cada
-// linha, para as notas abrirem iguais, e acerta esses três pontos.
+// com 2 espaços. Esta aceita o mesmo, e decide pela coluna de que item é cada linha: o que está à direita do
+// marcador é do item, e a numerada que há ali é uma lista de dentro dele, lida do mesmo jeito.
 
 type Item = {
-  recuo: number;
+  coluna: number;
   marcador: string;
-  /** O texto ao lado do marcador e as linhas de baixo, com o recuo que têm no texto. */
+  /** O texto ao lado do marcador. */
+  texto: string;
+  /** As linhas do item como estão na nota, a do marcador e as de baixo. */
   linhas: string[];
-  raw: string;
+  depoisDeBranco: boolean;
 };
-
-const ITEM = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})[.)]\\s+(.*)$`);
-
-function lerItem(linha: string): Item | null {
-  const m = ITEM.exec(linha);
-  // O padrão também casa com "Dr. Fulano"; o detectMarkerType diz se é mesmo letra ou romano.
-  if (!m || !(/^\d/.test(m[2]) || detectMarkerType(m[2]))) return null;
-  return { recuo: m[1].length, marcador: m[2], linhas: [m[3]], raw: linha };
-}
 
 const TOPICO = /^[-+*]\s+/;
 const CERCA = /^(`{3,}|~{3,})/;
@@ -49,36 +41,6 @@ export function comecaTabela(texto: string, seguinte: string): boolean {
   return ALINHAMENTO_DE_TABELA.test(seguinte) && Lexer.lex(`${texto}\n${seguinte}`)[0]?.type === "table";
 }
 
-/** Os itens do começo do texto, em sequência, cada um com as linhas dele. Só lê até onde a lista vai. */
-function recolher(src: string): { itens: Item[]; raw: string } {
-  const itens: Item[] = [];
-  let depoisDeBranco = false;
-  let fim = 0;
-  for (let inicio = 0; inicio <= src.length; inicio = fim + 1) {
-    const quebra = src.indexOf("\n", inicio);
-    const linha = src.slice(inicio, quebra === -1 ? src.length : quebra);
-    const item = lerItem(linha);
-    if (item) {
-      itens.push(item);
-      depoisDeBranco = false;
-    } else {
-      const atual = itens.at(-1);
-      if (!atual) break;
-      const emBranco = linha.trim() === "";
-      const solta = !emBranco && !/^\s/.test(linha);
-      if (solta && (depoisDeBranco || SAI_DO_ITEM.some((bloco) => bloco.test(linha)))) break;
-      depoisDeBranco ||= emBranco;
-      atual.linhas.push(emBranco ? "" : linha);
-      atual.raw += `\n${linha}`;
-    }
-    fim = inicio + linha.length;
-  }
-  return { itens, raw: src.slice(0, fim) };
-}
-
-/** A leitura junta esta linha, logo embaixo da numerada `md`, ao último item dela? */
-export const juntaAoUltimoItem = (md: string, linha: string) => recolher(`${md}\n${linha}`).raw.length > md.length;
-
 /** Anda pelo recuo da linha, no máximo até a coluna `limite`. A tabulação vai até o próximo múltiplo de 4. */
 function andarNoRecuo(linha: string, limite = Infinity): { coluna: number; resto: string } {
   let coluna = 0;
@@ -88,6 +50,45 @@ function andarNoRecuo(linha: string, limite = Infinity): { coluna: number; resto
     i++;
   }
   return { coluna, resto: linha.slice(i) };
+}
+
+/** A coluna em que a linha começa. O espaço que não quebra, que vem no texto colado da web, vale um espaço. */
+const colunaDe = (linha: string) => andarNoRecuo(linha.replace(/[^\S\t ]/g, " ")).coluna;
+
+/** Os números não precisam estar em ordem. A letra, sim: "M." depois de "J." seria gravada como "K.". */
+function continua(itens: Item[], marcador: string): boolean {
+  const { start, type } = parseListMarker(itens[0].marcador);
+  return type ? marcador === getListMarker(type, start - 1 + itens.length, "") : /^\d/.test(marcador);
+}
+
+/**
+ * Põe a linha na lista: num item novo ou no último, que leva também as numeradas de dentro dele. Ou diz que não é dela.
+ * Com `deDentro` (a lista está dentro de um item), a linha na coluna do marcador já é do item de cima.
+ */
+function juntar(itens: Item[], linha: string, deDentro = false): boolean {
+  const atual = itens.at(-1);
+  const marcador = lerMarcador(linha);
+  const coluna = colunaDe(linha);
+  const dentro = !!atual && coluna > atual.coluna;
+  if (marcador && !dentro) {
+    if (atual && !continua(itens, marcador.marcador)) return false;
+    itens.push({ ...marcador, coluna, linhas: [linha], depoisDeBranco: false });
+    return true;
+  }
+  if (!atual) return false;
+  const emBranco = linha.trim() === "";
+  const solta = !emBranco && coluna <= (deDentro ? atual.coluna : 0);
+  if (solta && (atual.depoisDeBranco || SAI_DO_ITEM.some((bloco) => bloco.test(linha.trimStart())))) return false;
+  // A numerada de dentro começa outro texto, que a linha solta pode continuar.
+  atual.depoisDeBranco = emBranco || (atual.depoisDeBranco && !marcador);
+  atual.linhas.push(linha);
+  return true;
+}
+
+/** A leitura junta esta linha, logo embaixo da numerada `md`, ao último item dela? */
+export function juntaAoUltimoItem(md: string, linha: string): boolean {
+  const itens: Item[] = [];
+  return [...md.split("\n"), linha].every((l) => juntar(itens, l));
 }
 
 /** A linha sem até `colunas` do recuo. A tabulação que passa do corte deixa a sobra em espaços. */
@@ -113,10 +114,18 @@ function novaMedida(medida: number, coluna: number, conteudo: number, colada: bo
 }
 
 /**
- * As linhas dos blocos do item, sem o recuo dele. O que está dentro de um tópico guarda o recuo a mais, que é o
- * que o põe lá. No código a medida é a cerca: o recuo de dentro é do código e fica.
+ * Os blocos embaixo do texto do item, lidos sem o recuo dele. O que está dentro de um tópico guarda o recuo a mais,
+ * que é o que o põe lá. No código a medida é a cerca: o recuo de dentro é do código e fica.
  */
-function semRecuo(linhas: string[], conteudo: number): string {
+function lerBlocos(linhas: string[], conteudo: number, lexer: MarkdownLexerConfiguration): MarkdownToken[] {
+  const tokens: MarkdownToken[] = [];
+  let md: string[] = [];
+  const lerOsDeCima = () => {
+    const texto = md.join("\n").trim();
+    if (texto) tokens.push(...lexer.blockTokens(texto));
+    md = [];
+  };
+
   let medida = andarNoRecuo(linhas.find((linha) => linha.trim() !== "") ?? "").coluna;
   let cerca: { fecha: RegExp; medida: number; ate: number } | null = null;
   let noTopico = false;
@@ -124,90 +133,99 @@ function semRecuo(linhas: string[], conteudo: number): string {
   let terminou = true;
   /** A linha de cima é uma citação ou um `>`, sem linha em branco no meio. */
   let colada = false;
-  return linhas
-    .map((linha) => {
-      const texto = linha.trimStart();
-      if (texto === "") {
-        [terminou, colada] = [true, false];
-        return "";
-      }
-      if (cerca) {
-        const saida = tirarRecuo(linha, cerca.medida);
-        if (cerca.fecha.test(texto) && andarNoRecuo(saida).coluna <= cerca.ate) [cerca, terminou] = [null, true];
-        return saida;
-      }
+  for (let i = 0; i < linhas.length; i++) {
+    const linha = linhas[i];
+    const texto = linha.trimStart();
+    if (texto === "") {
+      [terminou, colada] = [true, false];
+      md.push("");
+      continue;
+    }
 
-      const { coluna } = andarNoRecuo(linha);
-      const comeca = terminou || colada || comecaBloco(texto);
-      const doTopico = noTopico && (coluna >= medida + 2 || !comeca);
-      let corte = medida;
-      if (!doTopico) {
-        noTopico = TOPICO.test(texto) && !DIVISORIA.test(texto);
-        if (comeca) medida = novaMedida(medida, coluna, conteudo, colada, noTopico);
-        // Nestas linhas o recuo não quer dizer nada, e sai todo: a colada, que não faz código; a de tabulação
-        // num item com espaços; e a que continua um texto que está antes do conteúdo.
-        const solta = /^\t+\S/.test(linha) || (!comeca && medida < conteudo - 1);
-        const semSentido = !noTopico && (colada || (solta && coluna < Math.max(medida, conteudo) + 4));
-        corte = semSentido ? coluna : medida;
-      }
-      const saida = tirarRecuo(linha, corte);
+    const { coluna } = andarNoRecuo(linha);
+    const maisFundo = noTopico && coluna >= medida + 2;
+    // À esquerda da cerca, a numerada não é do código: ele ficou aberto.
+    if (lerMarcador(linha) && !maisFundo && !(cerca && coluna >= cerca.medida)) {
+      lerOsDeCima();
+      const itens: Item[] = [];
+      while (i < linhas.length && juntar(itens, linhas[i], true)) i++;
+      i--;
+      tokens.push(montarLista(itens, lexer));
+      [cerca, terminou] = [null, true];
+      continue;
+    }
+    if (cerca) {
+      const saida = tirarRecuo(linha, cerca.medida);
+      if (cerca.fecha.test(texto) && andarNoRecuo(saida).coluna <= cerca.ate) [cerca, terminou] = [null, true];
+      md.push(saida);
+      continue;
+    }
 
-      const abre = CERCA.exec(texto);
-      // A 4 espaços ou mais, ela não abre nem fecha código: é texto.
-      const recuoDaCerca = andarNoRecuo(saida).coluna;
-      if (abre && (doTopico || recuoDaCerca < 4)) {
-        const fecha = new RegExp(`^${abre[1]}[~\`]*\\s*$`);
-        cerca = { fecha, medida: Math.min(coluna, corte), ate: (doTopico ? recuoDaCerca : 0) + 3 };
-      }
-      colada = /^>/.test(texto) || LINHA_DE_CITACAO.test(saida);
-      terminou = TITULO.test(texto) || DIVISORIA.test(texto);
-      return saida;
-    })
-    .join("\n")
-    .trim();
+    const comeca = terminou || colada || comecaBloco(texto);
+    const doTopico = maisFundo || (noTopico && !comeca);
+    let corte = medida;
+    if (!doTopico) {
+      noTopico = TOPICO.test(texto) && !DIVISORIA.test(texto);
+      if (comeca) medida = novaMedida(medida, coluna, conteudo, colada, noTopico);
+      // Nestas linhas o recuo não quer dizer nada, e sai todo: a colada, que não faz código; a de tabulação
+      // num item com espaços; e a que continua um texto que está antes do conteúdo.
+      const solta = /^\t+\S/.test(linha) || (!comeca && medida < conteudo - 1);
+      const semSentido = !noTopico && (colada || (solta && coluna < Math.max(medida, conteudo) + 4));
+      corte = semSentido ? coluna : medida;
+    }
+    const saida = tirarRecuo(linha, corte);
+
+    const abre = CERCA.exec(texto);
+    // A 4 espaços ou mais, ela não abre nem fecha código: é texto.
+    const recuoDaCerca = andarNoRecuo(saida).coluna;
+    if (abre && (doTopico || recuoDaCerca < 4)) {
+      const fecha = new RegExp(`^${abre[1]}[~\`]*\\s*$`);
+      cerca = { fecha, medida: Math.min(coluna, corte), ate: (doTopico ? recuoDaCerca : 0) + 3 };
+    }
+    colada = /^>/.test(texto) || LINHA_DE_CITACAO.test(saida);
+    terminou = TITULO.test(texto) || DIVISORIA.test(texto);
+    md.push(saida);
+  }
+  lerOsDeCima();
+  return tokens;
 }
 
 /** O item como o marked o entregaria: o texto num parágrafo e os blocos de baixo. */
-function tokensDoItem({ recuo, marcador, linhas, raw }: Item, lexer: MarkdownLexerConfiguration): MarkdownToken[] {
+function tokensDoItem({ coluna, marcador, texto, linhas }: Item, lexer: MarkdownLexerConfiguration): MarkdownToken[] {
   const [primeira, ...outras] = linhas;
+  const espacos = (linha: string) => linha.length - linha.trimStart().length;
   // Nas linhas do texto (Shift+Enter) o corte continua o do TipTap, um espaço menor que o dos blocos embaixo de
   // "1.": é assim que o ItemDeLista as grava.
-  const recuoDoTexto = recuo + marcador.length + 1;
-  const comoTexto = (linha: string) => linha.slice(Math.min(linha.length - linha.trimStart().length, recuoDoTexto));
+  const recuoDoTexto = espacos(primeira) + marcador.length + 1;
+  const comoTexto = (linha: string) => linha.slice(Math.min(espacos(linha), recuoDoTexto));
   const fimDoTexto =
-    primeira.trim() === ""
+    texto.trim() === ""
       ? 0
       : outras.findIndex((linha, i) => {
-          const texto = linha.trimStart();
+          const conteudo = linha.trimStart();
           // A citação aceita até 3 espaços na frente; com mais que isso, é texto.
-          if (texto === "" || LINHA_DE_CITACAO.test(comoTexto(linha)) || comecaBloco(texto)) return true;
-          return comecaTabela(texto, (outras[i + 1] ?? "").trimStart());
+          if (conteudo === "" || LINHA_DE_CITACAO.test(comoTexto(linha)) || comecaBloco(conteudo)) return true;
+          return !!lerMarcador(linha) || comecaTabela(conteudo, (outras[i + 1] ?? "").trimStart());
         });
   const doTexto = fimDoTexto === -1 ? outras : outras.slice(0, fimDoTexto);
-  const dosBlocos = outras.slice(doTexto.length);
-
-  const texto = [primeira, ...doTexto.map(comoTexto)].join("\n").trim();
-  const blocos = semRecuo(dosBlocos, andarNoRecuo(raw).coluna + marcador.length + 2);
+  // Ele as grava com 2 espaços embaixo de qualquer marcador. Num maior que "1." o corte tiraria mais do que isso, um
+  // espaço do texto a cada gravação: ali nenhum espaço é do texto.
+  const semEspacos = marcador.length > 1 ? (linha: string) => linha.trimStart() : comoTexto;
+  const md = [texto, ...doTexto.map(semEspacos)].join("\n").trim();
   return [
-    ...(texto ? [{ type: "paragraph", raw: texto, text: texto, tokens: lexer.inlineTokens(texto) }] : []),
-    ...(blocos ? lexer.blockTokens(blocos) : []),
+    ...(md ? [{ type: "paragraph", raw: md, text: md, tokens: lexer.inlineTokens(md) }] : []),
+    ...lerBlocos(outras.slice(doTexto.length), coluna + marcador.length + 2, lexer),
   ];
 }
 
-/** A lista desses itens. O mais recuado que o anterior fica dentro dele; os outros são irmãos. */
 function montarLista(itens: Item[], lexer: MarkdownLexerConfiguration): MarkdownToken {
-  const items: MarkdownToken[] = [];
-  for (let i = 0; i < itens.length; ) {
-    const item = itens[i];
-    let fim = i + 1;
-    while (fim < itens.length && itens[fim].recuo > item.recuo) fim++;
-    const tokens = tokensDoItem(item, lexer);
-    if (fim > i + 1) tokens.push(montarLista(itens.slice(i + 1, fim), lexer));
-    items.push({ type: "list_item", raw: item.raw, tokens });
-    i = fim;
-  }
   const { start, type } = parseListMarker(itens[0].marcador);
-  return { type: "list", ordered: true, start, typeMarker: type, items, raw: itens.map((item) => item.raw).join("\n") };
+  const items = itens.map((item) => ({
+    type: "list_item",
+    raw: item.linhas.join("\n"),
+    tokens: tokensDoItem(item, lexer),
+  }));
+  return { type: "list", ordered: true, start, typeMarker: type, items, raw: items.map((item) => item.raw).join("\n") };
 }
 
 export const LEITURA_DA_NUMERADA: MarkdownTokenizer = {
@@ -215,8 +233,17 @@ export const LEITURA_DA_NUMERADA: MarkdownTokenizer = {
   level: "block",
   // Nunca no meio de um parágrafo; ver o `start` da nota de rodapé em extensoes.ts.
   start: () => -1,
-  tokenize(src, _tokens, lexer) {
-    const { itens, raw } = recolher(src);
-    return itens.length ? { ...montarLista(itens, lexer), raw } : undefined;
+  tokenize(src, tokens, lexer) {
+    if (continuaComLetra(src, tokens)) return undefined;
+    // Só o tópico começa por um token de texto; a página começa por um parágrafo.
+    const deDentro = tokens.find(({ type }) => type !== "space")?.type === "text";
+    // Só lê até onde a lista vai.
+    const itens: Item[] = [];
+    for (let inicio = 0, fim; inicio <= src.length; inicio = fim + 1) {
+      fim = src.indexOf("\n", inicio);
+      if (fim === -1) fim = src.length;
+      if (!juntar(itens, src.slice(inicio, fim), deDentro)) break;
+    }
+    return itens.length ? montarLista(itens, lexer) : undefined;
   },
 };

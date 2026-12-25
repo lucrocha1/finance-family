@@ -25,10 +25,13 @@ import {
   MARCA_DO_LINK,
   comCaixaNoFim,
   comEscapesDoFlow,
+  continuaComLetra,
   escaparCitacao,
   escaparEndereco,
   escaparInicioDeLinha,
   escaparLegenda,
+  escaparMarcador,
+  lerMarcador,
 } from "./escapes";
 import { FraseCitada, atributosDoLink, escreverLink } from "./FraseCitada";
 import { escreverBloco, escreverItem, paragrafoVazio } from "./item";
@@ -397,8 +400,10 @@ function comBlocosNoLugar(item: MarkdownToken, h: MarkdownParseHelpers): Markdow
   const naoCabe = !semTexto && ((cru && !comBlocos) || (imagem && !(comBlocos && ehImagem(texto))));
   // Também a que tem um "- [ ]" sem mais nada: o marked o lê como tópico, e a caixa das outras tarefas sumiria.
   if (item.task || naoCabe) return { ...item, tokens: [{ type: "htmlNoTexto" }] };
-  const vazio = semTexto && (imagem || cru || !ehTexto(blocos[0])) ? [{ type: "paragraph", tokens: [] }] : [];
-  return { ...item, tokens: [...vazio, ...blocos] };
+  // O `- 1. a` sozinho o TipTap abre como texto. Com blocos dentro do "1.", é uma lista: em texto eles se desfariam.
+  const comLista = primeiro.type === "list" && primeiro.items?.some((i: MarkdownToken) => (i.tokens?.length ?? 0) > 1);
+  const vazio = comLista || (semTexto && (imagem || cru || !ehTexto(blocos[0])));
+  return { ...item, tokens: [...(vazio ? [{ type: "paragraph", tokens: [] }] : []), ...blocos] };
 }
 
 /** Parágrafo: lê cru o que tem HTML ou [^nota]; ao escrever, escapa o começo de linha que viraria bloco. */
@@ -410,8 +415,12 @@ const Paragrafo = Paragraph.extend({
 
   renderMarkdown(node, h, ctx) {
     const md = escaparInicioDeLinha(this.parent?.(node, h, ctx) ?? "");
-    const textoDoItem = ctx?.index === 0 && (ctx.parentType === "listItem" || ctx.parentType === "taskItem");
-    return escaparCitacao(md, textoDoItem);
+    const primeiro = ctx?.index === 0;
+    const textoDoItem = primeiro && (ctx.parentType === "listItem" || ctx.parentType === "taskItem");
+    // O primeiro parágrafo do destaque continua a linha do `[!tipo]`, e nada nele começa uma numerada. As outras
+    // linhas só começam dentro de um item: quem as escapa é o escreverItem.
+    const semMarcador = textoDoItem || (primeiro && ctx.parentType === "destaque");
+    return escaparCitacao(semMarcador ? md : escaparMarcador(md), textoDoItem);
   },
 });
 
@@ -523,14 +532,24 @@ function comMarcas(src: string): string {
   return linhas.join("\n");
 }
 
+/**
+ * Os blocos de uma tarefa que começam por uma numerada, sem o recuo dela. Embaixo de quem escreve com 4 espaços ela
+ * chega recuada, como uma lista da página, e levaria o que vem depois para dentro do último item.
+ */
+function semRecuoDaNumerada(md: string): string {
+  const blocos = md.replace(/^(?:[ \t]*\n)+/, "");
+  return lerMarcador(blocos) ? blocos.replace(new RegExp(`^ {0,${blocos.search(/\S/)}}`, "gm"), "") : md;
+}
+
 const ListaDeTarefas = TaskList.extend({
   markdownTokenizer: {
     ...LEITURA_DAS_TAREFAS,
     tokenize(src, tokens, lexer) {
       if (!/^\s*[-+*]\s+\[[ xX]\]/.test(src)) return undefined; // ele é tentado no começo de todo bloco
+      if (continuaComLetra(src, tokens)) return undefined;
       const lista = LEITURA_DAS_TAREFAS.tokenize(comMarcas(src), tokens, {
         ...lexer,
-        blockTokens: (md) => lexer.blockTokens(semMarcas(md)),
+        blockTokens: (md) => lexer.blockTokens(semRecuoDaNumerada(semMarcas(md))),
         isParagraphContinuation: (linha) => !linha.includes(MARCA_DE_TABELA) && !!lexer.isParagraphContinuation?.(linha),
       });
       return lista && { ...lista, raw: semMarcas(lista.raw ?? "") };
