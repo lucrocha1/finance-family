@@ -288,7 +288,7 @@ Enquanto o app grava, um `version` diferente do lido para tudo: "O cofre mudou e
 - **Letras e números:** 20 caracteres com maiúscula, minúscula, número e símbolo (`-_!@#$%*`), pelo menos um de cada, sem
   os que se confundem (I, l, O, 0, 1).
 - Sorteio com `crypto.getRandomValues` e descarte (sem viés de resto de divisão). Começa em Palavras.
-- **Fraca:** menos de 12 caracteres, só números, está na lista curta de senhas comuns, ou apoia-se no nome do serviço
+- **Fraca:** menos de 12 caracteres, só números, menos de 5 caracteres diferentes, está na lista curta de senhas comuns, ou apoia-se no nome do serviço
   ou na parte da conta antes do @ (com 4 letras ou mais: tirando ele, sobram menos de 12 caracteres).
 - **Repetida:** igual à de outro login. A comparação é feita no aparelho.
 - **Não avisar mais** grava `semAviso`: banco com senha de 6 números não tem como melhorar.
