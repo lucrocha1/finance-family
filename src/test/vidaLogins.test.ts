@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ConteudoDoLogin } from "@/modules/vida/lib/cofre";
 import { gerarCaracteres, gerarPalavras, sortear } from "@/modules/vida/lib/gerador";
-import { avisos, filtrar, lerSite, motivoFraca, situacaoDaSenha, siteCurto, type LoginNaTela } from "@/modules/vida/lib/logins";
+import { avisos, filtrar, lerSite, montarConteudo, motivoFraca, situacaoDaSenha, siteCurto, type LoginNaTela } from "@/modules/vida/lib/logins";
 import { PALAVRAS } from "@/modules/vida/lib/palavras";
 
 // As regras da tela Logins e o gerador de senha.
@@ -161,5 +161,42 @@ describe("gerador", () => {
     });
     expect(sortear(3)).toBe(2);
     expect(valores).toHaveLength(0);
+  });
+});
+
+describe("do formulário para o login", () => {
+  const campos = { nome: " Netflix ", site: "netflix.com", conta: " voce@exemplo.com ", entra: "senha" as const, senha: " com espaço ", duasEtapas: " SMS ", deQuem: "", notas: "  a\n" };
+  const feito = (c: Partial<typeof campos> | { entra: "google" }, antes: ConteudoDoLogin | null) => {
+    const r = montarConteudo({ ...campos, ...c }, antes, "2026-12-25");
+    if ("problemas" in r) throw new Error("não era para ter problema");
+    return r.conteudo;
+  };
+
+  it("arruma as pontas, menos na senha e nas notas", () => {
+    expect(feito({}, null)).toEqual({
+      nome: "Netflix", site: "https://netflix.com", conta: "voce@exemplo.com", entra: "senha", senha: " com espaço ", senhaTrocadaEm: "2026-12-25",
+      senhaAnterior: "", duasEtapas: "SMS", deQuem: "", notas: "  a\n", semAviso: false,
+    });
+  });
+
+  it("senha igual: data, anterior e aviso ficam; senha nova: a velha vira anterior", () => {
+    const antes = { ...feito({}, null), senhaTrocadaEm: "2026-01-02", senhaAnterior: "x", semAviso: true };
+    expect(feito({ notas: "outra" }, antes)).toMatchObject({ senhaTrocadaEm: "2026-01-02", senhaAnterior: "x", semAviso: true });
+    expect(feito({ senha: "nova" }, antes)).toMatchObject({ senha: "nova", senhaTrocadaEm: "2026-12-25", senhaAnterior: " com espaço ", semAviso: false });
+  });
+
+  it("passar para o Google guarda a senha; voltar para senha não perde a guardada", () => {
+    const antes = feito({}, null);
+    const google = feito({ entra: "google" }, antes);
+    expect(google).toMatchObject({ entra: "google", senha: "", senhaTrocadaEm: null, senhaAnterior: " com espaço " });
+    expect(feito({ senha: "nova" }, google)).toMatchObject({ senha: "nova", senhaAnterior: " com espaço " });
+  });
+
+  it("diz o que falta em cada campo", () => {
+    expect(montarConteudo({ ...campos, nome: " ", site: "ftp://a.com", senha: "" }, null, "2026-12-25")).toEqual({
+      problemas: { nome: "Dê um nome ao login.", site: "Digite um endereço como netflix.com.", senha: "Digite ou gere uma senha." },
+    });
+    expect(montarConteudo({ ...campos, senha: "x".repeat(501) }, null, "2026-12-25")).toEqual({ problemas: { senha: "A senha pode ter até 500 caracteres." } });
+    expect(montarConteudo({ ...campos, entra: "apple", senha: "" }, null, "2026-12-25")).toHaveProperty("conteudo");
   });
 });

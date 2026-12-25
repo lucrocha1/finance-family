@@ -31,6 +31,7 @@ export const ENTRA_LABEL: Record<JeitoDeEntrar, string> = {
 
 export const NOME_MAXIMO = 80;
 export const SITE_MAXIMO = 300;
+export const SENHA_MAXIMA = 500;
 const FRACA_ABAIXO_DE = 12;
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -62,6 +63,46 @@ export function siteCurto(site: string): string {
   } catch {
     return site;
   }
+}
+
+// ── Do formulário para o login ───────────────────────────────────────
+export type CamposDoLogin = Pick<ConteudoDoLogin, "nome" | "conta" | "entra" | "senha" | "duasEtapas" | "deQuem" | "notas"> & { site: string };
+export type ProblemasDoLogin = Partial<Record<"nome" | "site" | "senha", string>>;
+
+/** O login a gravar, ou o que falta. `antes` é o que estava guardado: a senha velha não se perde no meio de uma troca. */
+export function montarConteudo(
+  c: CamposDoLogin,
+  antes: ConteudoDoLogin | null,
+  hoje: string,
+): { conteudo: ConteudoDoLogin } | { problemas: ProblemasDoLogin } {
+  const problemas: ProblemasDoLogin = {};
+  const nome = c.nome.trim();
+  if (!nome) problemas.nome = "Dê um nome ao login.";
+  const lido = lerSite(c.site);
+  if ("problema" in lido) problemas.site = lido.problema;
+  // A senha e as notas vão como foram digitadas: um espaço na ponta pode fazer parte.
+  const senha = c.entra === "senha" ? c.senha : "";
+  if (c.entra === "senha" && !senha) problemas.senha = "Digite ou gere uma senha.";
+  if (senha.length > SENHA_MAXIMA) problemas.senha = `A senha pode ter até ${SENHA_MAXIMA} caracteres.`;
+  if ("problema" in lido || Object.keys(problemas).length > 0) return { problemas };
+
+  const velha = antes?.senha ?? "";
+  const mudou = senha !== velha;
+  return {
+    conteudo: {
+      nome,
+      site: lido.site,
+      conta: c.conta.trim(),
+      entra: c.entra,
+      senha,
+      senhaTrocadaEm: mudou ? (senha ? hoje : null) : (antes?.senhaTrocadaEm ?? null),
+      senhaAnterior: mudou && velha ? velha : (antes?.senhaAnterior ?? ""),
+      duasEtapas: c.duasEtapas.trim(),
+      deQuem: c.deQuem.trim(),
+      notas: c.notas,
+      semAviso: mudou ? false : (antes?.semAviso ?? false),
+    },
+  };
 }
 
 // ── Senha fraca e repetida ───────────────────────────────────────────

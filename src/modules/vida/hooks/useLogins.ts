@@ -53,6 +53,7 @@ export function useLogins() {
 
   const ler = useCallback(async () => {
     const meu = ++pedido.current;
+    setErro(false);
     const lido = await banco.lerTudo();
     if (meu !== pedido.current) return;
     if ("erro" in lido) {
@@ -61,13 +62,15 @@ export function useLogins() {
       return;
     }
     refLeu.current = true;
-    setErro(false);
     setLeu(true);
     definirCofre(lido.cofre);
     mudarLinhas(() => lido.linhas);
-    const s = refSessao.current;
-    if (s && s.cofreId !== lido.cofre?.id) trancarAqui("O cofre foi recriado em outro aparelho. Destrave de novo.");
-  }, [definirCofre, mudarLinhas, trancarAqui]);
+  }, [definirCofre, mudarLinhas]);
+
+  // Aberto com a chave de um cofre que não é mais o do banco: nada abriria.
+  useEffect(() => {
+    if (leu && sessao && sessao.cofreId !== cofre?.id) trancarAqui("O cofre foi recriado em outro aparelho. Destrave de novo.");
+  }, [leu, sessao, cofre, trancarAqui]);
 
   useEffect(() => {
     void ler();

@@ -145,3 +145,10 @@ it("telas do Conhecimento ficam no módulo", () => {
   }
   expect(app).toContain('lazy(() => import("@/modules/conhecimento/pages/');
 });
+
+it("telas de Vida ficam no módulo", () => {
+  expect(existsSync("src/modules/vida/pages/Logins.tsx")).toBe(true);
+  const app = readFileSync("src/App.tsx", "utf8");
+  expect(app).toContain('path="/vida/logins"');
+  expect(app).toContain('lazy(() => import("@/modules/vida/pages/Logins.tsx"))');
+});

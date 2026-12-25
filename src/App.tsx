@@ -35,11 +35,13 @@ import { emBreveItems } from "@/components/layout/navigation";
 import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 
-// O Conhecimento carrega só quando entra: o editor (TipTap) e o grafo (d3-force) são pesados.
+// Carregam só quando entra: o editor (TipTap) e o grafo (d3-force) do Conhecimento são pesados, e os Logins
+// trazem a lista de palavras.
 const GrafoPage = lazy(() => import("@/modules/conhecimento/pages/Grafo.tsx"));
 const NotasPage = lazy(() => import("@/modules/conhecimento/pages/Notas.tsx"));
 const AprendizadoPage = lazy(() => import("@/modules/conhecimento/pages/Aprendizado.tsx"));
 const PaginaPage = lazy(() => import("@/modules/conhecimento/pages/Pagina.tsx"));
+const LoginsPage = lazy(() => import("@/modules/vida/pages/Logins.tsx"));
 const carregando = (tela: ReactNode) => <Suspense fallback={<PageSkeleton />}>{tela}</Suspense>;
 
 const App = () => (
@@ -92,6 +94,7 @@ const App = () => (
               <Route path="/conhecimento/notas/:id" element={carregando(<PaginaPage />)} />
               <Route path="/conhecimento/aprendizado" element={carregando(<AprendizadoPage />)} />
               <Route path="/conhecimento/aprendizado/:id" element={carregando(<PaginaPage />)} />
+              <Route path="/vida/logins" element={carregando(<LoginsPage />)} />
               <Route path="/settings" element={<SettingsPage />} />
               {emBreveItems().map((item) => (
                 <Route key={item.path} path={item.path} element={<EmBrevePage />} />

@@ -93,6 +93,25 @@ describe("ler", () => {
     expect(toast.info).toHaveBeenCalledWith("O cofre foi recriado em outro aparelho. Destrave de novo.");
   });
 
+  it("abriu com a chave de um cofre que já foi trocado: tranca", async () => {
+    banco.vaults = [{ ...REGISTRO_FIXO, id: ID2 }];
+    const r = await montar();
+    act(() => r.result.current.cofre.abrir(sessao));
+    await waitFor(() => expect(r.result.current.cofre.sessao).toBeNull());
+    expect(toast.info).toHaveBeenCalledTimes(1);
+  });
+
+  it("tentar de novo mostra que está carregando", async () => {
+    banco.falhar["logins.select"] = "500";
+    const r = await montar();
+    banco.falhar = {};
+    let lendo: Promise<void>;
+    act(() => void (lendo = r.result.current.api.recarregar()));
+    expect(r.result.current.api).toMatchObject({ carregando: true, erro: false });
+    await act(() => lendo);
+    expect(r.result.current.api.carregando).toBe(false);
+  });
+
   it("erro ao ler aparece como erro, e tentar de novo resolve", async () => {
     banco.falhar["logins.select"] = "500";
     const r = await montar();
