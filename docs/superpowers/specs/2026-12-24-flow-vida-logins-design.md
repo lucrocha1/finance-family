@@ -107,8 +107,8 @@ deste login foi mudado fora do Flow. Vale o que está cifrado." e salvar corrige
 ## O banco
 
 Migration `supabase/migrations/20261224120000_vida_logins.sql`, aplicada pelo Lucas no SQL Editor **antes** de publicar.
-Com o cabeçalho de diagnóstico das outras. As duas tabelas têm RLS `user_id = auth.uid()` nas quatro operações e nada
-para `anon`.
+Com o cabeçalho de diagnóstico das outras. As duas tabelas têm RLS `user_id = auth.uid()` nas quatro operações,
+permissão dita na migration (o Supabase está deixando de dar sozinho) e nada para `anon`.
 
 **`vaults`** (uma linha por usuário)
 

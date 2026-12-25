@@ -87,7 +87,9 @@ end $$;
 create trigger logins_guard before update on public.logins
   for each row execute function public.logins_guard();
 
-revoke all on public.vaults, public.logins from anon;
+-- Permissão dita aqui, sem contar com a automática do Supabase (que ele está tirando das tabelas novas).
+revoke all on public.vaults, public.logins from anon, authenticated;
+grant select, insert, update, delete on public.vaults, public.logins to authenticated;
 
 alter table public.vaults enable row level security;
 create policy vaults_select_own

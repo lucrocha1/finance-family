@@ -175,7 +175,8 @@ const LoginsPage = () => {
           aria-label="Buscar logins"
           placeholder={aberto ? "Buscar por nome, site ou conta" : "Buscar por nome ou site"}
           autoComplete="off"
-          className="min-w-0 flex-1 rounded-full px-4 sm:max-w-[340px]"
+          // No celular ocupa a linha com o "+", e os filtros ficam embaixo.
+          className="min-w-0 flex-1 rounded-full px-4 max-sm:basis-2/3 sm:max-w-[340px]"
         />
         <SegmentedControl
           className="max-sm:order-last"

@@ -198,3 +198,20 @@ it("roda numa transação só, recarrega o PostgREST e não usa family_id", () =
   expect(sql).toMatch(/notify pgrst, 'reload schema';\s*commit;$/i);
   expect(sql).not.toMatch(/family/i);
 });
+
+// O Supabase está deixando de dar permissão sozinho às tabelas novas: a migration não pode depender disso.
+it("funciona num banco que não dá permissão automática, e o dono não recebe mais do que usa", async () => {
+  const outro = await bancoComSupabase();
+  await outro.exec("create role anon nologin; grant usage on schema public to anon; alter default privileges in schema public revoke all on tables from authenticated;");
+  await outro.query("insert into auth.users (id) values ($1) on conflict do nothing", [EU]);
+  await outro.exec(readFileSync(MIGRATION, "utf8"));
+  for (const [tabela, linha] of [["vaults", cofre()], ["logins", login()]] as const) {
+    const { sql, v } = inserir(tabela, linha);
+    await comoUsuario(outro, EU, (tx) => tx.query(sql, v));
+  }
+  await comoUsuario(outro, EU, (tx) => tx.query("update public.logins set favorite = true"));
+  expect((await comoUsuario(outro, EU, (tx) => tx.query("select favorite from public.logins"))).rows).toEqual([{ favorite: true }]);
+  await comoUsuario(outro, EU, (tx) => tx.query("delete from public.vaults"));
+  const { rows } = await outro.query("select has_table_privilege('authenticated', 'public.vaults', 'truncate') as t, has_table_privilege('anon', 'public.logins', 'select') as a");
+  expect(rows).toEqual([{ t: false, a: false }]);
+});

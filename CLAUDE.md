@@ -51,7 +51,7 @@ O código é dividido por módulo (Finanças, Metas, Tarefas, Hábitos e Conheci
 1. Criar `src/modules/<módulo>/` com `pages/` (e `components/`, `lib/`, `hooks/` quando precisar).
 2. Ligar as rotas no `App.tsx` e mudar as telas no mapa (`navigation.ts`) para `pronto`.
 3. Trabalho sem tela ao entrar no app vai num `<Módulo>EmSegundoPlano`, montado pelo `App.tsx`.
-4. Tabela nova: `user_id` com RLS `user_id = auth.uid()`, sem `family_id`.
+4. Tabela nova: `user_id` com RLS `user_id = auth.uid()`, sem `family_id`. Dê a permissão na própria migration (`grant … to authenticated`, `revoke … from anon`): o Supabase está deixando de dar sozinho.
 5. Telas com os componentes base; cor só pelas regras do design system.
 
 **Componentes base (`src/components/base/`):**
