@@ -1,5 +1,8 @@
-import type { JSONContent } from "@tiptap/core";
+import type { JSONContent, MarkdownToken } from "@tiptap/core";
+import { ORDERED_LIST_MARKER_PATTERN, detectMarkerType } from "@tiptap/extension-list";
 import type { MarkdownManager } from "@tiptap/markdown";
+import { Lexer, Tokenizer, type Token, type TokenizerExtension, type Tokens } from "marked";
+import { LINHA_DE_CITACAO } from "../lib/links";
 
 // O TipTap escapa demais o texto ao escrever Markdown: & < > viram entidades (P&amp;L) e \ ` * _ [ ] ~
 // ganham barra sempre (snake\_case). O Markdown guardado é o que a busca, as menções e o Claude leem,
@@ -69,6 +72,22 @@ export function escaparTexto(texto: string, pai?: string, realce = false): strin
   return saida;
 }
 
+/** O marked lê neste link, ou nesta imagem, o mesmo valor que se escreveu? */
+const volta = (md: string, campo: "href" | "text", valor: string) =>
+  (Lexer.lexInline(md)[0] as Partial<Tokens.Link>)[campo] === valor;
+
+const NO_ENDERECO = new RegExp(`[<>]|\\\\(?=${PONTUACAO_ASCII.source}|$)`, "g");
+
+/** O endereço de um link ou de uma imagem: entre < > se sem eles o leitor leria outro (com espaço, por exemplo). */
+export function escaparEndereco(endereco: string): string {
+  return volta(`[a](${endereco})`, "href", endereco) ? endereco : `<${endereco.replace(NO_ENDERECO, "\\$&")}>`;
+}
+
+/** A legenda de uma imagem. O colchete que não tem par a fecharia antes da hora. */
+export function escaparLegenda(legenda: string): string {
+  return volta(`![${legenda}](a)`, "text", legenda) ? legenda : legenda.replace(/[[\]]/g, "\\$&");
+}
+
 // O começo de uma linha do parágrafo (a primeira ou depois de Shift+Enter) que o leitor tomaria por
 // outro bloco. Marcação nunca começa assim (** ` ~~ == [ e as barras do escape), então a regra vale
 // para a linha já escrita.
@@ -83,7 +102,7 @@ const INICIO_DE_BLOCO_DEPOIS_DA_PRIMEIRA = [
   /^( {0,3})([=-])(?=[=-]*[ \t]*$)/, // sublinhado de título (=== ou ---) da linha anterior
 ];
 /** Linha de alinhamento de tabela (|---|:--:|), que faria da linha anterior o cabeçalho. */
-const ALINHAMENTO_DE_TABELA = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+export const ALINHAMENTO_DE_TABELA = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 export function escaparInicioDeLinha(md: string): string {
   return md
@@ -100,6 +119,192 @@ export function escaparInicioDeLinha(md: string): string {
     .join("\n");
 }
 
+const MARCADOR = new RegExp(`^\\s*(${ORDERED_LIST_MARKER_PATTERN})[.)]\\s+(.*)$`);
+
+/** O que a leitura da numerada (numerada.ts) toma por item na primeira linha: "1. a", mas também "a) b" e "J. Silva". */
+export function lerMarcador(md: string): { marcador: string; texto: string } | null {
+  const [, marcador, texto] = MARCADOR.exec(md.split("\n", 1)[0]) ?? [];
+  // O padrão também casa com "Dr. Fulano"; o detectMarkerType diz se é mesmo letra ou romano.
+  return marcador && (/^\d/.test(marcador) || detectMarkerType(marcador)) ? { marcador, texto } : null;
+}
+
+/** O item da primeira linha é de letra (ou de mais de 9 algarismos), que o Markdown não tem: para ele, é texto. */
+export const comecaComLetra = (md: string) => /^(?:\D|\d{10})/.test(lerMarcador(md)?.marcador ?? "");
+
+/**
+ * Num tópico cujo texto começa com uma letra (`- J. Silva`), a linha colada nele também é texto quando começa com
+ * outra letra ou com 4 espaços ou mais.
+ */
+export function continuaComLetra(src: string, tokens: MarkdownToken[]): boolean {
+  const acima = tokens.at(-1);
+  if (acima?.type !== "text" || !comecaComLetra(acima.raw ?? "")) return false;
+  return comecaComLetra(src) || /^\n? {4}/.test(src);
+}
+
+/** Com a barra que segura a primeira linha como texto (`J\. Silva`). */
+export const escaparMarcador = (md: string) => (lerMarcador(md) ? md.replace(/[.)]/, "\\$&") : md);
+
+/**
+ * Vai na frente de cada [[link]] só enquanto o Markdown é escrito (não existe em texto nenhum). O TipTap põe
+ * uma barra no "!" que vem antes de um "[", porque viraria imagem; "![[Nome]]" não vira.
+ */
+export const MARCA_DO_LINK = "\uFDD0";
+const semMarcas = (md: string) => md.split(MARCA_DO_LINK).join("");
+
+/**
+ * Um "!" e um link sozinhos na linha seriam lidos como a frase citada: ali o "!" ganha a barra. O texto do
+ * item de lista não precisa, porque na linha do marcador a citação já é "!" e link.
+ */
+export function escaparCitacao(md: string, textoDoItem: boolean): string {
+  return md
+    .split("\n")
+    .map((linha, i) => {
+      if ((i === 0 && textoDoItem) || !linha.includes(`!${MARCA_DO_LINK}`)) return linha;
+      return LINHA_DE_CITACAO.test(semMarcas(linha)) ? linha.replace("!", "\\!") : linha;
+    })
+    .join("\n");
+}
+
+/** O "!" antes de um link, com o que vem depois quando começa por (: até o fim do parágrafo. */
+const EXCLAMACAO_E_LINK = new RegExp(`!${MARCA_DO_LINK}(?=(\\[\\[[^[\\]]*\\]\\]\\([\\s\\S]*?(?=\\n\\n|$))?)`, "g");
+/** A regra de link e imagem do próprio marked. */
+const LINK_OU_IMAGEM = Lexer.rules.inline.gfm.link;
+
+/** O Markdown pronto, sem as marcas. A barra fica só onde seria mesmo uma imagem: `\![[Nome]](endereço)`. */
+function terminar(md: string): string {
+  const viraImagem = (resto?: string) => !!resto && LINK_OU_IMAGEM.test(`!${semMarcas(resto)}`);
+  return semMarcas(md.replace(EXCLAMACAO_E_LINK, (_, resto?: string) => (viraImagem(resto) ? "\\!" : "!")));
+}
+
+const MARCADOR_SOZINHO = /^( {0,3}[-+*])[ \t]+(?=\n|$)/;
+
+/** A lista que começa com o marcador e um espaço, sem mais nada na linha: o marked só a reconhece sem o espaço. */
+const LISTA_COM_ITEM_VAZIO: TokenizerExtension = {
+  name: "listaComItemVazio",
+  level: "block",
+  tokenizer(src) {
+    const [comEspaco, semEspaco] = MARCADOR_SOZINHO.exec(src) ?? [];
+    if (!comEspaco) return undefined;
+    const lista = this.lexer.options.tokenizer?.list(semEspaco + src.slice(comEspaco.length));
+    return lista && { ...lista, raw: comEspaco + lista.raw.slice(semEspaco.length) };
+  },
+};
+
+/**
+ * A definição de link (`[1]: endereço`) de um nome que já tem uma: o marked a jogaria fora. Aqui ela fica no lugar
+ * dela, e os links continuam indo para a primeira.
+ */
+const DEFINICAO_REPETIDA: TokenizerExtension = {
+  name: "definicaoRepetida",
+  level: "block",
+  tokenizer(src, tokens) {
+    const acima = tokens.at(-1)?.type;
+    if (acima === "paragraph" || acima === "text") return undefined; // é mais uma linha do texto
+    const definicao = this.lexer.options.tokenizer?.def(src);
+    return definicao && this.lexer.tokens.links[definicao.tag] ? definicao : undefined;
+  },
+};
+
+/**
+ * A caixa vazia no fim da lista, com `espaco` depois dela. O marked apara o fim das listas, e sem espaço nenhum o
+ * TipTap não vê uma tarefa: lê um tópico com o texto "[ ]".
+ */
+export const comCaixaNoFim = (md: string, espaco: string) =>
+  md.replace(/(?:^|\n)[ \t]*[-+*][ \t]+\[[ xX]\](?=\n*$)/, `$&${espaco}`);
+
+/** O que se lê agora está num tópico ou numa tarefa? A leitura da numerada não sabe, então quem lê o item diz. */
+let noItem = false;
+export const estaNoItem = () => noItem;
+
+export function lerNoItem<T>(sim: boolean, ler: () => T): T {
+  const deFora = noItem;
+  noItem = sim;
+  try {
+    return ler();
+  } finally {
+    noItem = deFora;
+  }
+}
+
+/** Se a linha abre um código (o ```assim``` não abre), a cerca que o fecha: a mesma, com o mesmo tamanho ou maior. */
+export function cercaQueFecha(texto: string): RegExp | null {
+  const abre = /^(`{3,}(?!.*`)|~{3,})/.exec(texto);
+  return abre && new RegExp(`^${abre[1]}[~\`]*\\s*$`);
+}
+
+/** O bloco que junta a si as linhas de baixo, pelo começo dele. O comentário (`<!--`) e o `<?` terminam sozinhos. */
+type Regra = "blockquote" | "html" | "table";
+const REGRA_DO_BLOCO: Record<string, Regra> = { ">": "blockquote", "<": "html", "|": "table" };
+const COMECO_DO_BLOCO = /^ {0,3}(?!<[!?])([>|<])/;
+
+/** Quantas marcas de HTML a linha abre, menos as que ela fecha. */
+const marcasAbertas = (linha: string) =>
+  (linha.match(/<(?!(?:br|hr|img)\b)[a-z]/gi) ?? []).length - (linha.match(/<\/[a-z]/gi) ?? []).length;
+
+/**
+ * Onde começa a primeira linha com número ou letra colada embaixo do bloco, ou -1. No HTML, só depois que ele fecha as
+ * marcas e os códigos que abriu. E da citação sai também a fórmula (`$$`), como sai da numerada.
+ */
+function ondeTermina(src: string, regra: Regra): number {
+  let abertas = 0;
+  let cerca: RegExp | null = null;
+  for (let i = 0, fim; i < src.length; i = fim) {
+    fim = src.indexOf("\n", i) + 1 || src.length;
+    const linha = src.slice(i, fim);
+    const texto = linha.trim();
+    if (i > 0) {
+      if (texto === "") return -1;
+      const ehFormula = regra === "blockquote" && texto.startsWith("$$");
+      if ((lerMarcador(linha) || ehFormula) && abertas <= 0 && !cerca) return i;
+    }
+    if (regra !== "html") continue;
+    abertas += marcasAbertas(texto);
+    cerca = cerca ? (cerca.test(texto) ? null : cerca) : cercaQueFecha(texto);
+  }
+  return -1;
+}
+
+/**
+ * Num item, embaixo de uma numerada, a linha com número colada em outro bloco é outro item, como na leitura da
+ * numerada. O marked a leria como mais uma linha da citação, da tabela ou do HTML.
+ */
+const BLOCO_ANTES_DO_NUMERO: TokenizerExtension = {
+  name: "blocoAntesDoNumero",
+  level: "block",
+  tokenizer(src, tokens) {
+    const regra = REGRA_DO_BLOCO[COMECO_DO_BLOCO.exec(src)?.[1] ?? ""];
+    if (!regra || !noItem || !tokens.some((token) => token.type === "list" && token.ordered)) return undefined;
+    const fim = ondeTermina(Lexer.rules.block.gfm[regra].exec(src)?.[0] ?? "", regra);
+    return fim === -1 ? undefined : this.lexer.options.tokenizer?.[regra](src.slice(0, fim));
+  },
+};
+
+/** A citação do marked: dentro dela é como na página, mesmo quando ela está num item. */
+function lerCitacao(this: Tokenizer, src: string) {
+  return lerNoItem(false, () => Tokenizer.prototype.blockquote.call(this, src));
+}
+
+/** A lista do marked. Quando ela junta tópicos e tarefas, o TipTap os separa pelo texto de cada item. */
+function lerLista(this: Tokenizer, src: string) {
+  const { lexer } = this;
+  // O tópico `- J. Silva` já vai com a primeira linha lida como texto, e a leitura da numerada não a toma.
+  const blockTokens = (md: string, tokens: Token[]) => {
+    const texto = comecaComLetra(md) && this.text(md);
+    if (!texto) return lexer.blockTokens(md, tokens);
+    const naFila = lexer.inlineQueue.at(-1);
+    const lidos = lexer.blockTokens(md.slice(texto.raw.length), [...tokens, texto]);
+    // O marked tira 4 espaços das linhas que continuam o texto. O `raw` ainda os tem, e a marcação sai da fila.
+    texto.text = texto.raw.replace(/\n\s*$/, "");
+    if (naFila) naFila.src = texto.text;
+    return lidos;
+  };
+  const doItem = Object.create(lexer, { blockTokens: { value: blockTokens } });
+  const lista = lerNoItem(true, () => Tokenizer.prototype.list.call(Object.create(this, { lexer: { value: doItem } }), src));
+  const ultimo = lista?.items.at(-1);
+  if (ultimo) ultimo.raw = comCaixaNoFim(ultimo.raw, " ");
+  return lista;
+}
+
 type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => string;
 
 /**
@@ -108,6 +313,9 @@ type EscritaDeTexto = (texto: string, no: JSONContent, pai?: JSONContent) => str
  * O @tiptap/markdown não tem opção para isso: o escape fica no método privado
  * `encodeTextForMarkdown(texto, nó, pai)`. Este é o único lugar que mexe nele. Se o TipTap mudar o
  * método, isto falha alto (e os testes de conhecimentoMarkdown.test.ts também).
+ *
+ * E tira do `serialize` a marca dos links: é por ele que sai todo Markdown, da nota inteira ou de um pedaço.
+ * E ensina ao marked do gerenciador, que é só dele, os itens vazios e a definição repetida.
  */
 export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
   const privado = gerente as unknown as { encodeTextForMarkdown?: EscritaDeTexto };
@@ -122,5 +330,13 @@ export function comEscapesDoFlow<T extends MarkdownManager>(gerente: T): T {
     const realce = (no.marks ?? []).some((marca) => marca.type === "highlight");
     return escaparTexto(texto, pai?.type, realce);
   };
+  gerente.instance.use({
+    extensions: [LISTA_COM_ITEM_VAZIO, DEFINICAO_REPETIDA, BLOCO_ANTES_DO_NUMERO],
+    tokenizer: { list: lerLista, blockquote: lerCitacao },
+  });
+  // Por aqui o TipTap lê só o que está embaixo de uma tarefa emendada em tópicos.
+  gerente.instance.lexer = (src) => lerNoItem(true, () => Lexer.lex(src, gerente.instance.defaults));
+  const escrever = gerente.serialize.bind(gerente);
+  gerente.serialize = (no) => terminar(escrever(no));
   return gerente;
 }

@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePreferencia } from "@/hooks/usePreferencia";
 import { cn } from "@/lib/utils";
+import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
+import { FormaDoTipo } from "../components/FormaDoTipo";
 import { Grafo, type ControlesDoGrafo } from "../components/grafo/Grafo";
 import { LateralDoGrafo } from "../components/LateralDoGrafo";
 import { usePaginas } from "../hooks/usePaginas";
@@ -19,24 +21,29 @@ import { filtrarRede, ligacoesDe, montarRede, vizinhanca } from "../lib/rede";
 import type { TipoDePagina } from "../lib/tipos";
 
 // Grafo: a rede das páginas e das ligações entre elas.
-// Desenho: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("Grafo").
+// Desenho: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("Grafo");
+// os livros e as frases, em 2026-12-22-flow-livros-frases-design.md.
 
 type Modo = "tudo" | "ao-redor";
 const TIPOS: { value: TipoDePagina; label: string }[] = [
   { value: "nota", label: "Notas" },
   { value: "conteudo", label: "Aprendizado" },
+  { value: "livro", label: "Livros" },
+  { value: "frase", label: "Frases" },
 ];
 const ESPERA_DA_PREVIA = 120;
-const TODOS_OS_TIPOS = "nota,conteudo";
 
-const tiposDe = (s: string): Set<TipoDePagina> =>
-  new Set(TIPOS.map((t) => t.value).filter((v) => s.split(",").includes(v)));
+// Guarda os tipos escondidos, não os ligados: um tipo novo já aparece para quem tinha escolhido antes.
+const tiposVisiveis = (escondidos: string): Set<TipoDePagina> => {
+  const fora = escondidos.split(",");
+  return new Set(TIPOS.map((t) => t.value).filter((v) => !fora.includes(v)));
+};
 
 const GrafoPage = () => {
   const navigate = useNavigate();
-  const { paginas, links, loading, criar, previa } = usePaginas();
+  const { paginas, links, loading, erro, criar, previa, recarregar } = usePaginas();
   const [modoSalvo, salvarModo] = usePreferencia<string>("flow.conhecimento.grafo.modo", "tudo");
-  const [tiposSalvos, salvarTipos] = usePreferencia<string>("flow.conhecimento.grafo.tipos", TODOS_OS_TIPOS);
+  const [escondidos, salvarEscondidos] = usePreferencia<string>("flow.conhecimento.grafo.escondidos", "");
   const [niveis, setNiveis] = useState<1 | 2>(1);
   const [busca, setBusca] = useState("");
   const [selecionada, setSelecionada] = useState<string | null>(null);
@@ -47,7 +54,7 @@ const GrafoPage = () => {
   const criandoEmVoo = useRef(false);
 
   const modo: Modo = modoSalvo === "ao-redor" ? "ao-redor" : "tudo";
-  const tipos = useMemo(() => tiposDe(tiposSalvos), [tiposSalvos]);
+  const tipos = useMemo(() => tiposVisiveis(escondidos), [escondidos]);
 
   const completa = useMemo(() => montarRede(paginas, links), [paginas, links]);
   const porTipo = useMemo(() => filtrarRede(completa, tipos), [completa, tipos]);
@@ -95,7 +102,7 @@ const GrafoPage = () => {
     const novo = new Set(tipos);
     if (novo.has(t)) novo.delete(t);
     else novo.add(t);
-    salvarTipos(TIPOS.filter((x) => novo.has(x.value)).map((x) => x.value).join(","));
+    salvarEscondidos(TIPOS.filter((x) => !novo.has(x.value)).map((x) => x.value).join(","));
   };
 
   // Uma criação por vez (clique duplo não cria duas); a página nova abre com o foco no título.
@@ -113,12 +120,13 @@ const GrafoPage = () => {
   };
 
   if (loading) return <PageSkeleton />;
+  if (erro) return <FalhaAoCarregar onTentar={recarregar} />;
 
   if (paginas.length === 0) {
     return (
       <EmptyState
         icon={Network}
-        title="Nada no grafo ainda"
+        title="Nada no Second Brain ainda"
         description="Crie páginas e ligue-as com [[títulos]] para ver a rede aparecer."
         action={
           <div className="flex flex-wrap justify-center gap-2">
@@ -172,8 +180,8 @@ const GrafoPage = () => {
             <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
             <Input
               type="search"
-              aria-label="Buscar no grafo"
-              placeholder="Buscar no grafo"
+              aria-label="Buscar no Second Brain"
+              placeholder="Buscar página"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               className="h-10 w-56 rounded-full border-white/9 bg-white/4 pl-9 pr-4 text-sm"
@@ -193,7 +201,7 @@ const GrafoPage = () => {
                     ligado ? "bg-white/10 text-foreground" : "bg-white/4 text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  <span aria-hidden="true" className={cn("size-2", t.value === "conteudo" ? "rounded-[2px]" : "rounded-full", ligado ? "bg-foreground/70" : "bg-muted-foreground/50")} />
+                  <FormaDoTipo kind={t.value} className={ligado ? "bg-foreground/70" : "bg-muted-foreground/50"} />
                   {t.label}
                 </button>
               );
@@ -214,24 +222,27 @@ const GrafoPage = () => {
       </PageHeader>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-        <section aria-label="Grafo das páginas" className="glass-card relative min-h-[420px] min-w-0 flex-1 overflow-hidden">
+        <section aria-label="Second Brain" className="glass-card relative min-h-[420px] min-w-0 flex-1 overflow-hidden rounded-xl">
           {aoRedor && ativa === null && (
-            <p className="absolute left-4 top-3 z-10 text-xs text-muted-foreground">Escolha uma página no grafo.</p>
+            <p className="absolute left-4 top-3 z-10 text-xs text-muted-foreground">Escolha uma página no Second Brain.</p>
           )}
-          <Grafo
-            ref={controles}
-            rede={rede}
-            selecionada={ativa}
-            centro={aoRedor ? ativa : null}
-            destaque={destaque}
-            onSelecionar={escolher}
-            onPairar={setPairada}
-            onAbrir={(id) => {
-              const n = nosPorId.get(id);
-              if (n) navigate(caminhoDaPagina(n));
-            }}
-            aria-label="Grafo das páginas"
-          />
+          {/* No celular a altura vem do min-h, que não vale para o h-full do desenho: ele ocupa o painel por aqui. */}
+          <div className="absolute inset-0">
+            <Grafo
+              ref={controles}
+              rede={rede}
+              selecionada={ativa}
+              centro={aoRedor ? ativa : null}
+              destaque={destaque}
+              onSelecionar={escolher}
+              onPairar={setPairada}
+              onAbrir={(id) => {
+                const n = nosPorId.get(id);
+                if (n) navigate(caminhoDaPagina(n));
+              }}
+              aria-label="Second Brain"
+            />
+          </div>
         </section>
         <div className="flex min-h-0 flex-col lg:w-80 lg:shrink-0">
           <LateralDoGrafo

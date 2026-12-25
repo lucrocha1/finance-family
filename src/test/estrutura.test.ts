@@ -130,7 +130,7 @@ it("CLAUDE.md explica os módulos", () => {
 });
 
 it("telas do Conhecimento ficam no módulo", () => {
-  for (const tela of ["Grafo", "Notas", "Aprendizado", "Pagina"]) {
+  for (const tela of ["Grafo", "Notas", "Aprendizado", "Livros", "Frases", "Pagina"]) {
     expect(existsSync(`src/modules/conhecimento/pages/${tela}.tsx`), tela).toBe(true);
   }
   const app = read("src/App.tsx");
@@ -140,10 +140,19 @@ it("telas do Conhecimento ficam no módulo", () => {
     "/conhecimento/notas/:id",
     "/conhecimento/aprendizado",
     "/conhecimento/aprendizado/:id",
+    "/conhecimento/livros",
+    "/conhecimento/livros/:id",
+    "/conhecimento/frases",
+    "/conhecimento/frases/:id",
   ]) {
     expect(app, rota).toContain(`path="${rota}"`);
   }
   expect(app).toContain('lazy(() => import("@/modules/conhecimento/pages/');
+  // A página de cada um dos quatro tipos é a mesma tela.
+  expect(app).toMatch(/const PaginaPage = lazy\(\(\) => import\("@\/modules\/conhecimento\/pages\/Pagina\.tsx"\)\)/);
+  for (const tela of ["notas", "aprendizado", "livros", "frases"]) {
+    expect(app, tela).toMatch(new RegExp(`path="/conhecimento/${tela}/:id" element=\\{[^\\n]*<PaginaPage />`));
+  }
 });
 
 it("telas de Vida ficam no módulo", () => {

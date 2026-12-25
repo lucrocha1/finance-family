@@ -28,12 +28,15 @@ export function imagemSegura<T extends Partial<AtributosDaImagem>>(a: T): T {
 
 const TIPO_VALIDO = /^[^\]\s]+$/;
 
+/** O link e a frase citada, que é o mesmo link sozinho na linha: sem título, não há o que escrever. */
+const TEM_TITULO_DE_PAGINA = new Set(["wikiLink", "fraseCitada"]);
+
 /** Os atributos que o nó deveria ter, ou null se já estão certos (ou não é um nó que se confere). */
 function atributosCertos(no: NoDoTexto): Record<string, unknown> | null {
   const a = no.attrs;
   let certos: Record<string, unknown> = a;
   if (no.type.name === "image") certos = imagemSegura(a as AtributosDaImagem);
-  else if (no.type.name === "wikiLink") certos = { ...a, titulo: tituloDeLink(a.titulo ?? ""), texto: textoDeLink(a.texto) };
+  else if (TEM_TITULO_DE_PAGINA.has(no.type.name)) certos = { ...a, titulo: tituloDeLink(a.titulo ?? ""), texto: textoDeLink(a.texto) };
   else if (no.type.name === "destaque") {
     const titulo = a.titulo == null ? null : String(a.titulo).replace(/\s*[\r\n]+\s*/g, " ");
     certos = { ...a, tipo: TIPO_VALIDO.test(a.tipo ?? "") ? a.tipo : "nota", titulo };
@@ -56,7 +59,7 @@ function consertar(transacoes: readonly Transaction[], antes: NoDoTexto, tr: Tra
       }
       const certos = atributosCertos(no);
       if (!certos) return true;
-      if (no.type.name === "wikiLink" && !certos.titulo) consertos.set(pos, (t) => t.delete(pos, pos + no.nodeSize));
+      if (TEM_TITULO_DE_PAGINA.has(no.type.name) && !certos.titulo) consertos.set(pos, (t) => t.delete(pos, pos + no.nodeSize));
       else consertos.set(pos, (t) => t.setNodeMarkup(pos, undefined, certos));
       return true;
     });
@@ -67,9 +70,12 @@ function consertar(transacoes: readonly Transaction[], antes: NoDoTexto, tr: Tra
   return tr;
 }
 
-/** O Markdown colado como pedaço do texto, pelo mesmo leitor que abre a página. */
+/** Só um marcador de tópico, que é uma lista vazia. */
+const SO_MARCADOR = /^(\s*)([-+*]\s*)$/;
+
+/** O Markdown colado como pedaço do texto, pelo mesmo leitor que abre a página. O marcador sozinho é texto. */
 export function fatiaDeMarkdown(schema: Schema, md: string): Slice {
-  return Slice.maxOpen(schema.nodeFromJSON(deMarkdown(md)).content);
+  return Slice.maxOpen(schema.nodeFromJSON(deMarkdown(md.replace(SO_MARCADOR, "$1\\$2"))).content);
 }
 
 export const RegrasDoTexto = Extension.create({

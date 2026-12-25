@@ -1,6 +1,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import type { Schema } from "@tiptap/pm/model";
+import { Lexer } from "marked";
 import { comEscapesDoFlow } from "./escapes";
 import { OPCOES_DO_MARKDOWN, SO_CRU, blocoCru, extensoesDoTexto } from "./extensoes";
 
@@ -49,13 +50,25 @@ function lido({ esquema, md }: Motor, texto: string): JSONContent | null {
 }
 
 /**
+ * Os blocos do texto, ou ele inteiro como um só: o marked lança erro numa citação (`> `) que tem uma
+ * numerada recuada seguida de linha solta.
+ */
+function blocosDoTexto({ md }: Motor, texto: string): { type?: string; raw?: string }[] {
+  try {
+    return Lexer.lex(texto, md.instance.defaults);
+  } catch {
+    return [{ raw: texto }];
+  }
+}
+
+/**
  * Bloco a bloco: o bloco que não dá para montar no esquema, ou que tem HTML ou [^nota] fora de um
  * parágrafo (o marcador SO_CRU), fica como Markdown cru, igual. Se nem assim o documento passa, o texto
  * inteiro fica cru: um texto com conteúdo nunca abre como página vazia (que seria gravada por cima dele).
  */
 function porBlocos(m: Motor, texto: string): JSONContent {
   const blocos: JSONContent[] = [];
-  for (const token of m.md.instance.lexer(texto)) {
+  for (const token of blocosDoTexto(m, texto)) {
     const raw = (token.raw ?? "").replace(/\n+$/, "");
     if (token.type === "space" || raw.trim() === "") continue;
     blocos.push(...(lido(m, raw)?.content ?? [blocoCru(raw)]));

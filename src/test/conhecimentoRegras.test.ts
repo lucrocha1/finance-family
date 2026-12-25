@@ -54,7 +54,9 @@ describe("links", () => {
   });
 });
 
-const pg = (id: string, title: string, kind: "nota" | "conteudo" = "nota"): PaginaResumo => ({ id, title, kind });
+const pg = (id: string, title: string, kind: PaginaResumo["kind"] = "nota", source_note_id: string | null = null): PaginaResumo => ({
+  id, title, kind, source_note_id,
+});
 
 describe("rede", () => {
   const paginas = [pg("n1", "Discurso"), pg("c1", "Curso", "conteudo")];
@@ -68,6 +70,12 @@ describe("rede", () => {
     const r = montarRede(paginas, links);
     expect(r.arestas).toEqual([{ de: "c1", para: "n1" }]);
     expect(r.nos.map((n) => [n.id, n.ligacoes])).toEqual([["n1", 1], ["c1", 1]]);
+  });
+  it("montarRede liga a frase à origem, uma aresta só", () => {
+    const ps = [pg("l", "Livro", "livro"), pg("f", "Frase", "frase", "l")];
+    expect(montarRede(ps, []).arestas).toEqual([{ de: "f", para: "l" }]);
+    expect(montarRede(ps, [{ from_note_id: "f", to_title: "livro" }]).arestas).toEqual([{ de: "f", para: "l" }]);
+    expect(montarRede([ps[1]], []).arestas).toEqual([]);
   });
   it("filtrarRede", () => {
     const r = filtrarRede(montarRede(paginas, links), new Set(["nota"] as const));
@@ -87,6 +95,13 @@ describe("rede", () => {
     expect(ids(1)).toEqual(["a", "b", "c"]);
     expect(ids(2)).toEqual(["a", "b", "c", "d"]);
     expect(ligacoesDe(rede, "b")).toEqual({ ligaPara: ["c"], citadoEm: ["a"] });
+  });
+  it("linksSemDestino não conta a linha que é só uma citação", () => {
+    expect(linksSemDestino("![[Sumiu]]\n\n[[Outra]]", [])).toEqual(["Outra"]);
+    expect(linksSemDestino("veja ![[Sumiu]] aqui", [])).toEqual(["Sumiu"]);
+    expect(linksSemDestino("> ![[Sumiu]]\r\n\n- texto\n  ![[Outra]]", [])).toEqual([]);
+    expect(linksSemDestino("- ![[Sumiu]]", [])).toEqual(["Sumiu"]);
+    expect(linksSemDestino("![[Sumiu]]\n\nver [[Sumiu]]", [])).toEqual(["Sumiu"]);
   });
   it("linksSemDestino", () => {
     expect(linksSemDestino("[[Discurso]] [[Nova Ideia]] [[nova ideia|x]]", paginas)).toEqual(["Nova Ideia"]);
@@ -128,6 +143,57 @@ describe("textos", () => {
     expect(trechoEmVolta("…muito texto… ver [[Discurso]] agora", "discurso")).toContain("ver Discurso agora");
     expect(trechoEmVolta("nada", "discurso")).toBeNull();
   });
+  it("a citação não mostra o ! e sai do trecho", () => {
+    expect(textoSimples("a\n\n![[Frase]]")).toBe("a Frase");
+    expect(textoSimples("![[Frase|outra]]")).toBe("outra");
+    expect(trechoEmVolta("antes ![[F]] depois", "F")).toBe("antes depois");
+    expect(trechoEmVolta("antes [[F]] depois", "F")).toBe("antes F depois");
+    expect(trechoEmVolta("![[F]]", "F")).toBe("");
+    expect(trechoEmVolta("> ![[F#a|b]]\n\ndepois", "F")).toBe("depois");
+  });
+  it("o trecho mostra o que há em volta da citação, sem marcas do Markdown pela metade", () => {
+    const N = "Não é que tenhamos pouco tempo";
+    const OUTRA = "Você tem poder sobre a sua mente, não sobre os acontecimentos";
+    expect(trechoEmVolta(`Lembrei disto:\n\n![[${N}]]`, N)).toBe("Lembrei disto:");
+    // A citação vizinha cortada pela janela: nem ![[ cru, nem ]] sobrando.
+    expect(trechoEmVolta(`Lembrei:\n\n![[${N}]]\n\n${"x".repeat(60)} e ![[${OUTRA}]]`, N)).toBe(`Lembrei: ${"x".repeat(60)} e Você tem poder s…`);
+    expect(trechoEmVolta(`![[${OUTRA}|a mente]]\n\n${"y".repeat(60)}\n\n![[${N}]]`, N)).toBe(`a mente ${"y".repeat(60)}`);
+    expect(trechoEmVolta(`[um site](https://exemplo.com/${"z".repeat(90)}) texto\n\n![[${N}]]`, N)).toBe("um site texto");
+    // Citada duas vezes: o nome dela não aparece em nenhuma das duas.
+    expect(trechoEmVolta(`Uma vez:\n\n![[${N}]]\n\n${"w".repeat(60)}\n\n![[${N}]]`, N)).toBe(`Uma vez: ${"w".repeat(60)}`);
+    // Só o nome não diz nada: quem lê já está na página dela.
+    expect(trechoEmVolta(`- [[${N}]]`, N)).toBe("");
+    expect(trechoEmVolta(`[[${N}|esta aqui]]`, N)).toBe("esta aqui");
+    // O "!" escrito na frente de um link sozinho é gravado com a barra.
+    expect(trechoEmVolta(`Veja\n\n\\![[${N}]]`, N)).toBe("Veja");
+    expect(trechoEmVolta(`${"a ".repeat(60)}[[${N}]]${" b".repeat(60)}`, N)).toBe(`…${"a ".repeat(40)}${N}${" b".repeat(40)}…`);
+  });
+  it("o trecho não parte um emoji: conta por caractere, dos dois lados e no nome", () => {
+    const muitos = "🙂".repeat(100);
+    expect(trechoEmVolta(`${muitos} [[N]] ${muitos}`, "N")).toBe(`…${"🙂".repeat(79)} N ${"🙂".repeat(79)}…`);
+    expect(trechoEmVolta(`[[N|🙂🙂]] ${muitos}`, "N")).toBe(`🙂🙂 ${"🙂".repeat(79)}…`);
+    // 80 caracteres cabem inteiros: sem reticências.
+    expect(trechoEmVolta(`${"🙂".repeat(79)} [[N]] ${"🙂".repeat(79)}`, "N")).toBe(`${"🙂".repeat(79)} N ${"🙂".repeat(79)}`);
+  });
+  it("o item de tarefa mostra só o texto dele, sem [ ] nem [x]", () => {
+    expect(textoSimples("Lista:\n\n- [ ] comprar\n- [x] ler\n  1. [X] anotar\n* [ ]\n- [ ]")).toBe("Lista: comprar ler anotar");
+    expect(trechoEmVolta("- [ ] reler [[F]] hoje\n- [x] pronto", "F")).toBe("reler F hoje pronto");
+    expect(trechoEmVolta("- [ ] [[F]]", "F")).toBe("");
+    // Fora do começo do item, os colchetes são texto.
+    expect(textoSimples("marque [x] na lista\n- [x]y")).toBe("marque [x] na lista [x]y");
+  });
+  it("a barra que segura o texto não aparece na prévia, e o que ela segura não é marca", () => {
+    expect(textoSimples("C\\. S. Lewis disse")).toBe("C. S. Lewis disse");
+    expect(textoSimples("1\\. um\n\n\\- dois\n\n\\# três")).toBe("1. um - dois # três");
+    expect(textoSimples("5 \\* 3 \\_ a \\[1\\] \\[\\[A\\]\\]")).toBe("5 * 3 _ a [1] [[A]]");
+    expect(textoSimples("\\[a](b) \\![[N]] c\\\\d")).toBe("[a](b) !N c\\d");
+    // no código a barra é do texto, e fora dele só a que vem antes de pontuação sai
+    expect(textoSimples("em `C:\\.config` ou C:\\pasta")).toBe("em C:\\.config ou C:\\pasta");
+    expect(textoSimples("``a`\\.b`` e \\`\\.c\\`")).toBe("a\\.b e `.c`");
+    expect(textoSimples("`a``b\\.c`")).toBe("ab\\.c");
+    expect(trechoEmVolta("C\\. S. Lewis em [[F]] \\[1\\]", "F")).toBe("C. S. Lewis em F [1]");
+  });
+
   it("textoSimples", () => {
     expect(textoSimples("## Título\n- **um** [[A|b]]")).toBe("Título um b");
     expect(textoSimples("[[A]] x")).toBe("A x");
@@ -161,7 +227,9 @@ describe("youtube e arquivos", () => {
     expect(ehArquivo("https://x")).toBe(false);
     expect(caminhoDoArquivo("flow-arquivo:a/b.png")).toBe("a/b.png");
     expect(erroNaImagem({ type: "application/pdf", size: 1 })).toBe("Só imagens PNG, JPG, WebP ou GIF.");
-    expect(erroNaImagem({ type: "image/png", size: 6_000_000 })).toBe("A imagem passa de 5 MB.");
+    // Uma foto copiada chega em PNG, bem maior do que fica depois de encolher: o limite de 5 MB vale depois.
+    expect(erroNaImagem({ type: "image/png", size: 12_000_000 })).toBeNull();
+    expect(erroNaImagem({ type: "image/png", size: 32_000_000 })).toBe("A imagem passa de 30 MB.");
     expect(erroNaImagem({ type: "image/png", size: 1000 })).toBeNull();
   });
 });

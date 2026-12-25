@@ -1,11 +1,11 @@
 # Roteiro: de Finance Family a sistema pessoal
 
-Atualizado em 18/12/2026.
+Atualizado em 22/12/2026.
 
 ## O que é
 
 Um sistema pessoal para organizar a vida inteira em um lugar: tarefas e projetos, notas (second brain),
-finanças, hábitos e métricas do dia, agenda e coleções (livros, wishlist, receitas...). Usado no
+finanças, hábitos e métricas do dia, agenda e coleções (wishlist, receitas...). Usado no
 navegador, no celular (PWA) e pelo Claude, via MCP.
 
 ## Decisões tomadas
@@ -32,7 +32,7 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 - **Tarefas e Projetos:** com datas, recorrência e checklist. O cabeleireiro a cada 5 semanas é uma
   tarefa recorrente; um trabalho da faculdade é um projeto com tarefas.
 - **Notas:** o lado Obsidian: texto rico, links entre notas, tags e busca.
-- **Coleções:** o lado Notion: listas com campos próprios (livros, guarda-roupa, wishlist, receitas,
+- **Coleções:** o lado Notion: listas com campos próprios (guarda-roupa, wishlist, receitas,
   itens de casa, lazer). Um motor só para todos esses usos.
 - **Links entre tudo:** uma nota cita um livro, um projeto gera um gasto, um item da wishlist vira uma meta.
 - **Captura rápida (Inbox):** qualquer coisa entra em 2 segundos, por atalho, pelo celular ou pelo
@@ -47,7 +47,7 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | 2 | MCP v1 | captura no Inbox, tarefas e consultas ao financeiro | M |
 | 3 | Esportes & o resto das métricas | hábitos com sequência de dias e métricas do dia (a base vem da Fase 1); dieta (sim/não); esportes: academia (treino e carga de cada máquina), jiu-jitsu, corpo (peso e % de gordura do dia) e performance; histórico e gráficos; ferramentas no MCP | M |
 | 4 | Financeiro (ajuste) | quebrar as telas gigantes (Metas 1.672 linhas, Transações 1.508, Dashboard 1.201), polir o visual, ferramentas no MCP | M |
-| 5 | Conhecimento | entrega 1, feita em 21/12/2026: Grafo, Notas (editor no jeito do Notion, em Markdown, com links entre notas, tags e busca) e Aprendizado (o que estuda fora da faculdade: cursos e assuntos), com a página de cada um; entrega 2: livros e o caderno de frases marcantes, com uma frase do dia na tela Hoje; entrega 3: diário (uma nota por dia, ligada à tela Hoje) e faculdade (FEA USP: matérias, aulas, provas e trabalhos); entrega 4, por último: trazer o Estudos do Notion | G |
+| 5 | Conhecimento | entrega 1, feita em 21/12/2026: Second Brain (a rede das páginas, chamada de Grafo até 24/12/2026), Notas (editor no jeito do Notion, em Markdown, com links entre notas, tags e busca) e Aprendizado (o que estuda fora da faculdade: cursos e assuntos), com a página de cada um; entrega 2, feita em 22/12/2026: Livros (estante, quadro e tabela, com busca na Open Library) e Frases (o caderno de frases marcantes, citáveis em qualquer nota), com a frase do dia no topo de Frases até a tela Hoje existir; entrega 3: diário (uma nota por dia, ligada à tela Hoje) e faculdade (FEA USP: matérias, aulas, provas e trabalhos); entrega 4, por último: trazer o Estudos do Notion | G |
 | 6 | Agenda | uma agenda só com tarefas, contas a pagar e compromissos; integração com o Google Agenda | M |
 | 7 | Coleções | filmes e séries (quero ver, vendo, vistos); wishlist de tudo, menos carros, imóveis e investimentos, com "posso comprar?" (compara o preço com o orçamento); guarda-roupa, receitas, lazer | M |
 | 8 | Vida | saúde (consultas, exames, medicamentos, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento, logins (com as senhas num cofre cifrado no aparelho); carros (preço da tabela FIPE, ficha técnica e comparação lado a lado) e imóveis (preço, local, tamanho e comparação) | M |

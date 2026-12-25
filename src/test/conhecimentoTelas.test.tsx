@@ -61,7 +61,8 @@ vi.stubGlobal(
 
 const pagina = (over: Partial<Pagina>): Pagina => ({
   id: "p", kind: "nota", title: "Página", subject_id: null, tags: [], cover: null, source: null, status: null,
-  url: null, completed_at: null, created_at: "2026-12-01T10:00:00", updated_at: "2026-12-01T10:00:00", ...over,
+  url: null, author: null, quote: null, place: null, source_note_id: null, started_on: null, finished_on: null, pages: null, rating: null,
+  completed_at: null, created_at: "2026-12-01T10:00:00", updated_at: "2026-12-01T10:00:00", ...over,
 });
 
 const N1 = pagina({ id: "n1", title: "Alfa" });
@@ -100,6 +101,22 @@ const Endereco = () => {
 
 const no = (titulo: string) => screen.queryByRole("button", { name: new RegExp(`^${titulo},`) });
 
+/** A leitura das páginas falhou: a tela diz isso, sem o vazio dela, e "Tentar de novo" lê outra vez. */
+async function confereFalhaAoLer(renderizar: () => unknown, vazio: string) {
+  let terminar!: () => void;
+  const api = mockPaginas({ paginas: [], links: [], erro: true, recarregar: vi.fn(() => new Promise<void>((ok) => (terminar = ok))) });
+  renderizar();
+  expect(screen.getByText("Não deu para carregar")).toBeInTheDocument();
+  expect(screen.queryByText(vazio)).not.toBeInTheDocument();
+  expect(api.recarregar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+  expect(api.recarregar).toHaveBeenCalledTimes(1);
+  // Enquanto lê, o botão espera; se falhar de novo, volta.
+  expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
+  await act(async () => terminar());
+  expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+}
+
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
@@ -134,7 +151,67 @@ describe("Grafo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aprendizado" }));
     expect(no("Curso X")).not.toBeInTheDocument();
     expect(no("Alfa")).toBeInTheDocument();
-    expect(localStorage.getItem("flow.conhecimento.grafo.tipos")).toBe("nota");
+    expect(localStorage.getItem("flow.conhecimento.grafo.escondidos")).toBe("conteudo");
+    // Ligar de novo devolve os pontos.
+    fireEvent.click(screen.getByRole("button", { name: "Aprendizado" }));
+    expect(no("Curso X")).toBeInTheDocument();
+    expect(localStorage.getItem("flow.conhecimento.grafo.escondidos")).toBe("");
+  });
+
+  const L1 = pagina({ id: "l1", kind: "livro", title: "Meditações" });
+  const F1 = pagina({ id: "f1", kind: "frase", title: "O obstáculo é o caminho", source_note_id: "l1" });
+  const COM_LIVRO = { paginas: [N1, C1, L1, F1], links: [] };
+  const chip = (nome: string) => within(screen.getByRole("group", { name: "Tipos" })).getByRole("button", { name: nome });
+
+  it("a preferência antiga não esconde livros nem frases", () => {
+    localStorage.setItem("flow.conhecimento.grafo.tipos", "nota,conteudo");
+    mockPaginas(COM_LIVRO);
+    renderizar();
+    for (const nome of ["Notas", "Aprendizado", "Livros", "Frases"]) expect(chip(nome)).toHaveAttribute("aria-pressed", "true");
+    for (const t of ["Alfa", "Curso X", "Meditações", "O obstáculo é o caminho"]) expect(no(t)).toBeInTheDocument();
+    expect(chip("Livros").querySelector('[aria-hidden="true"][data-forma="livro"]')).not.toBeNull();
+    expect(chip("Frases").querySelector('[aria-hidden="true"][data-forma="frase"]')).not.toBeNull();
+  });
+
+  it("desligar Frases tira os pontos delas e continua desligado ao reabrir", () => {
+    mockPaginas(COM_LIVRO);
+    const primeira = renderizar();
+    fireEvent.click(chip("Frases"));
+    expect(no("O obstáculo é o caminho")).not.toBeInTheDocument();
+    expect(no("Meditações")).toBeInTheDocument();
+    primeira.unmount();
+
+    renderizar();
+    expect(chip("Frases")).toHaveAttribute("aria-pressed", "false");
+    expect(no("O obstáculo é o caminho")).not.toBeInTheDocument();
+    expect(no("Meditações")).toBeInTheDocument();
+  });
+
+  it("valor estranho na preferência é ignorado; todos escondidos deixa a rede vazia", () => {
+    localStorage.setItem("flow.conhecimento.grafo.escondidos", "xpto,,livro");
+    mockPaginas(COM_LIVRO);
+    renderizar();
+    expect(no("Meditações")).not.toBeInTheDocument();
+    expect(no("Alfa")).toBeInTheDocument();
+    for (const nome of ["Notas", "Aprendizado", "Frases"]) fireEvent.click(chip(nome));
+    expect(screen.getByText("0 páginas · 0 ligações")).toBeInTheDocument();
+    expect(localStorage.getItem("flow.conhecimento.grafo.escondidos")).toBe("nota,conteudo,livro,frase");
+    fireEvent.click(chip("Livros"));
+    expect(no("Meditações")).toBeInTheDocument();
+  });
+
+  it("a frase aparece ligada ao livro e a lateral do livro a lista em Citado em", async () => {
+    mockPaginas(COM_LIVRO);
+    renderizar();
+    expect(no("Meditações")).toHaveAccessibleName("Meditações, Livro, 1 ligação");
+    await act(async () => {
+      fireEvent.click(no("Meditações")!);
+    });
+    const lateral = screen.getByRole("complementary");
+    expect(lateral).toHaveTextContent("Citado em · 1");
+    const citada = within(lateral).getByRole("button", { name: /O obstáculo é o caminho/ });
+    expect(citada).toHaveTextContent("Frase");
+    expect(citada.querySelector('[data-forma="frase"]')).not.toBeNull();
   });
 
   it("ao redor da selecionada mostra só a vizinhança", async () => {
@@ -158,12 +235,12 @@ describe("Grafo", () => {
     mockPaginas();
     localStorage.setItem("flow.conhecimento.grafo.modo", "ao-redor");
     renderizar();
-    expect(screen.getByText("Escolha uma página no grafo.")).toBeInTheDocument();
+    expect(screen.getByText("Escolha uma página no Second Brain.")).toBeInTheDocument();
     for (const t of ["Alfa", "Beta", "Gama", "Delta", "Curso X"]) expect(no(t)).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(no("Alfa")!);
     });
-    expect(screen.queryByText("Escolha uma página no grafo.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Escolha uma página no Second Brain.")).not.toBeInTheDocument();
     for (const t of ["Alfa", "Beta", "Curso X"]) expect(no(t)).toBeInTheDocument();
     expect(no("Gama")).not.toBeInTheDocument();
     expect(no("Delta")).not.toBeInTheDocument();
@@ -185,7 +262,7 @@ describe("Grafo", () => {
   it("a busca acende só o que combina", () => {
     mockPaginas();
     renderizar();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no grafo" }), { target: { value: "bet" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no Second Brain" }), { target: { value: "bet" } });
     expect(no("Beta")?.getAttribute("class")).toContain("brilho-dado");
     expect(no("Alfa")?.getAttribute("class")).toContain("opacity-20");
   });
@@ -193,7 +270,7 @@ describe("Grafo", () => {
   it("vazio", async () => {
     const api = mockPaginas({ paginas: [], links: [] });
     renderizar();
-    expect(screen.getByText("Nada no grafo ainda")).toBeInTheDocument();
+    expect(screen.getByText("Nada no Second Brain ainda")).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Novo conteúdo" }));
     });
@@ -290,10 +367,12 @@ describe("Grafo", () => {
     expect(screen.getByRole("complementary")).not.toHaveTextContent("Curso X");
   });
 
+  it("falha ao ler não parece um grafo vazio", () => confereFalhaAoLer(renderizar, "Nada no Second Brain ainda"));
+
   it("carregando mostra o esqueleto", () => {
     mockPaginas({ loading: true });
     const { container } = renderizar();
-    expect(screen.queryByRole("group", { name: "Grafo das páginas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Second Brain" })).not.toBeInTheDocument();
     expect(container.querySelector(".animate-pulse")).not.toBeNull();
   });
 
@@ -337,6 +416,22 @@ describe("Notas", () => {
     expect(screen.getByText("Curso X")).toBeInTheDocument();
     expect(screen.getByText("Conteúdo")).toBeInTheDocument();
     expect(localStorage.getItem("flow.conhecimento.notas.vista")).toBe("tudo");
+  });
+
+  it("Tudo lista livro e frase com o tipo; a vista Notas não", () => {
+    mockPaginas({
+      paginas: [
+        ...COM_TAGS,
+        pagina({ id: "l1", kind: "livro", title: "Meditações" }),
+        pagina({ id: "f1", kind: "frase", title: "O obstáculo é o caminho", source_note_id: "l1" }),
+      ],
+    });
+    renderizar();
+    expect(screen.queryByText("Meditações")).not.toBeInTheDocument();
+    expect(screen.queryByText("O obstáculo é o caminho")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
+    expect(screen.getByRole("button", { name: /Meditações/ })).toHaveTextContent("Livro");
+    expect(screen.getByRole("button", { name: /O obstáculo é o caminho/ })).toHaveTextContent("Frase");
   });
 
   it("buscar chama buscar e mostra o trecho", async () => {
@@ -391,6 +486,25 @@ describe("Notas", () => {
     expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
     expect(screen.queryByText("Nenhuma página com esses filtros.")).not.toBeInTheDocument();
   });
+
+  it("sem nenhuma nota, mas com livros e frases, o controle Notas | Tudo continua ali", () => {
+    mockPaginas({
+      paginas: [
+        pagina({ id: "l1", kind: "livro", title: "Meditações", status: "quero" }),
+        pagina({ id: "f1", kind: "frase", title: "O obstáculo é o caminho", quote: "O obstáculo é o caminho." }),
+      ],
+    });
+    renderizar();
+    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Nova nota" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
+    expect(screen.queryByText("Nenhuma nota ainda")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Meditações/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Notas" }));
+    expect(screen.getByText("Nenhuma nota ainda")).toBeInTheDocument();
+  });
+
+  it("falha ao ler não diz que não há notas", () => confereFalhaAoLer(renderizar, "Nenhuma nota ainda"));
 
   it("busca sem resultado diz que nada foi encontrado", async () => {
     vi.useFakeTimers();
@@ -549,6 +663,8 @@ describe("Aprendizado", () => {
     const imagens = container.querySelectorAll("img");
     expect(imagens).toHaveLength(1);
     expect(imagens[0]).toHaveAttribute("src", "https://exemplo.com/c.png");
+    // A capa pode ser um link de fora: o site de lá não fica sabendo de onde veio o pedido.
+    expect(imagens[0]).toHaveAttribute("referrerpolicy", "no-referrer");
     // Sem imagem (ou com ela ainda sem endereço) a capa mostra o ícone e o nome da fonte.
     const capa = (titulo: RegExp) => screen.getByRole("link", { name: titulo }).querySelector(".aspect-video");
     expect(capa(/Curso de SQL/)).toHaveTextContent("Curso");
@@ -588,6 +704,8 @@ describe("Aprendizado", () => {
     await waitFor(() => expect(screen.getByTestId("endereco")).toHaveTextContent("/conhecimento/aprendizado/novo"));
     expect(screen.getByTestId("estado")).toHaveTextContent('{"focoNoTitulo":true}');
   });
+
+  it("falha ao ler não diz que não há conteúdos", () => confereFalhaAoLer(renderizar, "Nenhum conteúdo ainda"));
 
   it("sem conteúdos mostra o vazio", () => {
     mockPaginas({ paginas: [NOTA], links: [] });
@@ -676,7 +794,7 @@ describe("Página", () => {
     const api = {
       pagina: NOTA, loading: false, naoExiste: false, erroAoCarregar: false, estado: "salvo", versaoDoTexto: 0, conflito: null,
       mudarTexto: vi.fn(), salvarAgora: vi.fn(async () => {}), renomear: vi.fn(async (): Promise<string | null> => null),
-      atualizar: vi.fn(async () => true), mudarTipo: vi.fn(async () => true), excluir: vi.fn(async () => true),
+      atualizar: vi.fn(async (_campos: Partial<Pagina>) => true), mudarTipo: vi.fn(async () => true), excluir: vi.fn(async () => true),
       resolverConflito: vi.fn(async () => {}), recarregar: vi.fn(async () => {}), ...over,
     };
     vi.mocked(usePagina).mockReturnValue(api as unknown as ReturnType<typeof usePagina>);
@@ -786,6 +904,50 @@ describe("Página", () => {
     expect(daNota.atualizar).toHaveBeenCalledWith({ tags: ["ideias-soltas"] });
   });
 
+  it("nota e conteúdo têm o campo Autor, opcional, que grava e apaga", async () => {
+    for (const [aberta, caminho] of [[NOTA, "/conhecimento/notas/n1"], [CONTEUDO, "/conhecimento/aprendizado/c1"]] as const) {
+      const api = mockPagina({ pagina: aberta });
+      const vazia = renderizar(caminho);
+      expect(within(campos()).getByText("Autor")).toBeInTheDocument();
+      const autor = within(campos()).getByRole("textbox", { name: "Autor" });
+      expect(autor).toHaveValue("");
+      expect(autor).toHaveAttribute("maxlength", "200");
+      // Entrar e sair sem escrever não grava.
+      act(() => autor.focus());
+      act(() => autor.blur());
+      expect(api.atualizar).not.toHaveBeenCalled();
+      fireEvent.change(autor, { target: { value: " Naval Ravikant " } });
+      await act(async () => {
+        fireEvent.keyDown(autor, { key: "Enter" });
+      });
+      expect(api.atualizar.mock.calls).toEqual([[{ author: "Naval Ravikant" }]]);
+      vazia.unmount();
+
+      const comAutor = mockPagina({ pagina: { ...aberta, author: "Naval Ravikant" } });
+      const preenchida = renderizar(caminho);
+      const campo = within(campos()).getByRole("textbox", { name: "Autor" });
+      expect(campo).toHaveValue("Naval Ravikant");
+      fireEvent.change(campo, { target: { value: "" } });
+      await act(async () => {
+        fireEvent.blur(campo);
+      });
+      expect(comAutor.atualizar.mock.calls).toEqual([[{ author: null }]]);
+      preenchida.unmount();
+    }
+  });
+
+  it("o autor escrito e não gravado não passa para a página seguinte", () => {
+    mockPagina({ pagina: NOTA });
+    const { rerender } = renderizar();
+    fireEvent.change(within(campos()).getByRole("textbox", { name: "Autor" }), { target: { value: "Pela metade" } });
+    const outra = mockPagina({ pagina: { ...NOTA, id: "n2", title: "Beta" } });
+    rerender(arvore());
+    const autor = within(campos()).getByRole("textbox", { name: "Autor" });
+    expect(autor).toHaveValue("");
+    fireEvent.blur(autor);
+    expect(outra.atualizar).not.toHaveBeenCalled();
+  });
+
   it("o assunto cria um novo pelo nome e liga à página", async () => {
     const assuntos = mockAssuntos();
     const api = mockPagina({ pagina: NOTA });
@@ -877,7 +1039,7 @@ describe("Página", () => {
     mockPagina();
     renderizar();
     expect(api.recarregar).not.toHaveBeenCalled();
-    const grafo = within(lateral()).getByRole("group", { name: "Grafo local" });
+    const grafo = within(lateral()).getByRole("group", { name: "Second Brain desta página" });
     await act(async () => {
       fireEvent.click(within(grafo).getByRole("button", { name: /^Beta,/ }));
     });
@@ -941,7 +1103,7 @@ describe("Página", () => {
     fireEvent.click(within(aside).getByRole("button", { name: "Detalhe" }));
     expect(editorMock.irParaTitulo).toHaveBeenCalledWith(1);
     // Grafo local: a página e os vizinhos de 1 nível; clicar abre.
-    const grafo = within(aside).getByRole("group", { name: "Grafo local" });
+    const grafo = within(aside).getByRole("group", { name: "Second Brain desta página" });
     expect(within(grafo).getByRole("button", { name: /^Alfa,/ })).toBeInTheDocument();
     expect(within(grafo).queryByRole("button", { name: /^Gama,/ })).not.toBeInTheDocument();
     await act(async () => {
@@ -963,6 +1125,20 @@ describe("Página", () => {
     fireEvent.click(secao);
     expect(secao).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Beta cita a Alfa aqui")).toBeInTheDocument();
+  });
+
+  it("sem as citações, a lateral diz que não deu para carregar em vez de dizer que ninguém cita", () => {
+    mockCitacoes({ erro: true });
+    mockPagina();
+    const { unmount } = renderizar();
+    const secao = within(lateral()).getByRole("region", { name: "Citado em" });
+    expect(secao).toHaveTextContent("Não deu para carregar as citações.");
+    expect(lateral()).not.toHaveTextContent("Citado em · 0");
+    expect(lateral()).not.toHaveTextContent("Nenhuma página cita esta ainda.");
+    unmount();
+    mockCitacoes();
+    renderizar();
+    expect(within(lateral()).getByRole("region", { name: "Citado em · 0" })).toHaveTextContent("Nenhuma página cita esta ainda.");
   });
 
   it("excluir avisa quantas citam", async () => {
@@ -1051,13 +1227,14 @@ describe("Página", () => {
     expect(editor()).toHaveValue("versão nova");
   });
 
-  it("capa: colar uma imagem no botão envia e remover apaga o arquivo", async () => {
+  it("capa: colar uma imagem envia, e remover apaga o arquivo", async () => {
     const arquivos = mockArquivos();
     const api = mockPagina();
     const { unmount } = renderizar();
     const arquivo = new File(["x"], "capa.png", { type: "image/png" });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar capa" }));
     await act(async () => {
-      fireEvent.paste(screen.getByRole("button", { name: "Adicionar capa" }), {
+      fireEvent.paste(screen.getByRole("textbox", { name: "Imagem ou link da imagem" }), {
         clipboardData: { files: [arquivo], items: [], getData: () => "" },
       });
     });

@@ -6,6 +6,9 @@ export function normalizarTitulo(t: string): string {
 // de |, # ou ^. O gatilho ainda descarta o link para a própria página; aqui não há o título dela.
 const LINK = /\[\[([^[\]|#^]+)(?:[#^][^[\]|]*)?(?:\|[^[\]]*)?\]\]/g;
 
+/** Uma linha só com a citação de uma frase, `![[Nome]]`: o título, a âncora e o texto depois de |. */
+export const LINHA_DE_CITACAO = /^ {0,3}!\[\[([^[\]|#^\n]+)([#^][^[\]|\n]*)?(?:\|([^[\]\n]*))?\]\][ \t]*(?:\n+|$)/;
+
 /** Títulos citados como foram escritos (sem aparar), na ordem, com repetição. */
 export function titulosEscritos(md: string): string[] {
   return Array.from(md.matchAll(LINK), (m) => m[1].trim()).filter((t) => t !== "");

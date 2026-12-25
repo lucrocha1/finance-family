@@ -6,6 +6,7 @@ const db = vi.hoisted(() => ({
   calls: [] as Chamada[],
   rows: {} as Record<string, Record<string, unknown>[]>,
   atualizar: null as null | ((c: Chamada) => unknown),
+  falhar: null as null | ((c: Chamada) => boolean),
   rpc: vi.fn(),
   signed: vi.fn(),
   upload: vi.fn(),
@@ -13,6 +14,7 @@ const db = vi.hoisted(() => ({
 }));
 const toastError = vi.hoisted(() => vi.fn());
 const reduzir = vi.hoisted(() => vi.fn());
+const auth = vi.hoisted(() => ({ user: { id: "u1" } as { id: string } | null }));
 
 vi.mock("@/integrations/supabase/client", () => {
   const make = (table: string) => {
@@ -23,7 +25,8 @@ vi.mock("@/integrations/supabase/client", () => {
         if (prop === "then") {
           return (resolve: (v: unknown) => void, reject: (e: unknown) => void) => {
             let r: unknown;
-            if (c.op === "update" && db.atualizar) r = db.atualizar(c);
+            if (db.falhar?.(c)) r = { data: null, error: { code: "500" } };
+            else if (c.op === "update" && db.atualizar) r = db.atualizar(c);
             else if (c.op === "select") {
               let linhas = db.rows[table] ?? [];
               for (const [k, v] of Object.entries(c.filters)) {
@@ -56,7 +59,7 @@ vi.mock("@/integrations/supabase/client", () => {
     },
   };
 });
-vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("@/components/ui/sonner", () => ({ toast: Object.assign(vi.fn(), { error: toastError, success: vi.fn() }) }));
 vi.mock("@/modules/conhecimento/lib/imagem", async (original) => ({
   ...(await original<typeof import("@/modules/conhecimento/lib/imagem")>()),
@@ -71,6 +74,8 @@ beforeEach(() => {
   db.calls = [];
   db.rows = {};
   db.atualizar = null;
+  db.falhar = null;
+  auth.user = { id: "u1" };
   db.rpc.mockReset();
   db.signed.mockReset();
   db.upload.mockReset().mockResolvedValue({ error: null });
@@ -168,6 +173,52 @@ describe("useArquivos", () => {
     expect(caminho.endsWith(".webp")).toBe(true);
     expect(r).toBe(`flow-arquivo:${caminho}`);
   });
+
+  it("uma foto copiada de 12 MB sobe se couber depois de encolher, e avisa se não couber", async () => {
+    const { result } = renderHook(() => useArquivos());
+    const grande = new File(["a"], "image.png", { type: "image/png" });
+    Object.defineProperty(grande, "size", { value: 12_000_000 });
+    const enviar = () => act(async () => void (await result.current.enviar(grande)));
+    reduzir.mockResolvedValueOnce(new Blob(["x"], { type: "image/webp" }));
+    await enviar();
+    expect(db.upload).toHaveBeenCalledTimes(1);
+    expect(toastError).not.toHaveBeenCalled();
+    reduzir.mockResolvedValueOnce({ size: 6_000_000, type: "image/webp" });
+    await enviar();
+    expect(db.upload).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith("A imagem passa de 5 MB.");
+  });
+
+  it("enviar com { avisar: false } devolve null sem toast em qualquer erro", async () => {
+    const { result, rerender } = renderHook(() => useArquivos());
+    const png = () => new File(["a"], "a.png", { type: "image/png" });
+    const enviar = async (f: File, opcoes?: { avisar?: boolean }) => {
+      let r: string | null = "x";
+      await act(async () => {
+        r = await result.current.enviar(f, opcoes);
+      });
+      return r;
+    };
+    // Tipo recusado, imagem grande depois de reduzida e falha do armazenamento.
+    expect(await enviar(new File(["a"], "a.pdf", { type: "application/pdf" }), { avisar: false })).toBeNull();
+    reduzir.mockResolvedValue({ size: 6 * 1024 * 1024, type: "image/webp" });
+    expect(await enviar(png(), { avisar: false })).toBeNull();
+    reduzir.mockResolvedValue(new Blob(["x"], { type: "image/webp" }));
+    db.upload.mockResolvedValue({ error: { message: "fora" } });
+    expect(await enviar(png(), { avisar: false })).toBeNull();
+    // Sem sessão também.
+    auth.user = null;
+    rerender();
+    expect(await enviar(png(), { avisar: false })).toBeNull();
+    expect(toastError).not.toHaveBeenCalled();
+
+    auth.user = { id: "u1" };
+    rerender();
+    expect(await enviar(png())).toBeNull();
+    expect(await enviar(png(), {})).toBeNull();
+    expect(toastError).toHaveBeenCalledTimes(2);
+    expect(toastError).toHaveBeenCalledWith("Não deu para enviar a imagem. Tente de novo.");
+  });
 });
 
 describe("decidirReducao", () => {
@@ -177,6 +228,9 @@ describe("decidirReducao", () => {
     expect(decidirReducao(1600, 900, "image/png", 1600)).toBeNull();
     expect(decidirReducao(3200, 1600, "image/jpeg", 1600)).toEqual({ largura: 1600, altura: 800 });
     expect(decidirReducao(1000, 4000, "image/jpeg", 1600)).toEqual({ largura: 400, altura: 1600 });
+    // Pequena no tamanho e pesada demais para guardar: regravada em WebP com o mesmo tamanho.
+    expect(decidirReducao(1500, 1500, "image/png", 1600, 6_000_000)).toEqual({ largura: 1500, altura: 1500 });
+    expect(decidirReducao(1500, 1500, "image/gif", 1600, 6_000_000)).toBeNull();
   });
 });
 
@@ -257,6 +311,77 @@ describe("useCitacoes", () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(db.rpc.mock.calls.length).toBe(antes + 1);
     expect(result.current.loading).toBe(false);
+  });
+
+  describe("falha ao ler", () => {
+    const LINHAS = {
+      note_links: [{ from_note_id: "p2", to_title: "ideia central" }],
+      notes: [{ id: "p2", title: "Outra página", kind: "nota", content: "Ver [[Ideia Central]] e depois." }],
+    };
+    const semRede = (c: Chamada) => c.table === "note_links";
+    /** Abre e guarda o que cada desenho mostrou. */
+    const abrir = async (opcoes?: Parameters<typeof useCitacoes>[1]) => {
+      const vistos: { loading: boolean; erro: boolean }[] = [];
+      const tela = renderHook(({ p }) => {
+        const c = useCitacoes(p, opcoes);
+        vistos.push({ loading: c.loading, erro: c.erro });
+        return c;
+      }, { initialProps: { p: pagina } });
+      await waitFor(() => expect(tela.result.current.loading).toBe(false));
+      return { ...tela, vistos };
+    };
+    beforeEach(() => {
+      db.rows = structuredClone(LINHAS);
+      db.rpc.mockResolvedValue({ data: [], error: null });
+    });
+
+    it("diz que falhou junto com o fim do carregando, e reler com sucesso tira", async () => {
+      db.falhar = semRede;
+      const { result, vistos } = await abrir();
+      expect(result.current).toMatchObject({ erro: true, citadoEm: [] });
+      expect(vistos.filter((v) => v.loading === v.erro)).toEqual([]);
+      db.falhar = null;
+      await act(async () => {
+        await result.current.recarregar();
+      });
+      expect(result.current.erro).toBe(false);
+      expect(result.current.citadoEm).toHaveLength(1);
+    });
+
+    it("falha ao reler a mesma página mantém o que estava na tela", async () => {
+      const { result, vistos } = await abrir();
+      db.falhar = semRede;
+      await act(async () => {
+        await result.current.recarregar();
+      });
+      expect(toastError).toHaveBeenCalledWith("Não deu para carregar as citações.");
+      expect(result.current.citadoEm).toHaveLength(1);
+      expect(vistos.some((v) => v.erro)).toBe(false);
+    });
+
+    it("na página seguinte, a falha não deixa na tela quem cita a anterior", async () => {
+      const { result, rerender } = await abrir();
+      expect(result.current.citadoEm).toHaveLength(1);
+      db.falhar = semRede;
+      rerender({ p: { id: "p7", title: "Sétima" } });
+      await waitFor(() => expect(result.current.erro).toBe(true));
+      expect(result.current).toMatchObject({ loading: false, citadoEm: [], mencoes: [] });
+      // De volta à primeira, começa de novo: sem o aviso da outra.
+      db.falhar = null;
+      rerender({ p: pagina });
+      expect(result.current).toMatchObject({ loading: true, erro: false });
+      await waitFor(() => expect(result.current.citadoEm).toHaveLength(1));
+      expect(result.current.erro).toBe(false);
+    });
+
+    it("sem pedir as menções, não as lê nem depende delas", async () => {
+      db.rpc.mockResolvedValue({ data: null, error: { code: "500" } });
+      const { result } = await abrir({ mencoes: false });
+      expect(result.current).toMatchObject({ erro: false, mencoes: [] });
+      expect(result.current.citadoEm).toHaveLength(1);
+      expect(db.rpc).not.toHaveBeenCalled();
+      expect(toastError).not.toHaveBeenCalled();
+    });
   });
 });
 

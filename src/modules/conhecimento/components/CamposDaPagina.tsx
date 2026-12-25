@@ -1,296 +1,132 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { format, parseISO } from "date-fns";
-import { Check, Pencil, X } from "lucide-react";
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
-import { semAcento } from "../lib/links";
-import { FONTE_LABEL, FONTES, statusLabel } from "../lib/nomes";
+import { diaDeSaoPaulo } from "../lib/dia";
+import { rotuloDoLugar } from "../lib/frases";
+import { MAX_AUTOR, MAX_LUGAR, MAX_PAGINAS } from "../lib/limites";
+import { erroNasDatas } from "../lib/livros";
+import { FONTE_LABEL, FONTES, STATUS, statusLabel } from "../lib/nomes";
 import type { Assunto, CamposDaPagina as Campos, Fonte, Pagina, Status } from "../lib/tipos";
+import { CampoAssunto } from "./campos/CampoAssunto";
+import { CampoData } from "./campos/CampoData";
+import { CampoLink } from "./campos/CampoLink";
+import { CampoNumero } from "./campos/CampoNumero";
+import { CampoOrigem } from "./campos/CampoOrigem";
+import { CampoStatus } from "./campos/CampoStatus";
+import { CampoTags } from "./campos/CampoTags";
+import { CampoTexto } from "./campos/CampoTexto";
+import { CHIP, GATILHO_DO_SELECT } from "./campos/estilos";
+import { Linha } from "./campos/Linha";
 import { ChipDeStatus } from "./ChipDeStatus";
+import { Estrelas } from "./Estrelas";
 
 type Props = {
   pagina: Pagina;
+  /** De onde a frase pode ter vindo. */
+  paginas: Pagina[];
+  /** O nome da frase, que nas outras páginas é o título grande. */
+  nome?: ReactNode;
   assuntos: Assunto[];
   onCriarAssunto(nome: string): Promise<Assunto | null>;
   onAtualizar(campos: Partial<Campos>): Promise<boolean>;
 };
 
-const STATUS: Status[] = ["quero", "em_andamento", "concluido"];
-const MAX_TAGS = 30;
-const MAX_ASSUNTO = 40;
-
-// O valor de um campo (como no mockup): chip cinza. Vazio é só o texto apagado.
-const CHIP = "inline-flex max-w-full items-center truncate rounded-full bg-white/7 px-2.5 py-0.5 text-xs text-foreground";
-const GATILHO =
-  "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full px-1.5 text-[13px] transition-colors hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const GATILHO_DO_SELECT =
-  "h-7 w-auto gap-1.5 rounded-full border-0 bg-transparent px-1.5 text-[13px] hover:bg-white/6 focus:ring-2 focus:ring-ring focus:ring-offset-0 data-[placeholder]:text-faint";
-const ITEM =
-  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-white/6 focus-visible:bg-white/6 focus-visible:outline-none disabled:opacity-50";
-const VAZIO = <span className="text-faint">Vazio</span>;
-
-/** Tag como o banco aceita: minúscula, sem # e sem espaço (vira hífen); / aninha. */
-function normalizarTag(texto: string): string {
-  return texto.toLowerCase().replace(/#/g, "").trim().replace(/\s+/g, "-").slice(0, 60);
-}
-
-/** O link do conteúdo: sem esquema vira https; só http(s) com um domínio de verdade. */
-function normalizarLink(texto: string): { url: string | null } | { erro: string } {
-  const t = texto.trim();
-  if (t === "") return { url: null };
-  const url = /^https?:\/\//i.test(t) ? t.replace(/^https?:\/\//i, (m) => m.toLowerCase()) : `https://${t}`;
-  if (url.length > 2000) return { erro: "O link pode ter até 2.000 caracteres." };
-  try {
-    if (!new URL(url).hostname.includes(".")) throw new Error("sem domínio");
-  } catch {
-    return { erro: "Esse link não parece certo." };
-  }
-  return { url };
-}
-
-const semEsquema = (url: string) => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-
-function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <div className="grid min-h-8 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
-      <span className="text-[13px] text-muted-foreground">{rotulo}</span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
-    </div>
-  );
-}
-
-function CampoAssunto({
-  valor,
-  assuntos,
-  onEscolher,
-  onCriar,
-}: {
-  valor: string | null;
-  assuntos: Assunto[];
-  onEscolher(id: string | null): void;
-  onCriar(nome: string): Promise<Assunto | null>;
-}) {
-  const [aberto, setAberto] = useState(false);
-  const [busca, setBusca] = useState("");
-  const [criando, setCriando] = useState(false);
-  const emVoo = useRef(false);
-  const atual = assuntos.find((a) => a.id === valor) ?? null;
-  const q = busca.trim();
-  const achados = q === "" ? assuntos : assuntos.filter((a) => semAcento(a.name).includes(semAcento(q)));
-  const exato = assuntos.find((a) => a.name.toLowerCase() === q.toLowerCase()) ?? null;
-  const podeCriar = q !== "" && q.length <= MAX_ASSUNTO && exato === null;
-
-  const mudarAberto = (o: boolean) => {
-    setAberto(o);
-    if (!o) setBusca("");
-  };
-  const escolher = (id: string | null) => {
-    mudarAberto(false);
-    if (id !== valor) onEscolher(id);
-  };
-  const criar = async () => {
-    if (!podeCriar || emVoo.current) return;
-    emVoo.current = true;
-    setCriando(true);
+// O que só o livro tem. Começou aparece em Lendo e Lido, e Terminou em Lido: a data que o status esconde
+// continua guardada. Uma data se confere com a outra: a recusada volta a ser conferida quando a outra muda, e
+// Começou também quando o status esconde Terminou.
+function CamposDoLivro({ pagina, onAtualizar }: Pick<Props, "pagina" | "onAtualizar">) {
+  const hoje = diaDeSaoPaulo();
+  const { started_on, finished_on } = pagina;
+  const status = pagina.status ?? "quero";
+  const validar = (data: Partial<Pick<Pagina, "started_on" | "finished_on">>) =>
+    erroNasDatas({ status, started_on, finished_on, ...data }, hoje)?.erro ?? null;
+  // O status e as datas a caminho: o valor na tela ainda pode voltar.
+  const [aCaminho, setACaminho] = useState(0);
+  const gravar = async (campos: Partial<Pick<Pagina, "status" | "started_on" | "finished_on">>) => {
+    setACaminho((n) => n + 1);
     try {
-      const novo = await onCriar(q);
-      if (novo) escolher(novo.id);
+      return await onAtualizar(campos);
     } finally {
-      emVoo.current = false;
-      setCriando(false);
+      setACaminho((n) => n - 1);
     }
   };
-
-  return (
-    <Popover open={aberto} onOpenChange={mudarAberto}>
-      <PopoverTrigger asChild>
-        <button type="button" aria-label="Assunto" className={GATILHO}>
-          {atual ? <span className={CHIP}>{atual.name}</span> : VAZIO}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-1.5">
-        <input
-          aria-label="Buscar assunto"
-          placeholder="Buscar ou criar"
-          maxLength={MAX_ASSUNTO}
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            const escolhido = exato ?? (q !== "" ? achados[0] : undefined);
-            if (escolhido) escolher(escolhido.id);
-            else void criar();
-          }}
-          className="h-8 w-full rounded-md bg-white/4 px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <div className="mt-1 flex max-h-60 flex-col overflow-y-auto">
-          {achados.map((a) => (
-            <button key={a.id} type="button" onClick={() => escolher(a.id)} className={ITEM}>
-              <span className="min-w-0 flex-1 truncate">{a.name}</span>
-              {a.id === valor && <Check aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
-            </button>
-          ))}
-          {podeCriar && (
-            <button type="button" disabled={criando} onClick={() => void criar()} className={ITEM}>
-              Criar «{q}»
-            </button>
-          )}
-          {valor !== null && q === "" && (
-            <button type="button" onClick={() => escolher(null)} className={cn(ITEM, "text-muted-foreground")}>
-              Tirar o assunto
-            </button>
-          )}
-          {achados.length === 0 && !podeCriar && <p className="px-2.5 py-2 text-xs text-muted-foreground">Nenhum assunto ainda.</p>}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function CampoLink({ url, onGravar }: { url: string | null; onGravar(url: string | null): Promise<boolean> }) {
-  const [editando, setEditando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  // Só a edição aberta grava: depois do Enter ou do Esc, um blur que ainda chegue não faz nada.
-  const aberto = useRef(false);
-
-  const editar = () => {
-    aberto.current = true;
-    setEditando(true);
-  };
-  const sair = () => {
-    aberto.current = false;
-    setEditando(false);
-    setErro(null);
-  };
-  const gravar = (texto: string) => {
-    if (!aberto.current) return;
-    const r = normalizarLink(texto);
-    if ("erro" in r) {
-      setErro(r.erro);
-      return;
-    }
-    sair();
-    if (r.url !== url) void onGravar(r.url);
-  };
-
-  if (editando) {
-    return (
-      <>
-        <input
-          aria-label="Link"
-          type="url"
-          inputMode="url"
-          autoFocus
-          defaultValue={url ?? ""}
-          placeholder="https://"
-          aria-invalid={erro !== null}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              gravar(e.currentTarget.value);
-            } else if (e.key === "Escape") {
-              sair();
-            }
-          }}
-          onBlur={(e) => gravar(e.currentTarget.value)}
-          className="h-7 w-full min-w-0 rounded-md bg-white/4 px-2 text-[13px] text-foreground outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        {erro && (
-          <p role="alert" className="w-full text-xs text-destructive">
-            {erro}
-          </p>
-        )}
-      </>
-    );
-  }
-  if (!url) {
-    return (
-      <button type="button" onClick={editar} className={cn(GATILHO, "text-faint")}>
-        Colar o link
-      </button>
-    );
-  }
+  const gravando = aCaminho > 0;
   return (
     <>
-      {/^https?:\/\//i.test(url) ? (
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="min-w-0 truncate px-1.5 text-[13px] text-data underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {semEsquema(url)}
-        </a>
-      ) : (
-        <span className="min-w-0 truncate px-1.5 text-[13px]">{url}</span>
+      <Linha rotulo="Status">
+        <CampoStatus kind={pagina.kind} valor={pagina.status} onEscolher={(s) => void gravar({ status: s })} />
+      </Linha>
+      <Linha rotulo="Sua nota">
+        <Estrelas valor={pagina.rating} onMudar={(rating) => void onAtualizar({ rating })} />
+      </Linha>
+      <Linha rotulo="Páginas">
+        <CampoNumero rotulo="Páginas" valor={pagina.pages} min={1} max={MAX_PAGINAS} onGravar={(pages) => onAtualizar({ pages })} />
+      </Linha>
+      {status !== "quero" && (
+        <Linha rotulo="Começou">
+          <CampoData
+            rotulo="Começou"
+            valor={started_on}
+            max={hoje}
+            validar={(dia) => validar({ started_on: dia })}
+            onGravar={(dia) => gravar({ started_on: dia })}
+            outro={{ valor: status === "concluido" ? finished_on : null, gravando }}
+          />
+        </Linha>
       )}
-      <button
-        type="button"
-        aria-label="Editar link"
-        onClick={editar}
-        className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/6 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Pencil aria-hidden="true" className="size-3.5" />
-      </button>
+      {status === "concluido" && (
+        <Linha rotulo="Terminou">
+          <CampoData
+            rotulo="Terminou"
+            valor={finished_on}
+            max={hoje}
+            validar={(dia) => validar({ finished_on: dia })}
+            onGravar={(dia) => gravar({ finished_on: dia })}
+            outro={{ valor: started_on, gravando }}
+          />
+        </Linha>
+      )}
     </>
   );
 }
 
-function CampoTags({ tags, onGravar }: { tags: string[]; onGravar(tags: string[]): Promise<boolean> }) {
-  const [rascunho, setRascunho] = useState("");
-
-  const adicionar = () => {
-    const tag = normalizarTag(rascunho);
-    setRascunho("");
-    if (tag === "" || tags.includes(tag) || tags.length >= MAX_TAGS) return;
-    void onGravar([...tags, tag]);
-  };
-
+// O que só a frase tem, além do texto dela (CabecalhoDaFrase).
+function CamposDaFrase({ pagina, paginas, nome, onAtualizar }: Pick<Props, "pagina" | "paginas" | "nome" | "onAtualizar">) {
+  const origem = paginas.find((p) => p.id === pagina.source_note_id) ?? null;
+  const lugar = rotuloDoLugar(origem);
   return (
     <>
-      {tags.map((t) => (
-        <span key={t} className={cn(CHIP, "gap-1 pr-1")}>
-          <span className="truncate">{t}</span>
-          <button
-            type="button"
-            aria-label={`Tirar a tag ${t}`}
-            onClick={() => void onGravar(tags.filter((x) => x !== t))}
-            className="flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-white/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <X aria-hidden="true" className="size-3" />
-          </button>
-        </span>
-      ))}
-      {tags.length < MAX_TAGS && (
-        <input
-          aria-label="Nova tag"
-          value={rascunho}
-          maxLength={60}
-          placeholder={tags.length === 0 ? "Vazio" : "Adicionar"}
-          onChange={(e) => setRascunho(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === ",") {
-              e.preventDefault();
-              adicionar();
-            }
-          }}
-          onBlur={adicionar}
-          className="h-7 min-w-24 flex-1 rounded-md bg-transparent px-1.5 text-[13px] text-foreground outline-none placeholder:text-faint focus-visible:bg-white/4"
+      <Linha rotulo="Nome">{nome}</Linha>
+      <Linha rotulo="De onde veio">
+        <CampoOrigem valor={pagina.source_note_id} paginas={paginas} onEscolher={(id) => void onAtualizar({ source_note_id: id })} />
+      </Linha>
+      <Linha rotulo={lugar}>
+        <CampoTexto rotulo={lugar} valor={pagina.place} max={MAX_LUGAR} onGravar={(place) => onAtualizar({ place })} />
+      </Linha>
+      <Linha rotulo="Quem disse">
+        {/* Sem quem disse, vale o autor da origem: ele aparece apagado, como no formulário. */}
+        <CampoTexto
+          rotulo="Quem disse"
+          valor={pagina.author}
+          max={MAX_AUTOR}
+          placeholder={origem?.author ?? undefined}
+          onGravar={(author) => onAtualizar({ author })}
         />
-      )}
+      </Linha>
     </>
   );
 }
 
 // Os campos do topo da página, editáveis no lugar como no Notion (desenho, "A página" › Campos):
-// na nota, Assunto e Tags; no conteúdo, também Fonte, Status e Link. Criado em é só leitura.
-export function CamposDaPagina({ pagina, assuntos, onCriarAssunto, onAtualizar }: Props) {
+// na nota, Assunto, Autor e Tags; no conteúdo, também Fonte, Status e Link; no livro, os dele, e o autor fica
+// embaixo do título (CabecalhoDoLivro); na frase, os dela. Criado em é só leitura.
+export function CamposDaPagina({ pagina, paginas, nome, assuntos, onCriarAssunto, onAtualizar }: Props) {
   const conteudo = pagina.kind === "conteudo";
   return (
     <div role="group" aria-label="Campos da página" className="flex flex-col gap-0.5">
+      {pagina.kind === "livro" && <CamposDoLivro pagina={pagina} onAtualizar={onAtualizar} />}
+      {pagina.kind === "frase" && <CamposDaFrase pagina={pagina} paginas={paginas} nome={nome} onAtualizar={onAtualizar} />}
       <Linha rotulo="Assunto">
         <CampoAssunto
           valor={pagina.subject_id}
@@ -299,6 +135,11 @@ export function CamposDaPagina({ pagina, assuntos, onCriarAssunto, onAtualizar }
           onCriar={onCriarAssunto}
         />
       </Linha>
+      {(conteudo || pagina.kind === "nota") && (
+        <Linha rotulo="Autor">
+          <CampoTexto rotulo="Autor" valor={pagina.author} max={MAX_AUTOR} onGravar={(author) => onAtualizar({ author })} />
+        </Linha>
+      )}
       {conteudo && (
         <Linha rotulo="Fonte">
           <Select value={pagina.source ?? ""} onValueChange={(v) => void onAtualizar({ source: v as Fonte })}>

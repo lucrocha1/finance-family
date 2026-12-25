@@ -27,6 +27,8 @@ export type Simulacao = {
   parar(): void;
   /** A rede parou de se mexer. */
   assentada(): boolean;
+  /** Ainda se ajeita, mas os pontos já estão perto de onde vão ficar. */
+  calma(): boolean;
 };
 
 export type OpcoesDaSimulacao = {
@@ -36,24 +38,39 @@ export type OpcoesDaSimulacao = {
   inicio?: ReadonlyMap<string, Posicao>;
 };
 
+const RAIO_BASE: Record<TipoDePagina, number> = { nota: 3.5, conteudo: 4.5, livro: 4.5, frase: 3 };
+
 /** Raio do ponto: cresce com as ligações, até um teto, para os muito citados não cobrirem a rede. */
 export function raioDoPonto(no: { kind: TipoDePagina; ligacoes: number }): number {
-  const base = no.kind === "conteudo" ? 4.5 : 3.5;
+  const base = RAIO_BASE[no.kind];
   return base + Math.min(6, Math.sqrt(no.ligacoes) * 1.4);
 }
 
 // As forças imitam o mockup aprovado: repulsão forte, links curtos (mais longos quando há um
-// conteúdo na ponta) e uma gravidade leve para o centro, que deixa os pontos soltos em órbita.
+// conteúdo ou livro na ponta, bem curtos entre a frase e a origem) e uma gravidade leve para o
+// centro, que deixa os pontos soltos em órbita.
 // A repulsão só alcança 250 px: os soltos orbitam perto da rede, e 1.000 páginas cabem na tela
 // com zoom ~0,4 (sem o alcance, ~0,15). θ 1,2 deixa o Barnes-Hut mais barato sem mudar o desenho.
 const DISTANCIA_NOTA = 62;
-const DISTANCIA_CONTEUDO = 78;
+const DISTANCIA_OBRA = 78;
+const DISTANCIA_DA_ORIGEM = 40;
 const REPULSAO = -220;
 const ALCANCE_DA_REPULSAO = 250;
 const GRAVIDADE = 0.06;
 const REAQUECER = 0.3;
+/** A energia em que os pontos quase não trocam mais de lugar (uns 2 segundos depois de começar). */
+const CALMA = 0.1;
 // A colisão custa 2 a 3 ms por passo com 1.000 pontos; acima disto a repulsão já os separa.
 const COLISAO_ATE = 400;
+/** Conteúdo e livro: o que tem volume próprio e de onde uma frase pode vir. */
+const ehObra = (kind: TipoDePagina) => kind === "conteudo" || kind === "livro";
+
+// A aresta não diz se é a da origem: toda ligação de uma frase com uma obra é tratada como tal.
+function distanciaEntre(a: TipoDePagina, b: TipoDePagina): number {
+  if ((a === "frase" && ehObra(b)) || (b === "frase" && ehObra(a))) return DISTANCIA_DA_ORIGEM;
+  return ehObra(a) || ehObra(b) ? DISTANCIA_OBRA : DISTANCIA_NOTA;
+}
+
 // Espiral do d3 (filotaxia): o começo sem sobreposição.
 const ANGULO = Math.PI * (3 - Math.sqrt(5));
 const espiral = (i: number): Posicao => {
@@ -104,13 +121,13 @@ export function criarSimulacao(rede: Rede, opcoes: OpcoesDaSimulacao = {}): Simu
   }
 
   const ligacoes: Ligacao[] = arestas.map((a) => ({ source: a.de, target: a.para }));
-  const ehConteudo = (p: Ponto | string | number) => typeof p === "object" && p.kind === "conteudo";
   const sim = forceSimulation<Ponto, Ligacao>(pontos)
     .force(
       "link",
       forceLink<Ponto, Ligacao>(ligacoes)
         .id((p) => p.id)
-        .distance((l) => (ehConteudo(l.source) || ehConteudo(l.target) ? DISTANCIA_CONTEUDO : DISTANCIA_NOTA)),
+        // Ao medir a distância, o d3 já trocou os ids das pontas pelos próprios pontos.
+        .distance((l) => distanciaEntre((l.source as Ponto).kind, (l.target as Ponto).kind)),
     )
     .force("repulsao", forceManyBody<Ponto>().strength(REPULSAO).distanceMax(ALCANCE_DA_REPULSAO).theta(1.2))
     .force("x", forceX<Ponto>(0).strength(GRAVIDADE))
@@ -150,6 +167,9 @@ export function criarSimulacao(rede: Rede, opcoes: OpcoesDaSimulacao = {}): Simu
     },
     assentada() {
       return parada || sim.alpha() < sim.alphaMin();
+    },
+    calma() {
+      return parada || sim.alpha() < CALMA;
     },
   };
 }

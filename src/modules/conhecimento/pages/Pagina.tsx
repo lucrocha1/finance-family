@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileQuestion, ImagePlus, MoreHorizontal, TriangleAlert } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -24,9 +24,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/sonner";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { CabecalhoDaFrase } from "../components/CabecalhoDaFrase";
+import { CabecalhoDoLivro } from "../components/CabecalhoDoLivro";
 import { CamposDaPagina } from "../components/CamposDaPagina";
 import { Capa } from "../components/Capa";
 import { ConflitoDialog } from "../components/ConflitoDialog";
+import { EscolherCapa } from "../components/EscolherCapa";
+import { FrasesDaOrigem } from "../components/FrasesDaOrigem";
 import { LateralDaPagina } from "../components/LateralDaPagina";
 import { TituloDaPagina } from "../components/TituloDaPagina";
 import { EditorDeTexto, type ComandosDoEditor } from "../editor/EditorDeTexto";
@@ -35,40 +39,42 @@ import { useAssuntos } from "../hooks/useAssuntos";
 import { useCitacoes } from "../hooks/useCitacoes";
 import { usePagina, type EstadoDaGravacao } from "../hooks/usePagina";
 import { usePaginas } from "../hooks/usePaginas";
-import { ehArquivo, TIPOS_DE_IMAGEM } from "../lib/arquivos";
+import { ehArquivo } from "../lib/arquivos";
+import { novaFrase, type DadosDaFrase } from "../lib/frases";
 import { erroNoTitulo, extrairLinks, normalizarTitulo } from "../lib/links";
-import { caminhoDaPagina, TELA_DO_TIPO } from "../lib/nomes";
-import { ligacoesDe, linksSemDestino, montarRede, vizinhanca } from "../lib/rede";
+import { caminhoDaPagina, TELA_DO_TIPO, tipoDoEndereco } from "../lib/nomes";
+import { contarCitacoes, ligacoesDe, linksSemDestino, montarRede, vizinhanca } from "../lib/rede";
 import { titulosDoTexto } from "../lib/textos";
-import type { PaginaResumo, TipoDePagina } from "../lib/tipos";
+import type { Pagina, PaginaResumo, TipoDePagina } from "../lib/tipos";
 
-// A página (nota ou conteúdo): capa, caminho, título, campos, o texto e, ao lado, as ligações.
-// A mesma tela para /conhecimento/notas/:id e /conhecimento/aprendizado/:id.
-// Desenho: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("A página"; chamadas 17 a 21, 25 e 28).
+// A página: capa, caminho, título, campos, o texto e, ao lado, as ligações. A mesma tela para a nota, o
+// conteúdo, o livro e a frase; no livro, a capa fica em pé ao lado dos campos, e embaixo do texto do livro e
+// do conteúdo vêm as frases que saíram deles. A frase não tem capa: o destaque é ela, e o nome é um campo.
+// Desenhos: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("A página"; chamadas 17 a 21, 25 e
+// 28) e 2026-12-22-flow-livros-frases-design.md ("A página do livro" e "A página da frase").
 
 const BOTAO_NA_CAPA =
   "h-8 rounded-full border border-white/10 bg-background/70 px-3 text-xs font-medium text-foreground backdrop-blur-sm transition-colors hover:bg-background/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
-function avisoDeExclusao(citam: number): string {
-  if (citam === 0) return "Nenhuma página cita esta.";
-  if (citam === 1) return "1 página cita esta. Os links dela ficam sem destino.";
-  return `${citam} páginas citam esta. Os links delas ficam sem destino.`;
+/** `frases`: as que vieram desta página. `conferido`: a lista e as citações foram lidas, e um zero é zero. */
+function avisoDeExclusao(kind: TipoDePagina, citam: number, frases: number, conferido: boolean): string {
+  if (kind === "frase" && citam > 0) {
+    return citam === 1
+      ? "1 página cita esta frase. Nela fica só o nome, sem o texto."
+      : `${citam} páginas citam esta frase. Nelas fica só o nome, sem o texto.`;
+  }
+  const avisos: string[] = [];
+  if (citam === 0 && !conferido) avisos.push(`Não deu para conferir quem cita esta ${kind === "frase" ? "frase" : "página"}.`);
+  if (citam === 1) avisos.push("1 página cita esta. Os links dela ficam sem destino.");
+  if (citam > 1) avisos.push(`${citam} páginas citam esta. Os links delas ficam sem destino.`);
+  if (frases === 1) avisos.push("1 frase fica sem a origem e guarda o autor.");
+  if (frases > 1) avisos.push(`${frases} frases ficam sem a origem e guardam o autor.`);
+  return avisos.join(" ") || "Nenhuma página cita esta.";
 }
 
-/** A imagem colada (arquivo) ou, sem ela, um endereço https colado. */
-function imagemColada(e: ClipboardEvent<HTMLElement>): File | string | null {
-  const dados = e.clipboardData;
-  const arquivos = [
-    ...Array.from(dados.files ?? []),
-    ...Array.from(dados.items ?? [])
-      .filter((i) => i.kind === "file")
-      .map((i) => i.getAsFile())
-      .filter((f): f is File => f !== null),
-  ];
-  const imagem = arquivos.find((f) => f.type.startsWith("image/"));
-  if (imagem) return imagem;
-  const texto = dados.getData("text/plain").trim();
-  return /^https:\/\/\S+$/.test(texto) ? texto : null;
+/** A lista com a página aberta como está na tela, por cima do que foi lido. */
+function comEsta<T extends PaginaResumo>(paginas: T[], esta: T): T[] {
+  return paginas.some((p) => p.id === esta.id) ? paginas.map((p) => (p.id === esta.id ? esta : p)) : [...paginas, esta];
 }
 
 function Gravacao({ estado, onTentar }: { estado: EstadoDaGravacao; onTentar(): void }) {
@@ -96,14 +102,15 @@ const PaginaPage = () => {
   const mobile = useIsMobile();
   const {
     pagina, naoExiste, erroAoCarregar, estado, versaoDoTexto, conflito,
-    mudarTexto, salvarAgora, renomear, atualizar, mudarTipo, excluir, resolverConflito, recarregar,
+    mudarTexto, mudarFrase, sairDaFrase, salvarAgora, renomear, atualizar, mudarTipo, excluir, resolverConflito, recarregar,
   } = usePagina(id);
-  const { paginas, links, loading: carregandoPaginas, criar, previa, recarregar: recarregarPaginas } = usePaginas();
+  const {
+    paginas, links, loading: carregandoPaginas, erro: erroNasPaginas, criar, previa, recarregar: recarregarPaginas,
+  } = usePaginas();
   const { assuntos, criar: criarAssunto } = useAssuntos();
   const { urlDe, enviar, apagar } = useArquivos();
   const citacoes = useCitacoes(pagina ? { id: pagina.id, title: pagina.title } : null);
   const comandos = useRef<ComandosDoEditor>(null);
-  const seletorDeCapa = useRef<HTMLInputElement>(null);
   const [capaOcupada, setCapaOcupada] = useState(false);
   const capaEmVoo = useRef(false);
   const [confirmando, setConfirmando] = useState(false);
@@ -114,24 +121,21 @@ const PaginaPage = () => {
   const pid = pagina?.id ?? null;
   const titulo = pagina?.title ?? "";
   const kind = pagina?.kind ?? null;
+  const origemDaFrase = pagina?.source_note_id ?? null;
   const texto = pagina?.content ?? "";
   const paginaNaTela = useRef(pid);
   paginaNaTela.current = pid;
 
-  // A lista de páginas com esta como está na tela (renomeada ou com outro tipo depois da leitura).
-  const todas = useMemo<PaginaResumo[]>(() => {
-    if (pid === null || kind === null) return paginas;
-    let achou = false;
-    const lista = paginas.map((p): PaginaResumo => {
-      if (p.id !== pid) return p;
-      achou = true;
-      return p.title === titulo && p.kind === kind ? p : { ...p, title: titulo, kind };
-    });
-    return achou ? lista : [...lista, { id: pid, title: titulo, kind }];
-  }, [paginas, pid, titulo, kind]);
+  // Os campos da página como estão na tela. A chave só muda quando um deles muda: digitar e gravar o texto não
+  // refaz a lista nem mexe no editor. Por isso o texto e o `updated_at`, que ninguém lê aqui, ficam de fora.
+  const chaveDosCampos = pagina ? JSON.stringify({ ...pagina, content: undefined, updated_at: "" }) : "";
+  const todas = useMemo<Pagina[]>(
+    () => (chaveDosCampos === "" ? paginas : comEsta(paginas, JSON.parse(chaveDosCampos) as Pagina)),
+    [paginas, chaveDosCampos],
+  );
 
   const porTitulo = useMemo(() => {
-    const m = new Map<string, PaginaResumo>();
+    const m = new Map<string, Pagina>();
     for (const p of todas) {
       const t = normalizarTitulo(p.title);
       if (!m.has(t)) m.set(t, p);
@@ -142,11 +146,17 @@ const PaginaPage = () => {
   // Os links do texto de agora (o banco só conhece os gravados). A chave só muda quando eles mudam:
   // digitar sem mexer nos links não refaz a rede nem mexe no grafo.
   const citados = useMemo(() => extrairLinks(texto).join("\n"), [texto]);
+  const linksDaTela = useMemo(() => {
+    if (pid === null) return links;
+    const daqui = citados.split("\n").filter((t) => t !== "" && t !== normalizarTitulo(titulo));
+    return [...links.filter((l) => l.from_note_id !== pid), ...daqui.map((t) => ({ from_note_id: pid, to_title: t }))];
+  }, [links, pid, titulo, citados]);
+  // Só com o que liga as páginas: mudar outro campo (o autor, a nota) também não mexe no grafo.
   const rede = useMemo(() => {
-    if (pid === null) return montarRede([], []);
-    const daqui = citados === "" ? [] : citados.split("\n").map((t) => ({ from_note_id: pid, to_title: t }));
-    return montarRede(todas, [...links.filter((l) => l.from_note_id !== pid), ...daqui]);
-  }, [todas, links, pid, citados]);
+    if (pid === null || kind === null) return montarRede([], []);
+    return montarRede(comEsta<PaginaResumo>(paginas, { id: pid, title: titulo, kind, source_note_id: origemDaFrase }), linksDaTela);
+  }, [paginas, linksDaTela, pid, titulo, kind, origemDaFrase]);
+  const citacoesPorTitulo = useMemo(() => contarCitacoes(linksDaTela), [linksDaTela]);
   const grafoLocal = useMemo(() => (pid === null ? rede : vizinhanca(rede, pid, 1)), [rede, pid]);
   const ligaPara = useMemo(() => {
     if (pid === null) return [];
@@ -242,7 +252,7 @@ const PaginaPage = () => {
     }
   };
 
-  // Capa nova (arquivo enviado ou endereço colado). A antiga, se era do armazenamento, sai de lá.
+  // Capa nova (o arquivo da imagem ou o link dela). A antiga, se era do armazenamento, sai de lá.
   const trocarCapa = (nova: File | string) =>
     mexerNaCapa(async () => {
       const dona = pid;
@@ -265,19 +275,15 @@ const PaginaPage = () => {
       if ((await atualizar({ cover: null })) && ehArquivo(antiga)) await apagar(antiga);
     });
 
-  const colarNaCapa = (e: ClipboardEvent<HTMLElement>) => {
-    const nova = imagemColada(e);
-    if (!nova) return;
-    e.preventDefault();
-    void trocarCapa(nova);
-  };
-
   const ligarMencao = async (outra: string) => {
     const ok = await citacoes.ligar(outra);
     // A ligação nova entra no grafo local.
     if (ok) void recarregarPaginas();
     return ok;
   };
+
+  const guardarFrase = async (d: DadosDaFrase) =>
+    (await criar(novaFrase(d, todas.find((p) => p.id === d.source_note_id) ?? null))) !== null;
 
   const confirmarExclusao = async () => {
     if (excluindoEmVoo.current || !pagina) return;
@@ -294,7 +300,7 @@ const PaginaPage = () => {
   };
 
   if (naoExiste) {
-    const tipo: TipoDePagina = pagina?.kind ?? (location.pathname.startsWith(TELA_DO_TIPO.conteudo.path) ? "conteudo" : "nota");
+    const tipo: TipoDePagina = pagina?.kind ?? tipoDoEndereco(location.pathname);
     const tela = TELA_DO_TIPO[tipo];
     return (
       <EmptyState
@@ -329,26 +335,48 @@ const PaginaPage = () => {
   }
 
   const tela = TELA_DO_TIPO[pagina.kind];
-  // Enquanto as citações carregam, conta pelas ligações já lidas.
-  const citam = citacoes.loading ? ligacoesDe(rede, pagina.id).citadoEm.length : citacoes.citadoEm.length;
+  const livro = pagina.kind === "livro";
+  const frase = pagina.kind === "frase";
+  // A capa do livro fica no cabeçalho dele, e a frase não tem capa (o banco recusa).
+  const capaNoTopo = !livro && !frase;
+  // Sem as citações, conta pelos links já lidos (as frases que vieram daqui não são citações).
+  const leuCitacoes = !citacoes.loading && !citacoes.erro;
+  const citam = leuCitacoes ? citacoes.citadoEm.length : (citacoesPorTitulo.get(normalizarTitulo(titulo)) ?? 0);
+  const conferido = leuCitacoes && !carregandoPaginas && !erroNasPaginas;
+  const frasesDaqui = todas.filter((p) => p.source_note_id === pagina.id).length;
+  const tituloDaPagina = (
+    <TituloDaPagina
+      key={`titulo:${pagina.id}`}
+      titulo={pagina.title}
+      tamanho={frase ? "campo" : "grande"}
+      foco={focoNoTitulo}
+      onRenomear={renomearPagina}
+    />
+  );
+  const camposDaPagina = (
+    <CamposDaPagina
+      key={`campos:${pagina.id}`}
+      pagina={pagina}
+      paginas={todas}
+      nome={frase ? tituloDaPagina : undefined}
+      assuntos={assuntos}
+      onCriarAssunto={criarAssunto}
+      onAtualizar={atualizar}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
       <article className="glass min-w-0 flex-1 overflow-hidden rounded-xl">
-        {pagina.cover && (
+        {pagina.cover && capaNoTopo && (
           <div className="relative">
             <Capa pagina={pagina} urlDe={urlDe} tamanho="pagina" />
             <div className="absolute bottom-3 right-3 flex gap-2">
-              <button
-                type="button"
-                aria-label="Trocar capa"
-                disabled={capaOcupada}
-                onClick={() => seletorDeCapa.current?.click()}
-                onPaste={colarNaCapa}
-                className={BOTAO_NA_CAPA}
-              >
-                {capaOcupada ? "Enviando…" : "Trocar"}
-              </button>
+              <EscolherCapa key={pagina.id} onEscolher={(nova) => void trocarCapa(nova)}>
+                <button type="button" aria-label="Trocar capa" disabled={capaOcupada} className={BOTAO_NA_CAPA}>
+                  {capaOcupada ? "Enviando…" : "Trocar"}
+                </button>
+              </EscolherCapa>
               <button
                 type="button"
                 aria-label="Remover capa"
@@ -377,19 +405,19 @@ const PaginaPage = () => {
               </span>
             </nav>
             <div className="ml-auto flex items-center gap-1.5">
-              {!pagina.cover && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-3 text-xs text-muted-foreground"
-                  disabled={capaOcupada}
-                  onClick={() => seletorDeCapa.current?.click()}
-                  onPaste={colarNaCapa}
-                >
-                  <ImagePlus aria-hidden="true" />
-                  {capaOcupada ? "Enviando…" : "Adicionar capa"}
-                </Button>
+              {!pagina.cover && capaNoTopo && (
+                <EscolherCapa key={pagina.id} onEscolher={(nova) => void trocarCapa(nova)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-3 text-xs text-muted-foreground"
+                    disabled={capaOcupada}
+                  >
+                    <ImagePlus aria-hidden="true" />
+                    {capaOcupada ? "Enviando…" : "Adicionar capa"}
+                  </Button>
+                </EscolherCapa>
               )}
               <Gravacao estado={estado} onTentar={() => void salvarAgora()} />
               <DropdownMenu>
@@ -399,34 +427,47 @@ const PaginaPage = () => {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => void mudarTipo(pagina.kind === "nota" ? "conteudo" : "nota")}>
-                    {pagina.kind === "nota" ? "Mudar para conteúdo" : "Mudar para nota"}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
+                  {/* Livro e frase não mudam de tipo. */}
+                  {(pagina.kind === "nota" || pagina.kind === "conteudo") && (
+                    <>
+                      <DropdownMenuItem onSelect={() => void mudarTipo(pagina.kind === "nota" ? "conteudo" : "nota")}>
+                        {pagina.kind === "nota" ? "Mudar para conteúdo" : "Mudar para nota"}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirmando(true)}>
                     Excluir
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <input
-              ref={seletorDeCapa}
-              type="file"
-              accept={TIPOS_DE_IMAGEM.join(",")}
-              hidden
-              onChange={(e) => {
-                const arquivo = e.target.files?.[0];
-                e.target.value = "";
-                if (arquivo) void trocarCapa(arquivo);
-              }}
-            />
           </div>
 
-          <TituloDaPagina key={pagina.id} titulo={pagina.title} foco={focoNoTitulo} onRenomear={renomearPagina} />
-
-          <CamposDaPagina pagina={pagina} assuntos={assuntos} onCriarAssunto={criarAssunto} onAtualizar={atualizar} />
+          {livro ? (
+            <CabecalhoDoLivro
+              key={pagina.id}
+              pagina={pagina}
+              urlDe={urlDe}
+              capaOcupada={capaOcupada}
+              onEscolherCapa={(nova) => void trocarCapa(nova)}
+              onRemoverCapa={() => void removerCapa()}
+              onGravarAutor={(author) => atualizar({ author })}
+              titulo={tituloDaPagina}
+              campos={camposDaPagina}
+            />
+          ) : frase ? (
+            <CabecalhoDaFrase key={pagina.id} frase={pagina.quote ?? ""} onMudar={mudarFrase} onSair={sairDaFrase} campos={camposDaPagina} />
+          ) : (
+            <>
+              {tituloDaPagina}
+              {camposDaPagina}
+            </>
+          )}
 
           <div aria-hidden="true" className="h-px bg-white/7" />
+
+          {(livro || frase) && <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Suas anotações</h3>}
 
           {/* Abre outro texto só numa versão nova (conflito resolvido, rascunho do aparelho): o editor não
               troca de texto montado, e o texto que volta da gravação não pode remontá-lo. */}
@@ -442,6 +483,18 @@ const PaginaPage = () => {
             urlDe={urlDe}
             comandos={comandos}
           />
+
+          {!carregandoPaginas && !frase && (
+            <FrasesDaOrigem
+              key={`frases:${pagina.id}`}
+              origem={pagina}
+              paginas={todas}
+              erro={erroNasPaginas}
+              citacoes={citacoesPorTitulo}
+              onGuardar={guardarFrase}
+              onAbrir={abrirPagina}
+            />
+          )}
         </div>
       </article>
 
@@ -455,6 +508,7 @@ const PaginaPage = () => {
         citadoEm={citacoes.citadoEm}
         mencoes={citacoes.mencoes}
         carregandoCitacoes={citacoes.loading}
+        erroNasCitacoes={citacoes.erro}
         onLigar={ligarMencao}
         ligaPara={ligaPara}
         semDestino={semDestino}
@@ -467,7 +521,7 @@ const PaginaPage = () => {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir «{pagina.title}»?</AlertDialogTitle>
-            <AlertDialogDescription>{avisoDeExclusao(citam)}</AlertDialogDescription>
+            <AlertDialogDescription>{avisoDeExclusao(pagina.kind, citam, frasesDaqui, conferido)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={excluindo}>Voltar</AlertDialogCancel>

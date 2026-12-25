@@ -121,7 +121,8 @@ Lucas seguiu com ela.
     usuário na sua pasta). Elas aparecem por um link assinado de curta duração. No Markdown e na capa, um
     arquivo do bucket é escrito `flow-arquivo:<caminho no bucket>`; um endereço `https://` é usado como
     está.
-11. **Imagem reduzida no aparelho antes de subir** (lado maior até 1600 px), só imagens, até 5 MB.
+11. **Imagem reduzida no aparelho antes de subir** (lado maior até 1600 px), só imagens. Os 5 MB valem depois
+    da redução (uma foto copiada chega em PNG, bem maior); antes dela, até 30 MB.
 12. **Miniatura do YouTube automática**: ao gravar o link de um conteúdo, se for do YouTube e a página não
     tiver capa, a capa vira a miniatura do vídeo. Sem capa e sem vídeo, o cartão mostra uma **capa
     tipográfica** (o título e o ícone da fonte sobre o vidro), como no mockup.
@@ -147,7 +148,7 @@ Lucas seguiu com ela.
     teclado e o leitor de tela.
 24. **As telas do Conhecimento carregam sob demanda** (`React.lazy`): o editor e o grafo são pesados e quem
     abre Finanças não paga por eles.
-25. **Sem Quadro no celular**, como em Tarefas. No celular a lateral da página (Nesta nota, Grafo local,
+25. **Sem Quadro no celular**, como em Tarefas. No celular a lateral da página (Nesta nota, Second Brain,
     Citado em…) vai para baixo do texto, em seções recolhíveis.
 26. **Testar o SQL num Postgres de verdade (PGlite) dentro dos testes do repositório**, não só ler a
     migration como texto. É a lição das partes anteriores.
@@ -240,6 +241,9 @@ incluindo `/conhecimento/notas/:id` e `/conhecimento/aprendizado/:id`.
 
 ### Grafo (`/conhecimento/grafo`)
 
+Desde 24/12/2026 a tela se chama **Second Brain** (pedido do Lucas). O endereço e os nomes no código continuam
+`grafo`, e o Ctrl+K também a acha por "Grafo".
+
 Como no mockup (`Main.dc.html`):
 
 ```
@@ -261,7 +265,11 @@ Grafo                         [Tudo | Ao redor da selecionada]  [1 | 2 níveis]
 - **Clicar** seleciona: a lateral fixa a página, com "Abrir", "Liga para" e "Citado em".
 - **Arrastar** um ponto move só ele, com a física; arrastar o fundo move a vista; a roda e a pinça dão
   zoom. Há os botões − + e centralizar.
-- Os títulos aparecem encurtados e se completam de perto, com zoom ou com o ponto aceso.
+- **Os nomes nunca se sobrepõem** (24/12/2026): têm sempre o mesmo tamanho na tela e só aparecem os que cabem,
+  embaixo, em cima ou ao lado do ponto. Sem espaço para todos, vêm antes o ponto sob o mouse e a selecionada
+  (sempre aparecem), os vizinhos acesos e depois as páginas com mais ligações. Aproximar mostra mais nomes. Eles
+  aparecem encurtados e se completam de perto ou com o ponto aceso. Com mais de 40 páginas, os nomes novos
+  esperam a rede se arranjar (no máximo 2,5 segundos) para não piscar.
 - Os **filtros por tipo** tiram os pontos e reorganizam a rede.
 - A **busca** acende as páginas cujo título bate (sem acento).
 - **Ao redor da selecionada**: só a página escolhida, no centro, e as ligações dela em 1 ou 2 níveis.
@@ -320,15 +328,17 @@ A Base da Comunicação Efetiva em Negócios – G4
 Assunto  Gestão          Fonte  Curso        Status  Concluído
 Link     https://...     Tags   comunicação  Criado em 12/04/2025
 ┌ Resumo ─────────────────────────────┐   Nesta nota
-│ ...                                 │   Grafo local
+│ ...                                 │   Second Brain
 └─────────────────────────────────────┘   Citado em · 2
 ▾ O que ficou                              Menções sem link · 1  [Ligar]
   • Discurso é ... [[Rapport]]             Liga para · 5
 ▸ Anotações
 ```
 
-- **Capa**: "Adicionar capa", ou colar uma imagem com a capa em foco; trocar e remover. Altura fixa,
-  imagem cortada no centro.
+- **Capa**: "Adicionar capa" e "Trocar" abrem uma janelinha pronta para o Ctrl+V (24/12/2026): cola a imagem
+  copiada ou o link dela, ou escolhe um arquivo. No celular, quem cola é o botão Colar. O link só vale se abrir
+  como imagem, e continua de fora (não é copiado para o Flow). "Remover" tira. Altura fixa, imagem cortada no
+  centro.
 - **Título**: editável no lugar. Renomear usa `rename_note` (chamada 7); um título repetido mostra o erro
   ali.
 - **Campos**, editáveis no lugar como no Notion:
@@ -351,7 +361,7 @@ Link     https://...     Tags   comunicação  Criado em 12/04/2025
     linhas e "citada em N").
 - **Lateral**:
   - **Nesta nota**: os títulos; clicar rola até o título e o abre.
-  - **Grafo local**: a página e os vizinhos de 1 nível; clicar num ponto abre a página.
+  - **Second Brain** (o grafo local): a página e os vizinhos de 1 nível; clicar num ponto abre a página.
   - **Citado em · N**: as páginas que citam esta, cada uma com o trecho em volta do link.
   - **Menções sem link · N**: as de `note_unlinked_mentions`. "Ligar" troca a primeira menção solta
     naquela página por `[[Título]]` e grava.
@@ -376,6 +386,11 @@ O Markdown é o que o MCP e a importação vão ler e escrever. Cada bloco do ed
 | Imagem | `![legenda](flow-arquivo:<caminho>)` ou `![legenda](https://…)` |
 | Código | bloco com três crases e a linguagem |
 | Divisória | `---` |
+
+Dentro de um item de lista, cada bloco fica no recuo do item, colado no de cima, ou depois de uma linha em branco quando,
+colados, os dois se misturariam; o primeiro item, sem texto, é só `-`. O texto que a leitura tomaria por numerada leva uma
+barra (`1\. Introdução`, `J\. Silva`; na linha do marcador, a letra não precisa), o endereço com espaço vai entre `<` e `>`,
+e a definição de link repetida fica num bloco cru.
 
 **Regra de ida e volta**: um Markdown nessa forma, aberto e gravado sem mudança, volta igual (antimeta).
 

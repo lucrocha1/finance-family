@@ -10,11 +10,15 @@ import type { Citacao, TipoDePagina } from "../lib/tipos";
 
 type Linha = { id: string; title: string; kind: TipoDePagina; content: string | null };
 
-export function useCitacoes(pagina: { id: string; title: string } | null) {
+/** `mencoes: false`: quem só mostra as citações não espera as menções sem link nem depende delas. */
+export function useCitacoes(pagina: { id: string; title: string } | null, { mencoes: comMencoes = true }: { mencoes?: boolean } = {}) {
   const { user } = useAuth();
   const [citadoEm, setCitadoEm] = useState<Citacao[]>([]);
   const [mencoes, setMencoes] = useState<Citacao[]>([]);
   const [loading, setLoading] = useState(pagina !== null);
+  // A leitura desta página falhou e nenhuma deu certo ainda: "ninguém cita" não vale.
+  const [erro, setErro] = useState(false);
+  const leu = useRef(false);
   const pedido = useRef(0);
   const id = pagina?.id ?? null;
   const title = pagina?.title ?? "";
@@ -27,6 +31,7 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
     if (!id) {
       setCitadoEm([]);
       setMencoes([]);
+      setErro(false);
       setLoading(false);
       return;
     }
@@ -46,6 +51,7 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
       }));
     };
     const lerMencoes = async (): Promise<Citacao[]> => {
+      if (!comMencoes) return [];
       const { data, error } = await supabase.rpc("note_unlinked_mentions", { p_note_id: id });
       if (error) throw error;
       return (data ?? []) as Citacao[];
@@ -53,21 +59,31 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
     try {
       const [a, b] = await Promise.all([lerCitacoes(), lerMencoes()]);
       if (meu !== pedido.current) return;
+      leu.current = true;
       setCitadoEm(a);
       setMencoes(b);
+      setErro(false);
     } catch {
       if (meu !== pedido.current) return;
+      if (!leu.current) {
+        // O que ainda está aqui é da página anterior.
+        setCitadoEm([]);
+        setMencoes([]);
+        setErro(true);
+      }
       if (!avisouErro.current) {
         avisouErro.current = true;
         toast.error("Não deu para carregar as citações.");
       }
     }
     if (meu === pedido.current) setLoading(false);
-  }, [id]);
+  }, [id, comMencoes]);
 
   // Troca de página: lê na hora e mostra "carregando".
   useEffect(() => {
     avisouErro.current = false;
+    leu.current = false;
+    setErro(false);
     setLoading(id !== null);
     void recarregar();
   }, [id, recarregar]);
@@ -112,5 +128,5 @@ export function useCitacoes(pagina: { id: string; title: string } | null) {
     return false;
   }, [user?.id, recarregar]);
 
-  return { citadoEm, mencoes, loading, ligar, recarregar };
+  return { citadoEm, mencoes, loading, erro, ligar, recarregar };
 }

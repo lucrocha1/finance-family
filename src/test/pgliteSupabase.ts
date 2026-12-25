@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { unaccent } from "@electric-sql/pglite/contrib/unaccent";
 
-// Um Postgres de verdade (PGlite, Postgres 17) com o mínimo do Supabase, para rodar a migration do
-// Conhecimento como ela roda no SQL Editor e testar gatilhos, funções e RLS.
-const MIGRATION = "supabase/migrations/20261221150000_conhecimento.sql";
+// Um Postgres de verdade (PGlite, Postgres 17) com o mínimo do Supabase, para rodar as migrations do
+// Conhecimento como elas rodam no SQL Editor e testar gatilhos, funções e RLS.
+export const MIGRATIONS = [
+  "supabase/migrations/20261221150000_conhecimento.sql",
+  "supabase/migrations/20261222100000_livros_frases.sql",
+];
 
 const SUPABASE = `
 create schema auth;
@@ -50,10 +53,11 @@ alter default privileges in schema public grant all on tables to authenticated;
 grant all on storage.objects to authenticated;
 `;
 
-export async function bancoComSupabase(): Promise<PGlite> {
+// Com uma lista menor o banco para no meio do caminho, para testar uma migration sobre dados já gravados.
+export async function bancoComSupabase(migrations: string[] = MIGRATIONS): Promise<PGlite> {
   const db = new PGlite({ extensions: { unaccent } });
   await db.exec(SUPABASE);
-  await db.exec(readFileSync(MIGRATION, "utf8"));
+  for (const migration of migrations) await db.exec(readFileSync(migration, "utf8"));
   return db;
 }
 

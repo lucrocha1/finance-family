@@ -8,15 +8,27 @@ export function proximoSemTitulo(titulos: string[]): string {
   return `Sem título ${n}`;
 }
 
+const PONTUACAO = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+const PRIMEIRA_GUARDADA = 0xfdd0;
+
 function limpar(md: string): string {
   return md
     .replace(/```[\s\S]*?(```|$)/g, " ")
-    .replace(/\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\|([^[\]]*)\]\]/g, "$2")
-    .replace(/\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\]\]/g, "$1")
+    // A pontuação com barra (`1\.`, `\*`) é texto: fica guardada, sem a barra, num caractere que não existe em texto
+    // nenhum, e volta no fim. No código a barra é dele.
+    .replace(/(`+).+?\1|\\([!-/:-@[-`{-~])/g, (tudo, _crases, sinal?: string) =>
+      sinal ? String.fromCharCode(PRIMEIRA_GUARDADA + PONTUACAO.indexOf(sinal)) : tudo,
+    )
+    // O ! da frase citada sai junto: prévias e trechos mostram só o nome.
+    .replace(/!?\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\|([^[\]]*)\]\]/g, "$2")
+    .replace(/!?\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\]\]/g, "$1")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[\[|\]\]/g, "")
+    // A caixa do item de tarefa sai com o marcador dele.
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+\[[ xX]\](?:\s+|$)/gm, "")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
     .replace(/[*_`~]/g, "")
+    .replace(/[\uFDD0-\uFDEF]/g, (guardada) => PONTUACAO[guardada.charCodeAt(0) - PRIMEIRA_GUARDADA])
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -27,15 +39,34 @@ export function textoSimples(md: string, max = 200): string {
 
 const especiais = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Marca o link no texto enquanto ele é limpo. O banco não guarda este caractere: ele não está em nenhum texto.
+const MARCA = "\u0000";
+
+/**
+ * O que há em volta do primeiro link para o título; vazio quando não há nada além do nome. A limpeza vem antes
+ * do corte: um link vizinho cortado no meio deixaria as marcas do Markdown à mostra. O corte é por caractere: um
+ * emoji partido viraria um sinal quebrado.
+ */
 export function trechoEmVolta(md: string, titulo: string, raio = 80): string | null {
-  const m = new RegExp(`\\[\\[\\s*${especiais(titulo.trim())}\\s*(?=[\\]|#^])`, "i").exec(md);
-  if (!m) return null;
-  const fim = md.indexOf("]]", m.index);
-  const depoisDoLink = fim === -1 ? m.index + m[0].length : fim + 2;
-  const ini = Math.max(0, m.index - raio);
-  const fimJanela = Math.min(md.length, depoisDoLink + raio);
-  const texto = limpar(md.slice(ini, fimJanela));
-  return `${ini > 0 ? "…" : ""}${texto}${fimJanela < md.length ? "…" : ""}`;
+  const nome = titulo.trim();
+  // O "!" escrito na frente de um link sozinho na linha é gravado com a barra.
+  const links = new RegExp(`(\\\\?!)?\\[\\[\\s*${especiais(nome)}\\s*(?:[#^][^[\\]|]*)?(?:\\|[^[\\]]*)?\\]\\]`, "gi");
+  let tamanhoDoLink = -1;
+  const marcado = md.replace(links, (link, citacao: string | undefined) => {
+    // A citação da própria frase sai do trecho: quem lê já está vendo a frase.
+    const texto = citacao ? "" : link;
+    if (tamanhoDoLink >= 0) return texto;
+    tamanhoDoLink = Array.from(limpar(texto)).length;
+    return MARCA + texto;
+  });
+  if (tamanhoDoLink < 0) return null;
+  const [antes, depois] = limpar(marcado).split(MARCA).map((parte) => Array.from(parte));
+  // O link estava num trecho que a limpeza tira (um bloco de código).
+  if (depois === undefined) return "";
+  const fim = tamanhoDoLink + raio;
+  const texto = [...antes.slice(-raio), ...depois.slice(0, fim)].join("").replace(/\s+/g, " ").trim();
+  if (texto === "" || normalizarTitulo(texto) === normalizarTitulo(nome)) return "";
+  return `${antes.length > raio ? "…" : ""}${texto}${depois.length > fim ? "…" : ""}`;
 }
 
 // Letra a letra (mantém o comprimento): sem acento e minúscula.
