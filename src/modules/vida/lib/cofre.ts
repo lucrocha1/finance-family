@@ -46,6 +46,10 @@ export class SegredoErrado extends Error {}
 export class ParametrosFora extends Error {}
 export class ConteudoGrande extends Error {}
 
+/** O texto para a tela: os erros que a pessoa entende aparecem como são; o resto não conta nada de dentro. */
+export const mensagemDoErro = (e: unknown): string =>
+  e instanceof SegredoErrado || e instanceof ParametrosFora ? e.message : "Não deu para abrir o cofre. Tente de novo.";
+
 type Bytes = Uint8Array<ArrayBuffer>;
 type Uso = "senha" | "codigo";
 type Embrulho = { sal: string; chave: string; iv: string };
