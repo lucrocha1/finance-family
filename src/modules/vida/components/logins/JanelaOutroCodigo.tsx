@@ -62,7 +62,7 @@ export const JanelaOutroCodigo = ({
   }
   return (
     <Janela titulo="Gerar outro código" descricao="Para quando o papel sumiu ou alguém viu. A senha do cofre não muda." onFechar={onFechar}>
-      <form onSubmit={(e) => void gerar(e)} className="space-y-4">
+      <form onSubmit={(e) => void gerar(e)} className="grid grid-cols-1 gap-4">
         <UsuarioDoCofre />
         <CampoDaSenhaDoCofre
           rotulo="Senha do cofre"

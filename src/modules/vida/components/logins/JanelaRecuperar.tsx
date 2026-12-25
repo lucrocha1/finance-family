@@ -101,7 +101,7 @@ export const JanelaRecuperar = ({
   if (codigo) {
     return (
       <Janela titulo="O código abriu o cofre" descricao="Agora escolha a senha nova." onFechar={onFechar}>
-        <form onSubmit={(e) => void trocar(e)} className="space-y-4">
+        <form onSubmit={(e) => void trocar(e)} className="grid grid-cols-1 gap-4">
           <UsuarioDoCofre />
           <CamposDaSenhaNova rotulo="Senha nova do cofre" nova={nova} autoFocus />
           <div className="flex justify-end gap-2">

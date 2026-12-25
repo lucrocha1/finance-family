@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/sonner";
@@ -13,6 +13,9 @@ import { abrirComSenha, conferirCodigo } from "@/modules/vida/lib/cofre";
 import { CODIGO_FIXO, REGISTRO_FIXO, SENHA_FIXA } from "./vidaCofreFixo";
 
 // Criar, recuperar, trocar a senha, gerar outro código e apagar o cofre, com a criptografia de verdade.
+// A derivação da senha é lenta de propósito, e mais ainda com a suíte inteira rodando.
+configure({ asyncUtilTimeout: 8_000 });
+vi.setConfig({ testTimeout: 20_000 });
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "eu", email: "voce@exemplo.com" } }) }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/modules/vida/hooks/useCofre", () => ({ useCofre: vi.fn() }));
@@ -46,7 +49,7 @@ describe("criar o cofre", () => {
     digitar("Senha do cofre", NOVA);
     digitar("Repita a senha", NOVA);
     clicar("Criar e ver o código");
-    await screen.findByTestId("codigo-de-recuperacao", {}, { timeout: 5_000 });
+    await screen.findByTestId("codigo-de-recuperacao");
   };
   beforeEach(() => criarCofre.mockReset().mockResolvedValue("ok"));
 
@@ -154,7 +157,7 @@ describe("esqueci a senha", () => {
     digitar("Senha nova do cofre", NOVA);
     digitar("Repita a senha", NOVA);
     clicar("Trocar e ver o código novo");
-    await screen.findByTestId("codigo-de-recuperacao", {}, { timeout: 5_000 });
+    await screen.findByTestId("codigo-de-recuperacao");
     expect(mudarCofre).not.toHaveBeenCalled();
     const codigo = codigoNaTela();
     expect(codigo).not.toBe(CODIGO_FIXO);
@@ -179,7 +182,7 @@ describe("esqueci a senha", () => {
     digitar("Senha nova do cofre", NOVA);
     digitar("Repita a senha", NOVA);
     clicar("Trocar e ver o código novo");
-    await screen.findByTestId("codigo-de-recuperacao", {}, { timeout: 5_000 });
+    await screen.findByTestId("codigo-de-recuperacao");
     confirmarCodigo();
     await waitFor(() => expect(onFechar).toHaveBeenCalled());
     expect(toast.error).toHaveBeenCalledWith("O cofre mudou em outro aparelho. Tente de novo.");
@@ -215,7 +218,7 @@ describe("gerar outro código", () => {
     render(<JanelaOutroCodigo onFechar={onFechar} cofre={REGISTRO_FIXO} mudarCofre={mudarCofre} />);
     digitar("Senha do cofre", SENHA_FIXA);
     clicar("Gerar o código");
-    await screen.findByTestId("codigo-de-recuperacao", {}, { timeout: 5_000 });
+    await screen.findByTestId("codigo-de-recuperacao");
     expect(mudarCofre).not.toHaveBeenCalled();
     confirmarCodigo();
     await waitFor(() => expect(onFechar).toHaveBeenCalled());

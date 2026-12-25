@@ -77,7 +77,7 @@ const Trancado = ({
         <Button type="submit" disabled={abrindo}>
           {abrindo ? "Abrindo…" : "Destravar"}
         </Button>
-        <Button type="button" variant="ghost" className="text-muted-foreground" onClick={onEsqueci}>
+        <Button type="button" variant="ghost" className="text-muted-foreground max-md:-ml-4" onClick={onEsqueci}>
           Esqueci a senha
         </Button>
       </form>
@@ -106,8 +106,8 @@ const Destravado = ({ onAcao }: { onAcao: (a: AcaoDoCofre) => void }) => {
         </p>
       </div>
       <div className="flex items-center gap-1">
-        <Button type="button" variant="outline" onClick={trancar}>
-          Trancar agora
+        <Button type="button" variant="outline" className="gap-1" onClick={trancar}>
+          Trancar<span className="max-sm:hidden">agora</span>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

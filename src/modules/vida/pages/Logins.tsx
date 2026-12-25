@@ -175,9 +175,10 @@ const LoginsPage = () => {
           aria-label="Buscar logins"
           placeholder={aberto ? "Buscar por nome, site ou conta" : "Buscar por nome ou site"}
           autoComplete="off"
-          className="basis-full rounded-full px-4 sm:max-w-[340px] sm:flex-1 sm:basis-auto"
+          className="min-w-0 flex-1 rounded-full px-4 sm:max-w-[340px]"
         />
         <SegmentedControl
+          className="max-sm:order-last"
           aria-label="Quais logins"
           value={filtroQueVale}
           onChange={setFiltro}
@@ -187,8 +188,8 @@ const LoginsPage = () => {
             ...(paraRevisar.size > 0 ? [{ value: "revisar" as const, label: `Para revisar · ${paraRevisar.size}` }] : []),
           ]}
         />
-        <Button type="button" className="ml-auto" onClick={novoLogin}>
-          <Plus /> Novo login
+        <Button type="button" className="max-sm:w-10 max-sm:px-0 sm:ml-auto" onClick={novoLogin}>
+          <Plus /> <span className="max-sm:sr-only">Novo login</span>
         </Button>
       </div>
       <div className={cn(selecionado && largo && "grid grid-cols-[minmax(0,1fr)_360px] items-start gap-4")}>

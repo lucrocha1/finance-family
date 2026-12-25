@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,12 +10,12 @@ import { banco } from "./vidaBancoFalso";
 import { REGISTRO_FIXO, SENHA_FIXA } from "./vidaCofreFixo";
 
 // A tela inteira, com a criptografia de verdade e o banco em memória. Dados inventados.
+// A derivação da senha é lenta de propósito, e mais ainda com a suíte inteira rodando.
+configure({ asyncUtilTimeout: 8_000 });
+vi.setConfig({ testTimeout: 20_000 });
 vi.mock("@/integrations/supabase/client", async () => ({ supabase: (await import("./vidaBancoFalso")).supabaseFalso }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "eu", email: "voce@exemplo.com" } }) }));
 vi.mock("@/components/ui/sonner", () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
-
-// O jsdom não tem ResizeObserver, que o Switch do Radix usa.
-vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
 const id = (n: number) => `20000000-0000-4000-8000-00000000000${n}`;
 const REPETIDA = "quintal-Cacto-52-brisa-mesa";
@@ -131,7 +131,7 @@ describe("trancado", () => {
     expect(senha).toHaveFocus();
     digitar("Senha do cofre", SENHA_FIXA);
     clicar("Destravar");
-    expect(await screen.findByRole("complementary", { name: "Netflix" }, { timeout: 5_000 })).toBeInTheDocument();
+    expect(await screen.findByRole("complementary", { name: "Netflix" })).toBeInTheDocument();
     expect(endereco).toBe(`?login=${id(1)}`);
     expect(screen.getByText("Cofre destravado")).toBeInTheDocument();
   }, 15_000);
@@ -143,6 +143,7 @@ describe("trancado", () => {
     expect(screen.getByLabelText("Senha do cofre")).toHaveFocus();
     act(() => cofre.abrir(sessao));
     expect(await screen.findByRole("dialog", { name: "Novo login" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome")).toHaveFocus();
   });
 
   it("senha errada diz que está errada, e na terceira lembra do código", async () => {
@@ -150,7 +151,7 @@ describe("trancado", () => {
     for (let i = 1; i <= 3; i += 1) {
       digitar("Senha do cofre", `errada errada ${i}`);
       clicar("Destravar");
-      await waitFor(() => expect(screen.getByRole("button", { name: "Destravar" })).toBeEnabled(), { timeout: 5_000 });
+      await waitFor(() => expect(screen.getByRole("button", { name: "Destravar" })).toBeEnabled());
       expect(screen.getByRole("alert")).toHaveTextContent("Senha do cofre errada.");
       expect(/código de recuperação/.test(screen.getByRole("alert").textContent!)).toBe(i === 3);
     }
@@ -326,6 +327,7 @@ describe("novo e editar", () => {
     digitar("Site", "mercadolivre.com.br");
     digitar("Conta", "conta-nova@exemplo.com");
     digitar("Senha", " minha Senha com espaço ");
+    clicar("Favorito");
     digitar("Notas secretas (opcional)", "PIN inventado");
     let soltar = () => {};
     banco.espera = new Promise((ok) => (soltar = ok));
@@ -339,7 +341,7 @@ describe("novo e editar", () => {
     expect(banco.logins).toHaveLength(5);
     expect(naLista()).toContain("Mercado Livre");
     const novo = banco.logins[4];
-    expect(novo).toMatchObject({ name: "Mercado Livre", site: "https://mercadolivre.com.br", version: 1 });
+    expect(novo).toMatchObject({ name: "Mercado Livre", site: "https://mercadolivre.com.br", version: 1, favorite: true });
     expect(await decifrarLogin(novo as never, sessao)).toMatchObject({ senha: " minha Senha com espaço ", conta: "conta-nova@exemplo.com", senhaAnterior: "" });
     const enviado = JSON.stringify(banco.enviados);
     for (const segredo of ["conta-nova", "minha Senha", "PIN inventado"]) expect(enviado).not.toContain(segredo);
@@ -402,6 +404,7 @@ describe("novo e editar", () => {
 
   it("fechar com mudança pergunta; sem mudança, fecha", async () => {
     await editar(1);
+    expect(screen.getByRole("dialog")).toHaveFocus();
     digitar("Conta", "outra@exemplo.com");
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     clicar("Voltar");

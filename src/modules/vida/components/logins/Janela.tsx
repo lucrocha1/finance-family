@@ -37,7 +37,15 @@ export const Janela = ({
   children: ReactNode;
 }) => (
   <Dialog open={!escondida} onOpenChange={(o) => !o && onFechar()}>
-    <DialogContent className={cn("max-h-[90dvh] max-w-[620px] overflow-y-auto rounded-2xl p-6", cheia && CHEIA_NO_CELULAR)}>
+    <DialogContent
+      // Sem um campo com autoFocus, o foco vai para a janela: no primeiro botão (Copiar o código) um Enter
+      // sem querer já faria alguma coisa, e num campo o iPhone subiria o teclado.
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).focus();
+      }}
+      className={cn("max-h-[90dvh] max-w-[620px] overflow-y-auto rounded-2xl p-6 outline-hidden", cheia && CHEIA_NO_CELULAR)}
+    >
       <DialogHeader className="pr-6 text-left">
         <DialogTitle>{titulo}</DialogTitle>
         <DialogDescription>{descricao}</DialogDescription>

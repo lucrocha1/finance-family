@@ -41,31 +41,34 @@ const Linha = ({
         <Inicial nome={login.nome} />
         <span className="min-w-0 flex-1">
           <strong className="block truncate text-sm font-semibold">{login.nome}</strong>
-          {/* No celular não há a coluna da conta: ela entra embaixo do nome. */}
-          <span className="block truncate text-xs text-muted-foreground sm:hidden">{outroJeito || c?.conta || site}</span>
-          <span className="hidden truncate text-xs text-muted-foreground sm:block">{site}</span>
+          {/* Na lista estreita não há a coluna da conta: ela entra embaixo do nome. */}
+          <span className="block truncate text-xs text-muted-foreground @xl:hidden">{outroJeito || c?.conta || site}</span>
+          <span className="hidden truncate text-xs text-muted-foreground @xl:block">{site}</span>
         </span>
-        <span className="hidden min-w-0 flex-1 truncate text-sm text-muted-foreground sm:block">
+        <span className="hidden min-w-0 flex-1 truncate text-sm text-muted-foreground @xl:block">
           {c ? c.conta : !aberto && <span aria-hidden="true">••••••••</span>}
         </span>
       </button>
-      {login.falhou && <Badge variant="destructive">Não abriu</Badge>}
-      {aviso && <Badge variant="warning">{aviso.tipo}</Badge>}
-      {outroJeito && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{outroJeito}</span>}
-      {c?.entra === "senha" && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-copiar=""
-          aria-label={`Copiar senha de ${login.nome}`}
-          onClick={onCopiar}
-          className="max-sm:h-10 max-sm:w-10 max-sm:border-0 max-sm:bg-transparent max-sm:p-0"
-        >
-          <Copy className="sm:hidden" />
-          <span className="hidden sm:inline">Copiar senha</span>
-        </Button>
-      )}
+      {/* Largura fixa: com selo ou sem, a coluna da conta fica alinhada. */}
+      <div className="flex shrink-0 items-center justify-end gap-3 @xl:w-52">
+        {login.falhou && <Badge variant="destructive">Não abriu</Badge>}
+        {aviso && <Badge variant="warning">{aviso.tipo}</Badge>}
+        {outroJeito && <span className="hidden shrink-0 text-xs text-muted-foreground @xl:inline">{outroJeito}</span>}
+        {c?.entra === "senha" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-copiar=""
+            aria-label={`Copiar senha de ${login.nome}`}
+            onClick={onCopiar}
+            className="h-10 w-10 border-0 bg-transparent p-0 @xl:h-9 @xl:w-auto @xl:border @xl:bg-white/4 @xl:px-3"
+          >
+            <Copy className="@xl:hidden" />
+            <span className="hidden @xl:inline">Copiar senha</span>
+          </Button>
+        )}
+      </div>
     </li>
   );
 };
@@ -85,7 +88,7 @@ export const ListaDeLogins = ({
   onAbrir: (id: string) => void;
   onCopiar: (l: LoginNaTela) => void;
 }) => (
-  <ul aria-label="Logins" className="glass-card space-y-0.5 rounded-xl p-2">
+  <ul aria-label="Logins" className="glass-card @container space-y-0.5 rounded-xl p-2">
     {logins.map((l) => (
       <Linha
         key={l.id}

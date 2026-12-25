@@ -54,7 +54,7 @@ export const JanelaCriarCofre = ({ onFechar, criarCofre }: { onFechar: () => voi
   }
   return (
     <Janela titulo="Criar o cofre" descricao="Uma senha só abre todas as outras. Ela é diferente da senha do Flow." onFechar={onFechar}>
-      <form onSubmit={(e) => void gerar(e)} className="space-y-4">
+      <form onSubmit={(e) => void gerar(e)} className="grid grid-cols-1 gap-4">
         <UsuarioDoCofre />
         <CamposDaSenhaNova rotulo="Senha do cofre" nova={nova} autoFocus />
         <div className="glass-inner space-y-2 p-3.5 text-sm">

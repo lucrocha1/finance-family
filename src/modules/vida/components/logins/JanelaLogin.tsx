@@ -1,12 +1,11 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { format } from "date-fns";
-import { Copy, Eye, EyeOff } from "lucide-react";
+import { Copy, Eye, EyeOff, Star } from "lucide-react";
 
 import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/sonner";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAoEsconder } from "../../hooks/useAoEsconder";
 import type { UseLogins } from "../../hooks/useLogins";
@@ -318,10 +317,9 @@ export const JanelaLogin = ({
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              <Switch checked={f.favorito} onCheckedChange={(favorito) => mudar({ favorito })} />
-              Favorito
-            </label>
+            <Button type="button" variant="ghost" className="-ml-4" aria-pressed={f.favorito} onClick={() => mudar({ favorito: !f.favorito })}>
+              <Star className={f.favorito ? "fill-current" : "text-muted-foreground"} /> Favorito
+            </Button>
             <div className="flex gap-2">
               <Button type="button" variant="ghost" onClick={fechar}>
                 Cancelar

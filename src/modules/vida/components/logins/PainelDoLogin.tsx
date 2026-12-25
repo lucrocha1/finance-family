@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { format, parseISO } from "date-fns";
-import { Copy, ExternalLink, Star, X } from "lucide-react";
+import { Copy, ExternalLink, Star, Trash2, X } from "lucide-react";
 
 import { DetailPanel } from "@/components/base/DetailPanel";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -207,7 +207,7 @@ const Corpo = ({ login, aviso, largo, api, onExcluir }: Omit<Props, "onEditar" |
               onClick={() => setApagando(true)}
               className="shrink-0 text-muted-foreground"
             >
-              <X />
+              <Trash2 />
             </Button>
           }
         />
