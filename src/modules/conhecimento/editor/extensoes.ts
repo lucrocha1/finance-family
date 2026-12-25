@@ -337,7 +337,8 @@ function separarImagens(token: MarkdownToken): MarkdownToken[] {
     else partes[partes.length - 1].push(...linha);
     depoisDeImagem = imagem;
   }
-  return partes.length === 1 ? [token] : partes.map((tokens) => ({ type: "paragraph", tokens }));
+  // A imagem sozinha também sai do parágrafo: na frente dela pode haver espaços, que o esquema recusaria.
+  return partes.length === 1 && !depoisDeImagem ? [token] : partes.map((tokens) => ({ type: "paragraph", tokens }));
 }
 
 /** O bloco sem os espaços que sobram na frente dele. O código tira os seus sozinho. */

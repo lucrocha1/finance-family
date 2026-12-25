@@ -70,9 +70,12 @@ function consertar(transacoes: readonly Transaction[], antes: NoDoTexto, tr: Tra
   return tr;
 }
 
-/** O Markdown colado como pedaço do texto, pelo mesmo leitor que abre a página. */
+/** Só um marcador de tópico, que é uma lista vazia. */
+const SO_MARCADOR = /^(\s*)([-+*]\s*)$/;
+
+/** O Markdown colado como pedaço do texto, pelo mesmo leitor que abre a página. O marcador sozinho é texto. */
 export function fatiaDeMarkdown(schema: Schema, md: string): Slice {
-  return Slice.maxOpen(schema.nodeFromJSON(deMarkdown(md)).content);
+  return Slice.maxOpen(schema.nodeFromJSON(deMarkdown(md.replace(SO_MARCADOR, "$1\\$2"))).content);
 }
 
 export const RegrasDoTexto = Extension.create({

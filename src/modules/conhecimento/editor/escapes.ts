@@ -243,10 +243,9 @@ const marcasAbertas = (linha: string) =>
 
 /**
  * Onde começa a primeira linha com número ou letra colada embaixo do bloco, ou -1. No HTML, só depois que ele fecha as
- * marcas e os códigos que abriu. No parágrafo a letra não conta: a gravação não põe barra nela (`J. Silva`). E da citação
- * sai também a fórmula (`$$`), como sai da numerada.
+ * marcas e os códigos que abriu. E da citação sai também a fórmula (`$$`), como sai da numerada.
  */
-function ondeTermina(src: string, regra: Regra | "paragraph"): number {
+function ondeTermina(src: string, regra: Regra): number {
   let abertas = 0;
   let cerca: RegExp | null = null;
   for (let i = 0, fim; i < src.length; i = fim) {
@@ -255,9 +254,8 @@ function ondeTermina(src: string, regra: Regra | "paragraph"): number {
     const texto = linha.trim();
     if (i > 0) {
       if (texto === "") return -1;
-      const ehItem = lerMarcador(linha) && !(regra === "paragraph" && comecaComLetra(linha));
       const ehFormula = regra === "blockquote" && texto.startsWith("$$");
-      if ((ehItem || ehFormula) && abertas <= 0 && !cerca) return i;
+      if ((lerMarcador(linha) || ehFormula) && abertas <= 0 && !cerca) return i;
     }
     if (regra !== "html") continue;
     abertas += marcasAbertas(texto);
@@ -266,25 +264,16 @@ function ondeTermina(src: string, regra: Regra | "paragraph"): number {
   return -1;
 }
 
-let tokensDeCima: Token[] = [];
-const embaixoDeNumerada = () => noItem && tokensDeCima.some((token) => token.type === "list" && token.ordered);
-
 /**
  * Num item, embaixo de uma numerada, a linha com número colada em outro bloco é outro item, como na leitura da
- * numerada. O marked a leria como mais uma linha da citação, da tabela, do HTML ou do texto.
+ * numerada. O marked a leria como mais uma linha da citação, da tabela ou do HTML.
  */
 const BLOCO_ANTES_DO_NUMERO: TokenizerExtension = {
   name: "blocoAntesDoNumero",
   level: "block",
-  // É por aqui que o marked sabe onde o parágrafo termina. No tópico (sem `top`) não há parágrafo, e procurar em cada
-  // linha dele sairia caro.
-  start(src) {
-    return this.lexer.state.top && embaixoDeNumerada() ? ondeTermina(src, "paragraph") : -1;
-  },
   tokenizer(src, tokens) {
-    tokensDeCima = tokens;
     const regra = REGRA_DO_BLOCO[COMECO_DO_BLOCO.exec(src)?.[1] ?? ""];
-    if (!regra || !embaixoDeNumerada()) return undefined;
+    if (!regra || !noItem || !tokens.some((token) => token.type === "list" && token.ordered)) return undefined;
     const fim = ondeTermina(Lexer.rules.block.gfm[regra].exec(src)?.[0] ?? "", regra);
     return fim === -1 ? undefined : this.lexer.options.tokenizer?.[regra](src.slice(0, fim));
   },

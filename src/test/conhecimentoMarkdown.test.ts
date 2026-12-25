@@ -609,9 +609,11 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     ["- a\n  1. b\n  <aside>\n  x\n\n  </aside>\n  2. c", "ul[li[p(a) ol[li[p(b)]] cru(<aside>\nx) cru(</aside>) ol:2[li[p(c)]]]]", "- a\n  1. b\n  <aside>\n  x\n\n  </aside>\n\n  2. c"],
     ["- a\n  1. b\n  <!--\n  1. x\n  -->\n  2. c", "ul[li[p(a) ol[li[p(b)]] cru(<!--\n1. x\n-->) ol:2[li[p(c)]]]]"],
     ["- a\n  1. b\n  <br>\n  2. c", "ul[li[p(a) ol[li[p(b)]] cru(<br>) ol:2[li[p(c)]]]]", "- a\n  1. b\n  <br>\n\n  2. c"],
-    // e embaixo de um texto da tarefa, que a gravação segura com a barra; na letra ela não a põe, e a linha é texto
-    ["- [ ] a\n  1. b\n     ```\n     x\n     ```\n  c\n  2. d", "tarefas[tarefa[p(a) ol[li[p(b) code(x)]] p(c) ol:2[li[p(d)]]]]", "- [ ] a\n  1. b\n     ```\n     x\n     ```\n\n  c\n\n  2. d"],
-    ["- [ ] a\n    1. b\n\n    c\n    2. d", "tarefas[tarefa[p(a) ol[li[p(b)]] p(c) ol:2[li[p(d)]]]]", "- [ ] a\n  1. b\n\n  c\n\n  2. d"],
+    // o texto da tarefa é um parágrafo só, como no Markdown: a linha com número ou letra é mais uma dele
+    ["- [ ] a\n  1. b\n     ```\n     x\n     ```\n  c\n  2. d", "tarefas[tarefa[p(a) ol[li[p(b) code(x)]] p(c↵2. d)]]", "- [ ] a\n  1. b\n     ```\n     x\n     ```\n\n  c\n  2\\. d"],
+    ["- [ ] a\n    1. b\n\n    c\n    2. d", "tarefas[tarefa[p(a) ol[li[p(b)]] p(c↵2. d)]]", "- [ ] a\n  1. b\n\n  c\n  2\\. d"],
+    ["- [ ] t\n  1. a\n\n  Nasceu em\n  24. dezembro.", "tarefas[tarefa[p(t) ol[li[p(a)]] p(Nasceu em↵24. dezembro.)]]", "- [ ] t\n  1. a\n\n  Nasceu em\n  24\\. dezembro."],
+    ["- [ ] t\n  1. a\n\n  $$\n  2. x\n  $$", "tarefas[tarefa[p(t) ol[li[p(a)]] p($$↵2. x↵$$)]]", "- [ ] t\n  1. a\n\n  $$\n  2\\. x\n  $$"],
     ["- [ ] a\n  1. b\n\n  c\n  2\\. d", "tarefas[tarefa[p(a) ol[li[p(b)]] p(c↵2. d)]]"],
     ["- [ ] a\n  1. b\n\n  c\n  J. Silva", "tarefas[tarefa[p(a) ol[li[p(b)]] p(c↵J. Silva)]]"],
     // a 4 espaços ou mais do conteúdo do item, o que fica no recuo da numerada seria código fora dela: continua nela
@@ -741,6 +743,12 @@ describe("código e listas numeradas abrem e gravam sem perder texto", () => {
     ["- ![x](https://x.y/a.png)\n  a\n\n- b", "cru(- ![x](https://x.y/a.png)\n  a\n\n- b)"],
     // sozinha nela, numa lista com linhas em branco, é o bloco de um item sem texto
     ["- a\n\n- ![x](https://x.y/a.png)", "ul[li[p(a)] li[p() image[]]]", "- a\n- \n  ![x](https://x.y/a.png)"],
+    ["- ![x](https://x.y/a.png)\n- b", "cru(- ![x](https://x.y/a.png)\n- b)"],
+    // com o recuo de 4 espaços do Notion, os espaços que sobram na frente dela não são texto
+    ["- Ideia\n    \n    ![image.png](a/image.png)\n    \n- Outra", "ul[li[p(Ideia) image[]] li[p(Outra)]]", "- Ideia\n  ![image.png](a/image.png)\n- Outra"],
+    ["- [ ]  Tarefa\n    \n    ![image.png](a/image.png)", "tarefas[tarefa[p(Tarefa) image[]]]", "- [ ] Tarefa\n  ![image.png](a/image.png)"],
+    ["- Ideia\n    - um\n        \n        ![image.png](a/image.png)\n        \n    - dois", "ul[li[p(Ideia) ul[li[p(um) image[]] li[p(dois)]]]]", "- Ideia\n  - um\n    ![image.png](a/image.png)\n  - dois"],
+    ["- Ideia\n    1. um\n    2. dois\n    \n    Texto\n    \n    ![image.png](a/image.png)", "ul[li[p(Ideia) ol[li[p(um)] li[p(dois)]] p(Texto) image[]]]", "- Ideia\n  1. um\n  2. dois\n\n  Texto\n  ![image.png](a/image.png)"],
   ];
 
   const ITEM_SEM_TEXTO: Caso[] = [

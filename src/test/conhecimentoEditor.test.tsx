@@ -349,6 +349,26 @@ describe("EditorDeTexto", () => {
     expect(oEditor().getJSON().content?.map((n) => n.type)).toContain("markdownCru");
   });
 
+  it.each(["- ", "* ", "+ "])("colar só o marcador %j no meio de um texto põe o marcador", (marcador) => {
+    montar({ markdown: "antesdepois" });
+    act(() => {
+      oEditor().commands.focus();
+      oEditor().commands.setTextSelection(6);
+    });
+    fireEvent.paste(oTexto(), {
+      clipboardData: { types: ["text/plain"], files: [], getData: (t: string) => (t === "text/plain" ? marcador : "") },
+    });
+    expect(oEditor().getText()).toBe(`antes${marcador}depois`);
+    // com texto depois dele, continua sendo uma lista
+    act(() => {
+      oEditor().commands.setContent("");
+    });
+    fireEvent.paste(oTexto(), {
+      clipboardData: { types: ["text/plain"], files: [], getData: (t: string) => (t === "text/plain" ? `${marcador}a` : "") },
+    });
+    expect(oEditor().getJSON().content?.[0].type).toBe("bulletList");
+  });
+
   it("copiar e colar a frase citada preserva o nome, a âncora e o texto", () => {
     const { p } = montar({ markdown: "![[Ação#x|y]]\n\nfim" });
     act(() => {

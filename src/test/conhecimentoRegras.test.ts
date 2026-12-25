@@ -182,6 +182,18 @@ describe("textos", () => {
     // Fora do começo do item, os colchetes são texto.
     expect(textoSimples("marque [x] na lista\n- [x]y")).toBe("marque [x] na lista [x]y");
   });
+  it("a barra que segura o texto não aparece na prévia, e o que ela segura não é marca", () => {
+    expect(textoSimples("C\\. S. Lewis disse")).toBe("C. S. Lewis disse");
+    expect(textoSimples("1\\. um\n\n\\- dois\n\n\\# três")).toBe("1. um - dois # três");
+    expect(textoSimples("5 \\* 3 \\_ a \\[1\\] \\[\\[A\\]\\]")).toBe("5 * 3 _ a [1] [[A]]");
+    expect(textoSimples("\\[a](b) \\![[N]] c\\\\d")).toBe("[a](b) !N c\\d");
+    // no código a barra é do texto, e fora dele só a que vem antes de pontuação sai
+    expect(textoSimples("em `C:\\.config` ou C:\\pasta")).toBe("em C:\\.config ou C:\\pasta");
+    expect(textoSimples("``a`\\.b`` e \\`\\.c\\`")).toBe("a\\.b e `.c`");
+    expect(textoSimples("`a``b\\.c`")).toBe("ab\\.c");
+    expect(trechoEmVolta("C\\. S. Lewis em [[F]] \\[1\\]", "F")).toBe("C. S. Lewis em F [1]");
+  });
+
   it("textoSimples", () => {
     expect(textoSimples("## Título\n- **um** [[A|b]]")).toBe("Título um b");
     expect(textoSimples("[[A]] x")).toBe("A x");

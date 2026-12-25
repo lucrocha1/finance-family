@@ -8,9 +8,17 @@ export function proximoSemTitulo(titulos: string[]): string {
   return `Sem título ${n}`;
 }
 
+const PONTUACAO = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+const PRIMEIRA_GUARDADA = 0xfdd0;
+
 function limpar(md: string): string {
   return md
     .replace(/```[\s\S]*?(```|$)/g, " ")
+    // A pontuação com barra (`1\.`, `\*`) é texto: fica guardada, sem a barra, num caractere que não existe em texto
+    // nenhum, e volta no fim. No código a barra é dele.
+    .replace(/(`+).+?\1|\\([!-/:-@[-`{-~])/g, (tudo, _crases, sinal?: string) =>
+      sinal ? String.fromCharCode(PRIMEIRA_GUARDADA + PONTUACAO.indexOf(sinal)) : tudo,
+    )
     // O ! da frase citada sai junto: prévias e trechos mostram só o nome.
     .replace(/!?\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\|([^[\]]*)\]\]/g, "$2")
     .replace(/!?\[\[([^[\]|#^]*)(?:[#^][^[\]|]*)?\]\]/g, "$1")
@@ -20,6 +28,7 @@ function limpar(md: string): string {
     .replace(/^\s*(?:[-*+]|\d+\.)\s+\[[ xX]\](?:\s+|$)/gm, "")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
     .replace(/[*_`~]/g, "")
+    .replace(/[\uFDD0-\uFDEF]/g, (guardada) => PONTUACAO[guardada.charCodeAt(0) - PRIMEIRA_GUARDADA])
     .replace(/\s+/g, " ")
     .trim();
 }
