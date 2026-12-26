@@ -10,6 +10,7 @@ import { useItemNaRota } from "@/hooks/useItemNaRota";
 import { cn } from "@/lib/utils";
 import { BarraDoCofre } from "../components/cofre/BarraDoCofre";
 import { Cortina } from "../components/cofre/Cortina";
+import type { Foco } from "../components/cofre/FormularioDaSenha";
 import { JanelasDoCofre, type JanelaDoCofre } from "../components/cofre/JanelasDoCofre";
 import { JanelaLogin } from "../components/logins/JanelaLogin";
 import { ListaDeLogins } from "../components/logins/ListaDeLogins";
@@ -38,7 +39,7 @@ const LoginsPage = () => {
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [janela, setJanela] = useState<JanelaAberta | null>(null);
   const [depois, setDepois] = useState<Depois | null>(null);
-  const campoDaSenha = useRef<HTMLInputElement>(null);
+  const campoDaSenha = useRef<Foco>(null);
   const documentos = useContar("documents", janela?.tipo === "apagar");
 
   const { aberto, logins, cofre } = api;

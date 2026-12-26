@@ -74,7 +74,7 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   },
   Vida: {
     fase: 8,
-    excecoes: { Logins: "pronto" },
+    excecoes: { Documentos: "pronto", Logins: "pronto" },
     telas: [
       ["Saúde", "/vida/saude"],
       ["Casa", "/vida/casa"],

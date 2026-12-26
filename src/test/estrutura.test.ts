@@ -156,8 +156,10 @@ it("telas do Conhecimento ficam no módulo", () => {
 });
 
 it("telas de Vida ficam no módulo", () => {
-  expect(existsSync("src/modules/vida/pages/Logins.tsx")).toBe(true);
   const app = readFileSync("src/App.tsx", "utf8");
-  expect(app).toContain('path="/vida/logins"');
-  expect(app).toContain('lazy(() => import("@/modules/vida/pages/Logins.tsx"))');
+  for (const [tela, rota] of [["Documentos", "documentos"], ["Logins", "logins"]]) {
+    expect(existsSync(`src/modules/vida/pages/${tela}.tsx`)).toBe(true);
+    expect(app).toContain(`path="/vida/${rota}"`);
+    expect(app).toContain(`lazy(() => import("@/modules/vida/pages/${tela}.tsx"))`);
+  }
 });

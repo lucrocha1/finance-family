@@ -46,7 +46,7 @@ export const Segredo = ({
       vendo ? (
         <span className="whitespace-pre-wrap break-all font-mono">{valor}</span>
       ) : (
-        <span aria-label="Escondida" className="tracking-widest">
+        <span aria-label="Valor escondido" className="tracking-widest">
           ••••••••••••
         </span>
       )

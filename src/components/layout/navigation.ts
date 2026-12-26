@@ -256,9 +256,7 @@ export const NAV_SPACES: NavSpace[] = [
       emBreve("Pessoas", "/vida/pessoas", Users, 8, [
         "Aniversários, presentes e o último contato",
       ]),
-      emBreve("Documentos", "/vida/documentos", FileText, 8, [
-        "Documentos com vencimento e onde estão guardados",
-      ]),
+      pronto("Documentos", "/vida/documentos", FileText),
       pronto("Logins", "/vida/logins", KeyRound),
       emBreve("Carros", "/vida/carros", Car, 8, [
         "Os carros que você quer, com o preço da tabela FIPE",

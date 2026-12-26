@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type RefObject } from "react";
+import { useCallback, useImperativeHandle, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { KeyRound, Lock, LockOpen, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -9,84 +10,60 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { useCofre } from "../../hooks/useCofre";
 import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
-import { SegredoErrado, abrirComSenha, mensagemDoErro } from "../../lib/cofre";
-import { UsuarioDoCofre } from "./CampoDaSenhaDoCofre";
+import { FormularioDaSenha, type Foco } from "./FormularioDaSenha";
 
-const ERROS_ATE_LEMBRAR = 3;
 const MOLDURA = "glass-card flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl px-4 py-3";
+
+export type TextosDaBarra = {
+  trancado: string;
+  /** Na barra compacta, uma linha só. */
+  trancadoCurto: string;
+  destravado: string;
+};
+const DOS_LOGINS: TextosDaBarra = {
+  trancado: "Você vê só o nome e o site. Conta, senha e notas estão cifradas.",
+  trancadoCurto: "Conta, senha e notas estão cifradas.",
+  destravado: "Tranca sozinho depois de 15 minutos sem uso, ao recarregar e ao sair do Flow.",
+};
 
 const Trancado = ({
   usarCofre,
   campo,
+  textos,
+  compacta,
   onEsqueci,
 }: {
   usarCofre: UseCofreDaTela["usarCofre"];
-  campo: RefObject<HTMLInputElement>;
+  campo: RefObject<Foco>;
+  textos: TextosDaBarra;
+  compacta: boolean;
   onEsqueci: () => void;
 }) => {
-  const { abrir } = useCofre();
-  const [senha, setSenha] = useState("");
-  const [abrindo, setAbrindo] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const [erradas, setErradas] = useState(0);
-
-  const destravar = async (e: FormEvent) => {
-    e.preventDefault();
-    if (abrindo) return;
-    if (!senha) return campo.current?.focus();
-    setAbrindo(true);
-    setErro(null);
-    try {
-      abrir(await usarCofre((c) => abrirComSenha(senha, c)));
-    } catch (x) {
-      setErro(mensagemDoErro(x));
-      if (x instanceof SegredoErrado) setErradas((n) => n + 1);
-      campo.current?.focus();
-      campo.current?.select();
-    } finally {
-      setAbrindo(false);
-    }
-  };
+  const [mostrar, setMostrar] = useState(false);
+  const formulario = useRef<Foco>(null);
+  // O campo aparece antes de receber o foco: no iPhone, o teclado só abre dentro do toque.
+  const focar = useCallback(() => {
+    flushSync(() => setMostrar(true));
+    formulario.current?.focus();
+  }, []);
+  useImperativeHandle(campo, () => ({ focus: focar }), [focar]);
+  const umaLinha = compacta && !mostrar;
 
   return (
     <section aria-label="Cofre" className={MOLDURA}>
       <Lock aria-hidden="true" className="h-5 w-5 shrink-0" />
-      <div className="min-w-[200px] flex-1">
+      <div className={umaLinha ? "min-w-0 flex-1" : "min-w-[200px] flex-1"}>
         <p className="text-sm font-semibold">Cofre trancado</p>
-        <p className="text-xs text-muted-foreground">Você vê só o nome e o site. Conta, senha e notas estão cifradas.</p>
+        <p className="text-xs text-muted-foreground">{umaLinha ? textos.trancadoCurto : textos.trancado}</p>
       </div>
-      <form onSubmit={(e) => void destravar(e)} className="flex w-full flex-wrap items-center gap-2 md:w-auto">
-        <UsuarioDoCofre />
-        <Input
-          ref={campo}
-          type="password"
-          autoComplete="current-password"
-          aria-label="Senha do cofre"
-          placeholder="Senha do cofre"
-          value={senha}
-          onChange={(e) => {
-            setSenha(e.target.value);
-            setErro(null);
-          }}
-          aria-invalid={!!erro}
-          aria-describedby={erro ? "erro-do-cofre" : undefined}
-          className="min-w-0 flex-1 basis-40 md:w-60 md:flex-none"
-        />
-        <Button type="submit" disabled={abrindo}>
-          {abrindo ? "Abrindo…" : "Destravar"}
+      {umaLinha ? (
+        <Button type="button" variant="outline" onClick={focar}>
+          Destravar
         </Button>
-        <Button type="button" variant="ghost" className="text-muted-foreground max-md:-ml-4" onClick={onEsqueci}>
-          Esqueci a senha
-        </Button>
-      </form>
-      {erro && (
-        <p id="erro-do-cofre" role="alert" className="w-full text-xs text-destructive md:text-right">
-          {erro}
-          {erradas >= ERROS_ATE_LEMBRAR && " Se não lembrar, o código de recuperação abre: use Esqueci a senha."}
-        </p>
+      ) : (
+        <FormularioDaSenha ref={formulario} usarCofre={usarCofre} onEsqueci={onEsqueci} className="md:w-auto" classeDoErro="md:text-right" />
       )}
     </section>
   );
@@ -94,7 +71,7 @@ const Trancado = ({
 
 export type AcaoDoCofre = "trocar" | "outro" | "apagar";
 
-const Destravado = ({ onAcao }: { onAcao: (a: AcaoDoCofre) => void }) => {
+const Destravado = ({ texto, onAcao }: { texto: string; onAcao: (a: AcaoDoCofre) => void }) => {
   const { trancar } = useCofre();
   return (
     <section aria-label="Cofre" className={MOLDURA}>
@@ -103,7 +80,7 @@ const Destravado = ({ onAcao }: { onAcao: (a: AcaoDoCofre) => void }) => {
         <p className="text-sm font-semibold">Cofre destravado</p>
         <p className="text-xs text-muted-foreground">
           <span className="sm:hidden">Tranca em 15 min sem uso.</span>
-          <span className="hidden sm:inline">Tranca sozinho depois de 15 minutos sem uso, ao recarregar e ao sair do Flow.</span>
+          <span className="hidden sm:inline">{texto}</span>
         </p>
       </div>
       <div className="flex items-center gap-1">
@@ -137,15 +114,24 @@ const Destravado = ({ onAcao }: { onAcao: (a: AcaoDoCofre) => void }) => {
 export const BarraDoCofre = ({
   usarCofre,
   campo,
+  textos = DOS_LOGINS,
+  compacta = false,
   onEsqueci,
   onAcao,
 }: {
   usarCofre: UseCofreDaTela["usarCofre"];
   /** O campo da senha: a tela leva o foco para ele. */
-  campo: RefObject<HTMLInputElement>;
+  campo: RefObject<Foco>;
+  textos?: TextosDaBarra;
+  /** Trancada, uma linha só, que abre o campo ao tocar: para a tela que serve sem destravar, no celular. */
+  compacta?: boolean;
   onEsqueci: () => void;
   onAcao: (a: AcaoDoCofre) => void;
 }) => {
   const { sessao } = useCofre();
-  return sessao ? <Destravado onAcao={onAcao} /> : <Trancado usarCofre={usarCofre} campo={campo} onEsqueci={onEsqueci} />;
+  return sessao ? (
+    <Destravado texto={textos.destravado} onAcao={onAcao} />
+  ) : (
+    <Trancado usarCofre={usarCofre} campo={campo} textos={textos} compacta={compacta} onEsqueci={onEsqueci} />
+  );
 };
