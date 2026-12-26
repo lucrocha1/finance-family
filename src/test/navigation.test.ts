@@ -31,7 +31,6 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
     telas: [
       ["Second Brain", "/conhecimento/grafo"],
       ["Conceitos", "/conhecimento/notas"],
-      ["Diário", "/conhecimento/diario"],
       ["Livros", "/conhecimento/livros"],
       ["Aprendizado", "/conhecimento/aprendizado"],
       ["FEA USP", "/conhecimento/faculdade"],
@@ -193,6 +192,12 @@ it("Livros e Frases prontos, com o título também na página de cada um", () =>
   }
   expect(searchNavItems("citacoes")[0]?.item.label).toBe("Frases");
   expect(searchNavItems("caderno de frases")[0]?.item.label).toBe("Frases");
+});
+
+// O Lucas continua o diário no caderno de papel (26/12/2026).
+it("não há tela de diário", () => {
+  expect(space("Conhecimento").items.map((i) => i.label)).not.toContain("Diário");
+  expect(searchNavItems("diário")).toEqual([]);
 });
 
 it("faculdade separada do Aprendizado: FEA USP logo abaixo", () => {

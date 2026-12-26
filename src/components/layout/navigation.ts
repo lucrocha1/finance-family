@@ -4,7 +4,6 @@ import {
   Award,
   BarChart3,
   BookOpen,
-  BookText,
   Brain,
   Building2,
   Calculator,
@@ -111,7 +110,7 @@ export const NAV_SPACES: NavSpace[] = [
       emBreve("Hoje", "/hoje", Sun, 1, [
         "As tarefas do dia e quanto delas já foi feito",
         "Hábitos, métricas e treinos do dia",
-        "A frase do dia e o diário",
+        "A frase do dia",
       ]),
     ],
   },
@@ -154,9 +153,6 @@ export const NAV_SPACES: NavSpace[] = [
     items: [
       pronto("Second Brain", "/conhecimento/grafo", Waypoints, ["Grafo", "Rede"]),
       pronto("Conceitos", "/conhecimento/notas", NotebookPen, ["Notas"]),
-      emBreve("Diário", "/conhecimento/diario", BookText, 5, [
-        "Uma página por dia, ligada à tela Hoje",
-      ]),
       pronto("Livros", "/conhecimento/livros", BookOpen),
       pronto("Aprendizado", "/conhecimento/aprendizado", Lightbulb),
       emBreve(
