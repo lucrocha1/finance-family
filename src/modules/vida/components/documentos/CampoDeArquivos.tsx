@@ -163,7 +163,7 @@ export const CampoDeArquivos = ({
         onDrop={soltar}
         className={cn("flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-white/15 p-3.5", porCima && "border-white/40 bg-white/6")}
       >
-        <div className="min-w-0 flex-1 basis-52 text-sm">
+        <div className="min-w-0 flex-1 basis-52 text-sm max-sm:basis-full">
           {preparando ? "Preparando…" : temToque ? "Uma foto ou um PDF." : "Arraste para cá, ou escolha uma foto ou um PDF."}
           <p className="text-xs text-muted-foreground">Até 10 MB cada PDF.</p>
         </div>

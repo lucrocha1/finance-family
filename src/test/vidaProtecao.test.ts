@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
 import { foraDoCache } from "@/lib/semCache";
@@ -29,6 +29,16 @@ it("todas as páginas só rodam scripts do próprio site", () => {
   expect(csp?.split("; ")).toEqual(["script-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "form-action 'self'"]);
   // Script embutido na página pararia de funcionar com esse cabeçalho.
   expect(readFileSync("index.html", "utf8")).not.toMatch(/<script(?![^>]*\bsrc=)/);
+});
+
+it("o leitor de PDF não usa WebAssembly, e não vai no pacote do app instalado", () => {
+  expect(readFileSync("src/modules/vida/components/documentos/LeitorDePdf.tsx", "utf8")).toContain("useWasm: false");
+  const vite = readFileSync("vite.config.ts", "utf8");
+  for (const f of ["openjpeg_nowasm_fallback.js", "jbig2_nowasm_fallback.js"]) {
+    expect(vite).toContain(f);
+    expect(existsSync(`node_modules/pdfjs-dist/wasm/${f}`), f).toBe(true);
+  }
+  expect(vite).toContain('globIgnores: ["pdfjs/**", "assets/LeitorDePdf-*", "assets/pdf.worker*"]');
 });
 
 it("nada de Vida vai para log nem para o armazenamento do aparelho", () => {

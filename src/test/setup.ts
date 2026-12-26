@@ -17,6 +17,10 @@ if (typeof window !== "undefined") {
   });
 }
 
+// O jsdom não cria endereços `blob:`. Quem confere se foram soltos põe os seus.
+URL.createObjectURL ??= () => "blob:teste";
+URL.revokeObjectURL ??= () => {};
+
 // No Node o BroadcastChannel atravessa threads: com os testes em paralelo, trancar o cofre num arquivo trancava o de
 // outro. Cada arquivo fica com o seu canal, como cada navegador tem o dele.
 if (typeof BroadcastChannel !== "undefined") {

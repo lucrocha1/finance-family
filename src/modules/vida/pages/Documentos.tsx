@@ -253,6 +253,7 @@ const DocumentosPage = () => {
             largo={largo}
             trancado={!sessao}
             usarCofre={api.usarCofre}
+            baixarArquivo={api.baixarArquivo}
             campo={senhaNoPainel}
             onDestravar={pedirSenha}
             onEsqueci={esqueci}

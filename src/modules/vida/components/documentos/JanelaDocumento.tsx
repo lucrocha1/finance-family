@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Check } from "lucide-react";
 
 import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
@@ -209,11 +210,12 @@ export const JanelaDocumento = ({
                   key={value}
                   type="button"
                   size="sm"
-                  variant={sim ? "secondary" : "outline"}
+                  variant="outline"
                   aria-pressed={sim}
                   onClick={() => virar(value)}
-                  className={sim ? undefined : "text-muted-foreground"}
+                  className={sim ? "border-white/30 bg-white/15 hover:bg-white/20" : "text-muted-foreground"}
                 >
+                  {sim && <Check />}
                   {label}
                 </Button>
               );

@@ -1,18 +1,23 @@
 import { useState, type Ref } from "react";
-import { FileText, Image as ImageIcon, Lock, X } from "lucide-react";
+import { Lock, X } from "lucide-react";
 
 import { DetailPanel } from "@/components/base/DetailPanel";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAoEsconder } from "../../hooks/useAoEsconder";
+import { useArquivosDoDocumento } from "../../hooks/useArquivosDoDocumento";
+import type { UseDocumentos } from "../../hooks/useDocumentos";
 import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
-import type { ArquivoGuardado, ConteudoDoDocumento } from "../../lib/cofre";
+import type { ConteudoDoDocumento } from "../../lib/cofre";
 import { copiarSegredo } from "../../lib/copiar";
 import { dataBr, nomeDoTipo, quandoVence, situacao, textoDosAvisos, type DocumentoNaTela } from "../../lib/documentos";
 import { Par, Segredo } from "../cofre/Blocos";
 import { FormularioDaSenha, type Foco } from "../cofre/FormularioDaSenha";
+import { ArquivoEmTelaCheia } from "./ArquivoEmTelaCheia";
+import { BotaoEntregar } from "./BotaoEntregar";
 import { COR_DA_SITUACAO } from "./corDaSituacao";
 import { IconeDoTipo } from "./IconeDoTipo";
+import { QuadrosDeArquivos } from "./QuadrosDeArquivos";
 
 type Props = {
   documento: DocumentoNaTela;
@@ -20,6 +25,7 @@ type Props = {
   largo: boolean;
   trancado: boolean;
   usarCofre: UseCofreDaTela["usarCofre"];
+  baixarArquivo: UseDocumentos["baixarArquivo"];
   /** O campo da senha do painel, no celular: a tela leva o foco para ele. */
   campo: Ref<Foco>;
   /** No computador, o campo da senha é o da barra. */
@@ -31,24 +37,12 @@ type Props = {
   onFechar: () => void;
 };
 
-const Arquivos = ({ arquivos }: { arquivos: ArquivoGuardado[] }) => (
-  <ul aria-label="Arquivos" className="grid grid-cols-2 gap-2.5">
-    {arquivos.map((a) => (
-      <li key={a.id} className="glass-inner flex min-w-0 items-center gap-2 p-3 text-sm">
-        {a.tipo === "application/pdf" ? (
-          <FileText aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-        ) : (
-          <ImageIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-        )}
-        <span className="truncate">{a.nome}</span>
-      </li>
-    ))}
-  </ul>
-);
-
 // O que só aparece com o cofre aberto. Trancou, sai da tela inteiro, com o que estava à mostra.
-const Dentro = ({ conteudo: c }: { conteudo: ConteudoDoDocumento }) => {
+const Dentro = ({ documento: d, conteudo: c, baixar }: { documento: DocumentoNaTela; conteudo: ConteudoDoDocumento; baixar: UseDocumentos["baixarArquivo"] }) => {
   const [vendo, setVendo] = useState(false);
+  const [naTela, setNaTela] = useState<string | null>(null);
+  const abertos = useArquivosDoDocumento(d.id, c.arquivos, baixar);
+  const emTelaCheia = c.arquivos.find((a) => a.id === naTela);
   useAoEsconder(() => setVendo(false));
   return (
     <>
@@ -62,7 +56,13 @@ const Dentro = ({ conteudo: c }: { conteudo: ConteudoDoDocumento }) => {
           onCopiar={() => void copiarSegredo(c.numero, "Número copiado.")}
         />
       )}
-      {c.arquivos.length > 0 && <Arquivos arquivos={c.arquivos} />}
+      {c.arquivos.length > 0 && (
+        <>
+          <QuadrosDeArquivos arquivos={c.arquivos} abertos={abertos} onAbrir={setNaTela} />
+          <BotaoEntregar documento={d.nome} arquivos={c.arquivos} abertos={abertos} />
+        </>
+      )}
+      {emTelaCheia && <ArquivoEmTelaCheia documento={d.nome} arquivo={emTelaCheia} abertos={abertos} onFechar={() => setNaTela(null)} />}
     </>
   );
 };
@@ -102,7 +102,7 @@ const Corpo = (p: Props) => {
           {!p.largo && <FormularioDaSenha ref={p.campo} usarCofre={p.usarCofre} onEsqueci={p.onEsqueci} />}
         </div>
       ) : c ? (
-        <Dentro conteudo={c} />
+        <Dentro documento={d} conteudo={c} baixar={p.baixarArquivo} />
       ) : (
         <p className="text-sm text-muted-foreground">
           {d.falhou ? "Este documento não abriu: o que está guardado foi danificado ou trocado fora do Flow." : "Abrindo…"}
