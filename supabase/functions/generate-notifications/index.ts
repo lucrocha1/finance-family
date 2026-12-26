@@ -6,6 +6,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { avisosDeDocumento, emSilencio, esperaOSilencio, type DocumentoParaAviso } from "../_shared/avisosDeDocumento.ts";
 
 type Severity = "info" | "warning" | "danger" | "celebrate";
 type Notif = {
@@ -32,6 +33,7 @@ type Prefs = {
   cat_investimentos: boolean;
   cat_recorrencias: boolean;
   cat_resumos: boolean;
+  cat_documentos: boolean;
   quiet_start: number | null;
   quiet_end: number | null;
 };
@@ -46,6 +48,7 @@ const DEFAULT_PREFS: Prefs = {
   cat_investimentos: true,
   cat_recorrencias: true,
   cat_resumos: true,
+  cat_documentos: true,
   quiet_start: null,
   quiet_end: null,
 };
@@ -90,13 +93,6 @@ const isoWeek = (d = new Date()) => {
   return `${d.getFullYear()}-W${String(week).padStart(2, "0")}`;
 };
 const monthKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-
-// Silêncio: hora BRT dentro de [start, end). Janela pode cruzar meia-noite.
-const inQuietHours = (prefs: Prefs, hour: number) => {
-  const { quiet_start: s, quiet_end: e } = prefs;
-  if (s === null || e === null || s === e) return false;
-  return s < e ? hour >= s && hour < e : hour >= s || hour < e;
-};
 
 // Valor "a vencer" de uma dívida: a PARCELA (parceladas) ou o RESTANTE = total -
 // pago (à vista). Antes somava-se sempre o total_with_interest cheio, ignorando
@@ -691,6 +687,12 @@ const checkMonthlyClose = async (sb: SupabaseClient, userId: string): Promise<No
   }];
 };
 
+// 15. Documentos vencendo e vencidos. Só o que fica à vista: a rotina não tem como abrir o cofre.
+const checkDocuments = async (sb: SupabaseClient, userId: string): Promise<Notif[]> => {
+  const { data } = await sb.from("documents").select("id, name, expires_on, remind_before, place").eq("user_id", userId);
+  return avisosDeDocumento((data ?? []) as DocumentoParaAviso[], today()).map((aviso) => ({ user_id: userId, ...aviso }));
+};
+
 // ================= ORQUESTRADOR =================
 Deno.serve(async (_req: Request) => {
   const url = Deno.env.get("SUPABASE_URL")!;
@@ -712,7 +714,7 @@ Deno.serve(async (_req: Request) => {
   for (const p of profiles) {
     const uid = String((p as any).id);
     const prefs = prefsMap.get(uid) ?? DEFAULT_PREFS;
-    const allowPush = prefs.push_enabled && !inQuietHours(prefs, hour);
+    const allowPush = prefs.push_enabled && !emSilencio(prefs, hour);
     try {
       await snapshotInvestments(sb, uid);
       const groups = await Promise.all([
@@ -729,6 +731,7 @@ Deno.serve(async (_req: Request) => {
         prefs.cat_investimentos ? checkInvestmentVariation(sb, uid) : [],
         prefs.cat_saldo ? checkMonthDeficit(sb, uid) : [],
         prefs.cat_resumos ? checkMonthlyClose(sb, uid) : [],
+        prefs.cat_documentos && !esperaOSilencio(prefs, hour) ? checkDocuments(sb, uid) : [],
       ]);
       await insertNotifications(sb, groups.flat(), allowPush);
       processed += 1;

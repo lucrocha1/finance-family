@@ -55,6 +55,7 @@ const NOTIF_CATEGORIES: { key: keyof NotificationPrefs; label: string; hint: str
   { key: "cat_investimentos", label: "Investimentos", hint: "Variação de ±5%" },
   { key: "cat_recorrencias", label: "Recorrências", hint: "Novas ocorrências geradas" },
   { key: "cat_resumos", label: "Resumos", hint: "Fechamento mensal e semanal" },
+  { key: "cat_documentos", label: "Documentos", hint: "Vencendo e vencidos" },
 ];
 const NOTIF_HOURS = Array.from({ length: 24 }, (_, h) => h);
 const pad2h = (h: number) => String(h).padStart(2, "0");

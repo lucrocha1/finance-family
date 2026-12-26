@@ -16,6 +16,7 @@ export type NotificationPrefs = {
   cat_investimentos: boolean;
   cat_recorrencias: boolean;
   cat_resumos: boolean;
+  cat_documentos: boolean;
   quiet_start: number | null;
   quiet_end: number | null;
 };
@@ -31,6 +32,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   cat_investimentos: true,
   cat_recorrencias: true,
   cat_resumos: true,
+  cat_documentos: true,
   quiet_start: null,
   quiet_end: null,
 };
