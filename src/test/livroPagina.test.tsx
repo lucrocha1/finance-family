@@ -841,7 +841,7 @@ describe("Frases da origem", () => {
     // Um conteúdo que virou nota continua com as frases dele.
     mockPaginas([NOTA, frase({ id: "f1", quote: "Dinheiro é tempo.", source_note_id: "n1" })]);
     renderizar("/conhecimento/notas/n1");
-    expect(screen.getByRole("heading", { name: "Frases deste conceito · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Frases desta nota · 1" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Frase" })).not.toBeInTheDocument();
   });
 

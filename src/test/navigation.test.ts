@@ -27,11 +27,10 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
   },
   Conhecimento: {
     fase: 5,
-    excecoes: { "Second Brain": "pronto", Conceitos: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
+    excecoes: { "Second Brain": "pronto", Notas: "pronto", Livros: "pronto", Aprendizado: "pronto", Frases: "pronto" },
     telas: [
       ["Second Brain", "/conhecimento/grafo"],
-      ["Conceitos", "/conhecimento/notas"],
-      ["Diário", "/conhecimento/diario"],
+      ["Notas", "/conhecimento/notas"],
       ["Livros", "/conhecimento/livros"],
       ["Aprendizado", "/conhecimento/aprendizado"],
       ["FEA USP", "/conhecimento/faculdade"],
@@ -195,6 +194,12 @@ it("Livros e Frases prontos, com o título também na página de cada um", () =>
   expect(searchNavItems("caderno de frases")[0]?.item.label).toBe("Frases");
 });
 
+// O Lucas continua o diário no caderno de papel (26/12/2026).
+it("não há tela de diário", () => {
+  expect(space("Conhecimento").items.map((i) => i.label)).not.toContain("Diário");
+  expect(searchNavItems("diário")).toEqual([]);
+});
+
 it("faculdade separada do Aprendizado: FEA USP logo abaixo", () => {
   const conhecimento = space("Conhecimento").items.map((i) => i.label);
   expect(conhecimento.indexOf("FEA USP")).toBe(conhecimento.indexOf("Aprendizado") + 1);
@@ -218,8 +223,8 @@ it("o nome antigo de uma tela ainda acha ela", () => {
   expect(searchNavItems("Metas & Orçamento")[0]?.item.path).toBe("/goals");
 });
 
-it("quem ainda procura por Notas acha Conceitos", () => {
-  for (const busca of ["notas", "Conceitos"]) expect(searchNavItems(busca)[0]?.item.path).toBe("/conhecimento/notas");
+it("quem ainda procura por Conceitos acha Notas", () => {
+  for (const busca of ["notas", "conceitos"]) expect(searchNavItems(busca)[0]?.item.path).toBe("/conhecimento/notas");
 });
 
 it("quem ainda procura por Grafo acha o Second Brain", () => {
