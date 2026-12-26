@@ -9,7 +9,7 @@ import type { Avaliacao, Entrega, Falta, Materia, Semestre, TipoDeAvaliacao } fr
 /** O código do Postgres quando o banco recusa ("" se a resposta não chegou). */
 export type Falha = { erro: string };
 export const SEM_RESPOSTA = "";
-const JA_EXISTE = "23505";
+export const JA_EXISTE = "23505";
 /** O projeto ou o entregável da tarefa não existe mais. */
 export const SEM_DESTINO = "23503";
 export const NAO_ACHOU = "P0002";
@@ -23,6 +23,21 @@ const conferir = async (pedido: Resposta): Promise<Falha | null> => {
   return error ? falha(error) : null;
 };
 
+// O jsonb devolve as chaves de um objeto em outra ordem.
+const emOrdem = (v: unknown) =>
+  JSON.stringify(v, (_chave, x) =>
+    x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  );
+/** A linha existe e está com estes valores? */
+export const tem = (linha: object | undefined, campos: object): boolean =>
+  !!linha && Object.entries(campos).every(([coluna, v]) => v === undefined || emOrdem((linha as Record<string, unknown>)[coluna]) === emOrdem(v));
+
+/**
+ * Para procurar uma linha sem cair na cópia guardada do service worker, que responde quando a rede demora: o
+ * filtro não tira nada, mas o endereço nunca se repete.
+ */
+const semCopia = <C,>(consulta: C): C => (consulta as { neq(coluna: string, valor: string): C }).neq("id", crypto.randomUUID());
+
 // ---------- Ler ----------
 
 type Lote<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
@@ -35,19 +50,18 @@ const todas = <T,>(tabela: string, colunas: string, ...ordem: string[]) =>
 
 export type Faculdade = { semestres: Semestre[]; materias: Materia[]; faltas: Falta[]; avaliacoes: Avaliacao[] };
 
+const DA_MATERIA =
+  "id, term_id, code, name, short_name, kind, class_credits, work_credits, class_code, slots, professor, room, links, absence_limit, deliverable_id, result, position";
+const DA_AVALIACAO = "id, course_id, name, kind, weight, grade, task_id, due_date, position";
+const DA_TAREFA = "id, title, status, due_date, project_id, deliverable_id";
+
 // Os semestres todos, com o que é deles: são poucas linhas, e trocar de semestre não espera.
 export async function lerFaculdade(): Promise<Faculdade | Falha> {
   const [semestres, materias, faltas, avaliacoes] = await Promise.all([
     todas<Semestre>("college_terms", "id, number, name, starts_on, ends_on, days_off, project_id", "number"),
-    todas<Materia>(
-      "college_courses",
-      "id, term_id, code, name, short_name, kind, class_credits, work_credits, class_code, slots, professor, room, links, absence_limit, deliverable_id, result, position",
-      "position", "created_at", "id",
-    ),
+    todas<Materia>("college_courses", DA_MATERIA, "position", "created_at", "id"),
     todas<Falta>("college_absences", "id, course_id, day, starts_at", "day", "starts_at", "id"),
-    todas<Avaliacao>(
-      "college_assessments", "id, course_id, name, kind, weight, grade, task_id, due_date, position", "position", "created_at", "id",
-    ),
+    todas<Avaliacao>("college_assessments", DA_AVALIACAO, "position", "created_at", "id"),
   ]);
   const erro = semestres.error ?? materias.error ?? faltas.error ?? avaliacoes.error;
   if (erro) return falha(erro);
@@ -67,7 +81,7 @@ export async function lerTarefas(projetoId: string | null, ids: string[]): Promi
       (de, ate) =>
         supabase
           .from("tasks")
-          .select("id, title, status, due_date, project_id, deliverable_id")
+          .select(DA_TAREFA)
           .in(coluna, valores)
           .order("created_at")
           .order("id")
@@ -100,12 +114,13 @@ export async function atualizar(tabela: TabelaEditavel, id: string, campos: obje
 }
 
 /** O que já não existe conta como apagado. */
-export const apagar = (tabela: "college_courses" | "tasks", id: string): Promise<Falha | null> =>
+export const apagar = (tabela: "college_courses" | "projects" | "tasks", id: string): Promise<Falha | null> =>
   conferir(supabase.from(tabela).delete().eq("id", id));
 
-const apagarPelaFuncao = async (nome: string, args: object): Promise<Falha | null> => {
+/** Já excluída em outra aba conta como excluída; `eJunto` apaga o que ele pediu que fosse com ela, e pode ter ficado. */
+const apagarPelaFuncao = async (nome: string, args: object, eJunto: () => Promise<Falha | null> | null): Promise<Falha | null> => {
   const r = await conferir(supabase.rpc(nome, args));
-  return r?.erro === NAO_ACHOU ? null : r;
+  return r?.erro === NAO_ACHOU ? eJunto() : r;
 };
 
 // ---------- O semestre e as matérias ----------
@@ -113,24 +128,21 @@ const apagarPelaFuncao = async (nome: string, args: object): Promise<Falha | nul
 /** Cria tudo ou nada. Devolve o id do semestre. */
 export async function comecarSemestre({ materias, ...termo }: Rascunho): Promise<string | Falha> {
   const { data, error } = await supabase.rpc("college_start_term", { p_term: termo, p_courses: materias });
-  if (!error) return data as string;
-  const recusa = falha(error);
-  if (recusa.erro !== SEM_RESPOSTA && recusa.erro !== JA_EXISTE) return recusa;
-  // Ele pode ter nascido e só a resposta se perdido. Sem conferir, tentar de novo daria número repetido para sempre.
-  const { number, name, starts_on, ends_on } = termo;
-  const { data: nasceu } = await supabase
-    .from("college_terms")
-    .select("id")
-    .eq("number", number)
-    .eq("name", name.trim())
-    .eq("starts_on", starts_on)
-    .eq("ends_on", ends_on)
-    .maybeSingle();
-  return (nasceu as { id: string } | null)?.id ?? recusa;
+  return error ? falha(error) : (data as string);
 }
 
-export const excluirSemestre = (id: string, comProjeto: boolean) =>
-  apagarPelaFuncao("college_delete_term", { p_term_id: id, p_delete_project: comProjeto });
+/** O semestre que este rascunho criou, se está entre os lidos: as mesmas datas e as mesmas matérias. Nulo se não está. */
+export function semestreDoRascunho(lido: Faculdade, { materias, ...termo }: Rascunho): string | null {
+  const semestre = lido.semestres.find((s) => tem(s, { ...termo, name: termo.name.trim() }));
+  const dele = lido.materias.filter((m) => m.term_id === semestre?.id);
+  const iguais = dele.length === materias.length && dele.every((m, i) => tem(m, camposDaMateria(materias[i])));
+  return semestre && iguais ? semestre.id : null;
+}
+
+export const excluirSemestre = (id: string, comProjeto: boolean, projetoId: string | null) =>
+  apagarPelaFuncao("college_delete_term", { p_term_id: id, p_delete_project: comProjeto }, () =>
+    comProjeto && projetoId ? apagar("projects", projetoId) : null,
+  );
 
 /** Só o que a pessoa edita, do jeito que o banco aceita: sem espaço nas pontas, e campo vazio como nulo. */
 export function camposDaMateria({ id: _id, term_id: _termo, deliverable_id: _entregavel, ...campos }: Partial<Materia>): Partial<Materia> {
@@ -141,9 +153,28 @@ export function camposDaMateria({ id: _id, term_id: _termo, deliverable_id: _ent
   );
 }
 
-// Sem devolver a linha: o deliverable_id ainda viria nulo (o gatilho o preenche depois). Quem insere relê.
-export const inserirMateria = (termId: string, position: number, campos: Partial<Materia>) =>
-  conferir(supabase.from("college_courses").insert({ ...camposDaMateria(campos), term_id: termId, position }));
+/**
+ * O id vem pronto, o mesmo na nova tentativa: se a de antes gravou e só a resposta se perdeu, o banco recusa o id
+ * repetido, e basta deixar a linha com os campos de agora.
+ */
+async function criar(tabela: "college_courses" | "tasks", id: string, campos: object, soAoCriar: object = {}): Promise<Falha | null> {
+  const r = await conferir(supabase.from(tabela).insert({ ...campos, ...soAoCriar, id }));
+  return r?.erro === JA_EXISTE ? atualizar(tabela, id, campos) : r;
+}
+
+/**
+ * Devolve a matéria como ficou, já com o entregável (o gatilho o põe depois do insert). Se criou, mas não deu para ler,
+ * é a que foi mandada, com o entregável por saber (sem valor, que não é o mesmo que nulo).
+ */
+export async function inserirMateria(id: string, termId: string, position: number, dados: Partial<Materia>): Promise<Materia | null | Falha> {
+  const campos = camposDaMateria(dados);
+  const erro = await criar("college_courses", id, campos, { term_id: termId, position });
+  if (erro) return erro;
+  const { data, error } = await supabase.from("college_courses").select(DA_MATERIA).eq("id", id).maybeSingle();
+  if (!error) return data as Materia | null;
+  const vazia = { code: null, class_code: null, professor: null, room: null, links: [], absence_limit: null, result: "cursando" };
+  return { ...vazia, ...campos, id, term_id: termId, position } as Materia;
+}
 
 /** Cria o que falta em Tarefas. Devolve o id do projeto. */
 export async function ligarSemestre(termId: string): Promise<string | Falha> {
@@ -184,7 +215,9 @@ export async function desmarcarFaltas(aulas: Aula[]): Promise<Falha | null> {
 // ---------- Provas e entregas ----------
 
 type NovaTarefa = Pick<Entrega, "title" | "due_date" | "project_id" | "deliverable_id">;
-export const inserirTarefa = (t: NovaTarefa) => conferir(supabase.from("tasks").insert(t));
+export async function inserirTarefa(id: string, t: NovaTarefa): Promise<Entrega | Falha> {
+  return (await criar("tasks", id, t)) ?? { ...t, id, status: "a_fazer" };
+}
 
 /** Refaz o que falta em Tarefas e diz onde a tarefa da matéria entra agora. */
 export async function religar(termId: string, courseId: string): Promise<Pick<NovaTarefa, "project_id" | "deliverable_id"> | Falha> {
@@ -205,15 +238,33 @@ export type AvaliacaoParaSalvar = {
   data: string | null;
   tarefaId: string | null; // só na criação: a tarefa que passa a valer nota
 };
-export const salvarAvaliacao = (a: AvaliacaoParaSalvar) =>
-  conferir(
-    supabase.rpc("college_save_assessment", {
-      p_id: a.id, p_course_id: a.courseId, p_name: a.nome, p_kind: a.tipo, p_weight: a.peso, p_due_date: a.data, p_task_id: a.tarefaId,
-    }),
-  );
+export async function salvarAvaliacao(a: AvaliacaoParaSalvar): Promise<Avaliacao | Falha> {
+  const { data, error } = await supabase.rpc("college_save_assessment", {
+    p_id: a.id, p_course_id: a.courseId, p_name: a.nome, p_kind: a.tipo, p_weight: a.peso, p_due_date: a.data, p_task_id: a.tarefaId,
+  });
+  if (error) return falha(error);
+  const linha = data as Record<string, unknown>;
+  return Object.fromEntries(DA_AVALIACAO.split(", ").map((coluna) => [coluna, linha[coluna]])) as Avaliacao;
+}
 
-export const excluirAvaliacao = (id: string, comTarefa: boolean) =>
-  apagarPelaFuncao("college_delete_assessment", { p_id: id, p_delete_task: comTarefa });
+/** Os campos de uma avaliação como o banco os guarda (o peso tem duas casas). */
+export const camposDaAvaliacao = (a: AvaliacaoParaSalvar) =>
+  ({ course_id: a.courseId, name: a.nome.trim(), kind: a.tipo, weight: Number(a.peso.toFixed(2)), due_date: a.data });
+
+export async function acharAvaliacao(courseId: string, qual: (a: Avaliacao) => boolean): Promise<Avaliacao | null | Falha> {
+  const { data, error } = await semCopia(supabase.from("college_assessments").select(DA_AVALIACAO).eq("course_id", courseId));
+  if (error) return falha(error);
+  return (data as Avaliacao[]).find(qual) ?? null;
+}
+export async function acharTarefa(id: string): Promise<Entrega | null | Falha> {
+  const { data, error } = await semCopia(supabase.from("tasks").select(DA_TAREFA).eq("id", id)).maybeSingle();
+  return error ? falha(error) : (data as Entrega | null);
+}
+
+export const excluirAvaliacao = (id: string, comTarefa: boolean, tarefaId: string | null) =>
+  apagarPelaFuncao("college_delete_assessment", { p_id: id, p_delete_task: comTarefa }, () =>
+    comTarefa && tarefaId ? apagar("tasks", tarefaId) : null,
+  );
 
 // ---------- As páginas do Conhecimento ----------
 
@@ -261,12 +312,9 @@ export async function lerPaginas(courseId: string): Promise<PaginasLidas | Falha
 
 /** A página da aula daquele dia, feita aqui ou em outro aparelho. Com mais de uma, a primeira. */
 export async function acharAnotacao(courseId: string, dia: string): Promise<PaginaDaFea | null | Falha> {
-  const { data, error } = await supabase
-    .from("notes")
-    .select(COLUNAS_DA_PAGINA)
-    .eq("college_course_id", courseId)
-    .eq("class_day", dia)
-    .in("kind", ["nota", "conteudo"])
+  const { data, error } = await semCopia(
+    supabase.from("notes").select(COLUNAS_DA_PAGINA).eq("college_course_id", courseId).eq("class_day", dia).in("kind", ["nota", "conteudo"]),
+  )
     .order("created_at")
     .order("id")
     .limit(1);
@@ -275,16 +323,24 @@ export async function acharAnotacao(courseId: string, dia: string): Promise<Pagi
 
 const TENTATIVAS = 50;
 
-/** O título é único entre as páginas: repetido, ganha " (2)", " (3)"... */
-export async function criarAnotacao(courseId: string, titulo: string, dia: string | null): Promise<PaginaDaFea | Falha> {
+/**
+ * O título é único entre as páginas: repetido, ganha " (2)", " (3)"... O id vem pronto: sem resposta, ou se ele já
+ * existe (uma tentativa de antes gravou), a página é procurada por ele.
+ */
+export async function criarAnotacao(id: string, courseId: string, titulo: string, dia: string | null): Promise<PaginaDaFea | Falha> {
   for (let n = 1; ; n++) {
     const title = n === 1 ? titulo : `${titulo} (${n})`;
     const { data, error } = await supabase
       .from("notes")
-      .insert({ kind: "nota", title, college_course_id: courseId, class_day: dia })
+      .insert({ id, kind: "nota", title, college_course_id: courseId, class_day: dia })
       .select(COLUNAS_DA_PAGINA)
       .single();
     if (!error) return data as PaginaDaFea;
-    if (error.code !== JA_EXISTE || n === TENTATIVAS) return falha(error);
+    const recusa = falha(error);
+    if (recusa.erro !== JA_EXISTE && recusa.erro !== SEM_RESPOSTA) return recusa;
+    const { data: nasceu, error: naoLeu } = await semCopia(supabase.from("notes").select(COLUNAS_DA_PAGINA).eq("id", id)).maybeSingle();
+    if (naoLeu) return falha(naoLeu);
+    if (nasceu) return nasceu as PaginaDaFea;
+    if (recusa.erro === SEM_RESPOSTA || n === TENTATIVAS) return recusa;
   }
 }

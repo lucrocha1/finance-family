@@ -5,7 +5,7 @@ import { toast } from "@/components/ui/sonner";
 import { useAnotacoes } from "@/modules/faculdade/hooks/useAnotacoes";
 import { useSemestre, type AlvoDaEntrega, type DadosDaEntrega } from "@/modules/faculdade/hooks/useSemestre";
 import type { Rascunho } from "@/modules/faculdade/lib/montar";
-import { banco, type Linha, type Tabela } from "./faculdadeBancoFalso";
+import { banco, supabaseFalso, type Linha, type Tabela } from "./faculdadeBancoFalso";
 
 // Ler e gravar o semestre e as anotações, com o banco em memória. O que o banco faz sozinho (gatilhos, chaves,
 // funções) está em faculdadeBancoFalso.ts; o de verdade é testado em migrationFea.test.ts.
@@ -59,10 +59,12 @@ function semearSegundo() {
   banco.semear("tasks", { id: "t-custos", title: "P1 de Custos", project_id: "p2", deliverable_id: "d-custos" });
 }
 
+let contas = 0;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   agora(HOJE);
-  auth.user = { id: "eu" };
+  // Outra pessoa a cada teste: o app lembra, por conta, o semestre que acabou de começar.
+  auth.user = { id: `eu-${++contas}` };
   banco.zerar();
   vi.clearAllMocks();
 });
@@ -91,6 +93,10 @@ const entrega = (r: Tela, id: string) => r.result.current.entregas.find((t) => t
 const avaliacao = (r: Tela, id = "a-p1") => r.result.current.avaliacoes.find((a) => a.id === id);
 const materia = (r: Tela, id = "cont") => r.result.current.materias.find((m) => m.id === id);
 const alvos = () => banco.enviados.map((e) => e.alvo);
+const TABELAS_LIDAS = ["college_terms", "college_courses", "college_absences", "college_assessments", "projects", "tasks", "notes", "note_links"];
+/** Sem internet: nenhum pedido chega, nem as leituras. `rede()` traz ela de volta. */
+const cairALeitura = () => void (banco.naoChegar = { ...banco.naoChegar, ...Object.fromEntries(TABELAS_LIDAS.map((x) => [`${x}.select`, 99])) });
+const rede = () => void ((banco.naoChegar = {}), (banco.perder = {}));
 
 // ---------- ler ----------
 
@@ -126,6 +132,38 @@ describe("useSemestre: ler", () => {
     expect(r.result.current).toMatchObject({ erro: false, carregando: false, semestre: { id: "s1" } });
     expect(r.result.current.entregas).toHaveLength(2);
     expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("tentar de novo com a lista vazia: enquanto relê, está carregando, e não \"sem semestre\"", async () => {
+    const r = await montar();
+    banco.falhar["college_terms.select"] = "XX000";
+    await fazer(() => r.result.current.recarregar());
+    expect(r.result.current).toMatchObject({ erro: true, carregando: false });
+    const lenta = adiar();
+    banco.falhar = {};
+    banco.segurar = (alvo) => (alvo === "college_terms.select" ? lenta.promessa : undefined);
+    let releu!: Promise<void>;
+    await act(async () => {
+      releu = r.result.current.recarregar();
+    });
+    expect(r.result.current).toMatchObject({ erro: false, carregando: true, semestre: null });
+    lenta.soltar();
+    await fazer(() => releu);
+    expect(r.result.current).toMatchObject({ erro: false, carregando: false, semestre: null });
+  });
+
+  it("leitura que estoura é erro de leitura, não \"carregando\" para sempre, e deixa rastro", async () => {
+    const rastro = vi.spyOn(console, "error").mockImplementation(() => {});
+    const estouro = new Error("defeito");
+    vi.mocked(supabaseFalso.from).mockImplementationOnce(() => {
+      throw estouro;
+    });
+    const r = abrir();
+    await waitFor(() => expect(r.result.current).toMatchObject({ erro: true, carregando: false }));
+    expect(rastro).toHaveBeenCalledWith(estouro);
+    rastro.mockRestore();
+    await fazer(() => r.result.current.recarregar());
+    expect(r.result.current.erro).toBe(false);
   });
 
   it("traz as colunas dos tipos, na ordem das matérias, e a hora sem os segundos", async () => {
@@ -318,6 +356,99 @@ describe("useSemestre: começar, editar e excluir o semestre", () => {
     expect(toast.error).toHaveBeenCalledWith(ERRO);
   });
 
+  it("o número já é de outro semestre, começado em outro aparelho: relê e mostra o que existe", async () => {
+    const r = await montar();
+    banco.inserir("college_terms", { ...S1, project_id: null });
+    expect(await fazer(() => r.result.current.comecar({ ...RASCUNHO, name: "Outro" }))).toBeNull();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(r.result.current.semestre?.id).toBe("s1"));
+  });
+
+  const deOutroAparelho = (materias = RASCUNHO.materias) => {
+    const { days_off, number, name, starts_on, ends_on } = RASCUNHO;
+    banco.inserir("college_terms", { id: "s1", number, name, starts_on, ends_on, days_off });
+    materias.forEach((m, position) => banco.inserir("college_courses", { ...m, term_id: "s1", position }));
+  };
+
+  it("um semestre igual, de outro aparelho, sem resposta perdida aqui: é recusa", async () => {
+    const r = await montar();
+    deOutroAparelho();
+    expect(await fazer(() => r.result.current.comecar(RASCUNHO))).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(ERRO);
+    await waitFor(() => expect(r.result.current.semestre?.id).toBe("s1"));
+  });
+
+  it("sem resposta, e o semestre que existe tem outras matérias: não é ele", async () => {
+    const r = await montar();
+    deOutroAparelho([{ ...RASCUNHO.materias[0], class_code: "21" }]);
+    banco.naoChegar["rpc.college_start_term"] = 1;
+    expect(await fazer(() => r.result.current.comecar(RASCUNHO))).toBeNull();
+    expect(await fazer(() => r.result.current.comecar(RASCUNHO)), "agora com 23505").toBeNull();
+    expect(toast.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("começou, e nem a releitura respondeu: tentar de novo acha o que nasceu", async () => {
+    const r = await montar();
+    banco.perder["rpc.college_start_term"] = 1;
+    cairALeitura();
+    expect(await fazer(() => r.result.current.comecar(RASCUNHO))).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(ERRO);
+    rede();
+    expect(await fazer(() => r.result.current.comecar(RASCUNHO))).toBe(banco.linhas.college_terms[0].id);
+    expect(banco.linhas.college_terms).toHaveLength(1);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("começou, e a releitura veio velha: é erro, aqui e na tela seguinte, até uma leitura trazer o semestre", async () => {
+    const r = await montar();
+    banco.redeLenta = true;
+    const id = await fazer(() => r.result.current.comecar(RASCUNHO));
+    expect(id).toBe(banco.linhas.college_terms[0].id);
+    expect(r.result.current).toMatchObject({ erro: true, carregando: false });
+    r.unmount();
+
+    const seguinte = await montar();
+    expect(seguinte.result.current).toMatchObject({ erro: true, semestre: null });
+    banco.redeLenta = false;
+    await fazer(() => seguinte.result.current.recarregar());
+    expect(seguinte.result.current).toMatchObject({ erro: false, semestre: { id } });
+    // Daí em diante, se ele for excluído em outro aparelho, a lista vazia é verdade.
+    banco.apagar("college_terms", String(id));
+    await fazer(() => seguinte.result.current.recarregar());
+    expect(seguinte.result.current).toMatchObject({ erro: false, semestre: null });
+  });
+
+  it("começou o segundo, e a releitura veio velha: não fica no primeiro como se nada fosse", async () => {
+    semearSemestre();
+    const r = await montar();
+    banco.redeLenta = true;
+    await fazer(() => r.result.current.comecar({ ...RASCUNHO, number: 2, name: "Outro" }));
+    expect(r.result.current).toMatchObject({ erro: true, carregando: false });
+    banco.redeLenta = false;
+    await fazer(() => r.result.current.recarregar());
+    expect(r.result.current).toMatchObject({ erro: false, semestre: { id: "s1" } });
+    expect(r.result.current.semestres).toHaveLength(2);
+  });
+
+  it("o semestre que a leitura nunca trouxe, excluído em outro aparelho, não vira erro para sempre", async () => {
+    const r = await montar();
+    banco.redeLenta = true;
+    const id = await fazer(() => r.result.current.comecar(RASCUNHO));
+    r.unmount();
+    banco.redeLenta = false;
+    banco.apagar("college_terms", String(id));
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    expect((await montar()).result.current).toMatchObject({ erro: false, semestre: null });
+  });
+
+  it("excluir o semestre que a leitura não trouxe também o esquece", async () => {
+    const r = await montar();
+    await fazer(() => r.result.current.comecar(RASCUNHO));
+    expect(await fazer(() => r.result.current.excluirSemestre(true))).toBe(true);
+    expect(r.result.current).toMatchObject({ erro: false, semestre: null });
+    expect((await montar()).result.current).toMatchObject({ erro: false, semestre: null });
+  });
+
   it("começou, mas não deu para reler: é erro, nunca \"você ainda não tem semestre\"", async () => {
     const r = await montar();
     banco.falhar["college_terms.select"] = "XX000";
@@ -346,6 +477,18 @@ describe("useSemestre: começar, editar e excluir o semestre", () => {
       expect(banco.linhas.projects.map((p) => p.id)).toEqual(comProjeto ? ["p2"] : ["p1", "p2"]);
       expect(banco.linhas.notes).toMatchObject([{ id: "n1", college_course_id: null }]);
     }
+  });
+
+  it("já excluído em outro aparelho, que deixou o projeto: vai o projeto se ele pediu", async () => {
+    for (const comProjeto of [false, true]) {
+      banco.zerar();
+      semearSemestre();
+      const r = await montar();
+      banco.apagar("college_terms", "s1");
+      expect(await fazer(() => r.result.current.excluirSemestre(comProjeto))).toBe(true);
+      expect(banco.linhas.projects.map((p) => p.id)).toEqual(comProjeto ? [] : ["p1"]);
+    }
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("excluir o que já foi excluído em outro aparelho dá certo", async () => {
@@ -378,6 +521,49 @@ describe("useSemestre: matérias", () => {
     expect(nova.name).toBe("Jiu-jitsu");
     expect(banco.achar("deliverables", nova.deliverable_id)?.name).toBe("Jiu-jitsu");
     expect(r.result.current.projeto).toBe("ok");
+  });
+
+  describe("criar com a resposta perdida", () => {
+    const novas = () => banco.linhas.college_courses.filter((c) => c.id !== "cont" && c.id !== "comp");
+    const criar = (r: Tela, extra = {}) => fazer(() => r.result.current.criarMateria({ ...NOVA, ...extra }));
+    /** Gravou, a resposta se perdeu e nem a releitura respondeu. */
+    const perder = async () => {
+      semearSemestre();
+      const r = await montar();
+      banco.perder["college_courses.insert"] = 1;
+      cairALeitura();
+      expect(await criar(r)).toBe(false);
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      rede();
+      return r;
+    };
+
+    it("tentar de novo não cria outra", async () => {
+      const r = await perder();
+      expect(await criar(r)).toBe(true);
+      expect(novas()).toHaveLength(1);
+      expect(r.result.current.materias.map((m) => m.short_name)).toEqual(["Contabilidade", "Computação", "Jiu-jitsu"]);
+      expect(toast.error).toHaveBeenCalledTimes(1);
+    });
+
+    it("corrigiu algo antes de tentar de novo: vale o texto novo, na mesma matéria", async () => {
+      const r = await perder();
+      expect(await criar(r, { room: "Sala 3" })).toBe(true);
+      expect(novas()).toMatchObject([{ name: "Jiu-jitsu", room: "Sala 3" }]);
+    });
+
+    it("desistiu dela e criou outra: a primeira não é trocada pela segunda", async () => {
+      const r = await perder();
+      expect(await criar(r, { name: "Natação", short_name: "Natação" })).toBe(true);
+      expect(novas().map((c) => c.name)).toEqual(["Jiu-jitsu", "Natação"]);
+    });
+
+    it("a primeira já apareceu na tela: outra com o mesmo nome é outra", async () => {
+      const r = await perder();
+      await fazer(() => r.result.current.recarregar());
+      expect(await criar(r, { room: "Sala 3" })).toBe(true);
+      expect(novas()).toHaveLength(2);
+    });
   });
 
   it("a primeira matéria de um semestre vazio fica na posição 0", async () => {
@@ -437,6 +623,39 @@ describe("useSemestre: matérias", () => {
     expect(toast.error).toHaveBeenCalledWith(ERRO);
     expect(banco.achar("college_courses", "comp")?.result).toBe("trancada");
     expect(materia(r, "comp")?.result).toBe("trancada");
+  });
+
+  describe("destrancar com a rede caindo no meio", () => {
+    const preparar = async () => {
+      semearSemestre();
+      banco.mudar("college_courses", "comp", { result: "trancada" });
+      banco.semear("college_assessments", { id: "a-comp", course_id: "comp", name: "Prova", kind: "prova", weight: 50, due_date: "2027-05-20" });
+      return montar();
+    };
+    const destrancar = (r: Tela) => fazer(() => r.result.current.editarMateria("comp", { result: "cursando" }));
+
+    it.each(["college_courses.update", "rpc.college_link_term"])("perdeu a resposta de %s: termina destrancada e ligada, sem aviso", async (alvo) => {
+      const r = await preparar();
+      banco.perder[alvo] = 1;
+      expect(await destrancar(r)).toBe(true);
+      expect(materia(r, "comp")?.result).toBe("cursando");
+      expect(entrega(r, avaliacao(r, "a-comp")!.task_id!)).toMatchObject({ title: "Prova" });
+      expect(banco.enviadosPara("rpc.college_link_term").length).toBeLessThanOrEqual(2);
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("não ligou, e a volta também não chegou: a tela diz o que está no banco", async () => {
+      const r = await preparar();
+      banco.naoChegar["rpc.college_link_term"] = 9;
+      // Só a volta se perde: a rede cai depois da primeira gravação.
+      banco.segurar = (alvo) => void (alvo === "college_courses.update" && (banco.naoChegar[alvo] = 9));
+      expect(await destrancar(r)).toBe(false);
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(banco.achar("college_courses", "comp")?.result).toBe("cursando");
+      expect(materia(r, "comp")?.result).toBe("cursando");
+      expect(avaliacao(r, "a-comp")?.task_id).toBeNull();
+      expect(banco.enviadosPara("rpc.college_link_term"), "repete uma vez só").toHaveLength(2);
+    });
   });
 
   it("excluir apaga faltas e notas, e deixa as tarefas e as páginas", async () => {
@@ -593,6 +812,7 @@ describe("useSemestre: faltas", () => {
   it("sem internet, marcar e desfazer não deixam na tela uma falta que não gravou", async () => {
     const r = await montar();
     banco.naoChegar = { "college_absences.upsert": 1, "college_absences.delete": 1 };
+    cairALeitura();
     let marcou!: Promise<boolean>;
     let desfez!: Promise<boolean>;
     act(() => {
@@ -633,14 +853,14 @@ describe("useSemestre: faltas", () => {
     await act(async () => {
       releu = r.result.current.recarregar();
     });
+    banco.naoChegar["college_absences.upsert"] = 1;
     act(() => {
       marcou = r.result.current.marcarFaltas(HOJE, NOITE);
     });
     leitura.soltar();
     await fazer(() => releu);
     expect(faltasDa(r)).toEqual(FALTAS_DA_NOITE);
-    // E, se ela não gravar, some.
-    banco.perder["college_absences.upsert"] = 1;
+    // E, como ela não gravou, some.
     gravacao.soltar();
     expect(await fazer(() => marcou)).toBe(false);
     expect(r.result.current.faltas).toEqual([]);
@@ -764,6 +984,25 @@ describe("useSemestre: salvar uma entrega", () => {
     expect(banco.enviados).toEqual([]);
   });
 
+  it("deixou de valer nota, e a resposta se perdeu depois de a avaliação sair: a tarefa fica com o nome novo", async () => {
+    const r = await montar();
+    banco.perder["rpc.college_delete_assessment"] = 1;
+    expect(await salvar(r, { courseId: "cont", nome: "Simulado", data: "2027-05-03", nota: null }, { avaliacaoId: "a-p1" })).toBe(true);
+    expect(r.result.current.avaliacoes).toEqual([]);
+    expect(entrega(r, "t-p1")).toMatchObject({ title: "Simulado", due_date: "2027-05-03" });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("deixou de valer nota, não gravou e a volta também se perdeu: a tela diz o que está no banco", async () => {
+    const r = await montar();
+    banco.naoChegar["rpc.college_delete_assessment"] = 9;
+    banco.segurar = (alvo) => void (alvo === "tasks.update" && (banco.naoChegar[alvo] = 9));
+    expect(await salvar(r, { courseId: "cont", nome: "Simulado", data: "2027-05-03", nota: null }, { avaliacaoId: "a-p1" })).toBe(false);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(entrega(r, "t-p1")).toMatchObject({ title: "Simulado", due_date: "2027-05-03" });
+    expect(avaliacao(r)).toMatchObject({ weight: 40, due_date: "2027-05-03" });
+  });
+
   it("avaliação excluída em outra aba: salvar de novo não cria outra no lugar", async () => {
     const r = await montar();
     banco.apagar("college_assessments", "a-p1");
@@ -853,6 +1092,214 @@ describe("useSemestre: salvar uma entrega", () => {
   });
 });
 
+describe("useSemestre: criar uma entrega com a resposta perdida", () => {
+  beforeEach(semearSemestre);
+  const salvar = (r: Tela, d: DadosDaEntrega) => fazer(() => r.result.current.salvarEntrega(d, {}));
+  const tarefas = () => banco.linhas.tasks.filter((x) => x.id !== "t-p1" && x.id !== "t-lista").map((x) => x.title);
+  const provas = () => banco.linhas.college_assessments.filter((a) => a.id !== "a-p1");
+  const perder = async (d: DadosDaEntrega) => {
+    const r = await montar();
+    banco.perder = { "tasks.insert": 1, "rpc.college_save_assessment": 1 };
+    cairALeitura();
+    expect(await salvar(r, d)).toBe(false);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(ERRO);
+    rede();
+    return r;
+  };
+
+  it("sem nota: tentar de novo não cria outra tarefa", async () => {
+    const r = await perder(LEITURA);
+    expect(await salvar(r, LEITURA)).toBe(true);
+    expect(tarefas()).toEqual(["Ler o capítulo 2"]);
+    expect(r.result.current.entregas.map((x) => x.title)).toEqual(["P1", "Lista 2", "Ler o capítulo 2"]);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("prova: tentar de novo não cria outra, que pesaria duas vezes na média", async () => {
+    const r = await perder(PROVA);
+    expect(await salvar(r, PROVA)).toBe(true);
+    expect(provas()).toMatchObject([{ name: "P2", weight: 60 }]);
+    expect(tarefas()).toEqual(["P2"]);
+    expect(r.result.current.avaliacoes.map((a) => a.name)).toEqual(["P1", "P2"]);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("prova: a rede cai de novo na segunda tentativa, já com outro peso, e a terceira ainda acha a mesma", async () => {
+    const r = await perder(PROVA);
+    const outroPeso: DadosDaEntrega = { ...PROVA, nota: { tipo: "prova", peso: 55 } };
+    banco.perder["rpc.college_save_assessment"] = 1;
+    // A procura responde; a gravação e a releitura, não.
+    banco.segurar = (alvo) => void (alvo === "rpc.college_save_assessment" && cairALeitura());
+    expect(await salvar(r, outroPeso)).toBe(false);
+    banco.segurar = null;
+    rede();
+    expect(await salvar(r, outroPeso)).toBe(true);
+    expect(provas()).toMatchObject([{ name: "P2", weight: 55 }]);
+  });
+
+  it("corrigiu a data antes de tentar de novo: vale a nova, na mesma entrega", async () => {
+    for (const d of [LEITURA, PROVA]) {
+      banco.zerar();
+      vi.clearAllMocks();
+      semearSemestre();
+      const r = await perder(d);
+      expect(await salvar(r, { ...d, data: "2027-06-15" })).toBe(true);
+      expect(banco.linhas.tasks.slice(2)).toMatchObject([{ title: d.nome.trim(), due_date: "2027-06-15" }]);
+      expect(provas()).toHaveLength(d.nota ? 1 : 0);
+    }
+  });
+
+  it("ligou \"Vale nota\" antes de tentar de novo: a tarefa que nasceu passa a valer", async () => {
+    const r = await perder(LEITURA);
+    expect(await salvar(r, { ...LEITURA, nota: { tipo: "trabalho", peso: 10 } })).toBe(true);
+    expect(tarefas()).toEqual(["Ler o capítulo 2"]);
+    expect(provas()).toMatchObject([{ name: "Ler o capítulo 2", weight: 10, task_id: banco.linhas.tasks[2].id }]);
+  });
+
+  it("desistiu dela e criou outra: a primeira fica, e não vira a segunda", async () => {
+    for (const d of [LEITURA, PROVA]) {
+      banco.zerar();
+      vi.clearAllMocks();
+      semearSemestre();
+      const r = await perder(d);
+      expect(await salvar(r, { ...d, nome: "Outra" })).toBe(true);
+      expect(tarefas()).toEqual([d.nome.trim(), "Outra"]);
+    }
+  });
+
+  it("a primeira já apareceu na tela: outra com o mesmo nome e outra data é outra", async () => {
+    const r = await perder(LEITURA);
+    await fazer(() => r.result.current.recarregar());
+    expect(await salvar(r, { ...LEITURA, data: "2027-06-15" })).toBe(true);
+    expect(tarefas()).toEqual(["Ler o capítulo 2", "Ler o capítulo 2"]);
+  });
+
+  it("não chegou no banco: tentar de novo cria uma", async () => {
+    for (const d of [LEITURA, PROVA]) {
+      banco.zerar();
+      vi.clearAllMocks();
+      semearSemestre();
+      const r = await montar();
+      banco.naoChegar = { "tasks.insert": 1, "rpc.college_save_assessment": 1 };
+      expect(await salvar(r, d)).toBe(false);
+      expect(await salvar(r, d)).toBe(true);
+      expect(tarefas()).toEqual([d.nome.trim()]);
+    }
+  });
+
+  it("uma prova igual que já estava na tela não se passa pela nova, que não gravou", async () => {
+    const r = await montar();
+    const igual: DadosDaEntrega = { courseId: "cont", nome: "P1", data: "2027-04-28", nota: { tipo: "prova", peso: 40 } };
+    banco.naoChegar["rpc.college_save_assessment"] = 1;
+    expect(await salvar(r, igual)).toBe(false);
+    expect(await salvar(r, igual)).toBe(true);
+    expect(provas()).toHaveLength(1);
+  });
+
+  it("nem a procura respondeu: avisa e não arrisca criar", async () => {
+    const r = await perder(PROVA);
+    cairALeitura();
+    banco.enviados = [];
+    expect(await salvar(r, PROVA)).toBe(false);
+    expect(banco.enviados).toEqual([]);
+    expect(toast.error).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useSemestre: a releitura velha não tira o que acabou de nascer", () => {
+  beforeEach(semearSemestre);
+  const tela = ({ materias, avaliacoes, entregas, projeto, erro }: ReturnType<typeof useSemestre>) => ({ materias, avaliacoes, entregas, projeto, erro });
+
+  it.each<[string, (h: ReturnType<typeof useSemestre>) => Promise<boolean>, (h: ReturnType<typeof useSemestre>) => unknown[]]>([
+    ["entrega", (h) => h.salvarEntrega(LEITURA, {}), (h) => h.entregas.filter((x) => x.title === "Ler o capítulo 2")],
+    ["prova", (h) => h.salvarEntrega(PROVA, {}), (h) => [...h.avaliacoes.filter((a) => a.name === "P2"), ...h.entregas.filter((x) => x.title === "P2")]],
+    ["matéria", (h) => h.criarMateria(NOVA), (h) => h.materias.filter((m) => m.name === "Jiu-jitsu")],
+  ])("%s", async (nome, criar, achar) => {
+    const r = await montar();
+    banco.redeLenta = true;
+    expect(await fazer(() => criar(r.result.current))).toBe(true);
+    const velha = tela(r.result.current);
+    expect(achar(r.result.current)).toHaveLength(nome === "prova" ? 2 : 1);
+    await fazer(() => r.result.current.recarregar());
+    expect(tela(r.result.current), "outra leitura velha").toEqual(velha);
+
+    banco.redeLenta = false;
+    await fazer(() => r.result.current.recarregar());
+    expect(tela(r.result.current), "a linha era a do banco, e não dobra").toEqual(velha);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  // A resposta da primeira se perdeu, e a tela só soube dela ao tentar de novo.
+  it.each<[string, DadosDaEntrega, DadosDaEntrega]>([
+    ["a entrega", LEITURA, LEITURA],
+    ["a entrega, com outra data", LEITURA, { ...LEITURA, data: "2027-06-15" }],
+    ["a entrega, agora com nota", LEITURA, { ...LEITURA, nota: { tipo: "trabalho", peso: 10 } }],
+    ["a prova", PROVA, PROVA],
+    ["a prova, com outro peso e outra data", PROVA, { ...PROVA, data: "2027-06-15", nota: { tipo: "prova", peso: 55 } }],
+    ["a prova, agora sem nota", PROVA, { ...PROVA, nota: null }],
+  ])("%s achada na segunda tentativa", async (_nome, primeira, segunda) => {
+    const r = await montar();
+    banco.perder = { "tasks.insert": 1, "rpc.college_save_assessment": 1 };
+    cairALeitura();
+    expect(await fazer(() => r.result.current.salvarEntrega(primeira, {}))).toBe(false);
+    rede();
+
+    banco.redeLenta = true;
+    expect(await fazer(() => r.result.current.salvarEntrega(segunda, {}))).toBe(true);
+    const velha = tela(r.result.current);
+    expect(velha.entregas).toHaveLength(3);
+    expect(velha.avaliacoes).toHaveLength(segunda.nota ? 2 : 1);
+    banco.redeLenta = false;
+    await fazer(() => r.result.current.recarregar());
+    expect(tela(r.result.current)).toEqual(velha);
+  });
+
+  it("a matéria criada logo antes de a rede cair fica como foi mandada, sem acusar o projeto", async () => {
+    const r = await montar();
+    banco.redeLenta = true;
+    cairALeitura();
+    expect(await fazer(() => r.result.current.criarMateria(NOVA))).toBe(true);
+    expect(r.result.current).toMatchObject({ erro: false, projeto: "ok" });
+    const { deliverable_id: _porSaber, ...mandada } = r.result.current.materias[2];
+    banco.redeLenta = false;
+    rede();
+    await fazer(() => r.result.current.recarregar());
+    expect(r.result.current.materias).toHaveLength(3);
+    expect(r.result.current.materias[2]).toMatchObject(mandada);
+  });
+
+  it("criada e excluída com a rede lenta: a leitura seguinte não a traz de volta", async () => {
+    const r = await montar();
+    banco.redeLenta = true;
+    await fazer(() => r.result.current.salvarEntrega(LEITURA, {}));
+    await fazer(() => r.result.current.criarMateria(NOVA));
+    const [t, m] = [r.result.current.entregas.at(-1)!, r.result.current.materias.at(-1)!];
+    expect(await fazer(() => r.result.current.excluirEntrega({ tarefaId: t.id }, true))).toBe(true);
+    expect(await fazer(() => r.result.current.excluirMateria(m.id))).toBe(true);
+    banco.redeLenta = false;
+    await fazer(() => r.result.current.recarregar());
+    expect(r.result.current.entregas.map((x) => x.id)).toEqual(["t-p1", "t-lista"]);
+    expect(r.result.current.materias.map((x) => x.id)).toEqual(["cont", "comp"]);
+  });
+
+  it("a entrega de um semestre não aparece no outro", async () => {
+    semearSegundo();
+    const r = await montar({ termId: "s1" });
+    const lenta = adiar();
+    banco.segurar = (alvo) => (alvo === "tasks.insert" ? lenta.promessa : undefined);
+    let fim!: Promise<boolean>;
+    act(() => {
+      fim = r.result.current.salvarEntrega(LEITURA, {});
+    });
+    r.rerender({ termId: "s2" });
+    await waitFor(() => expect(r.result.current.carregando).toBe(false));
+    lenta.soltar();
+    expect(await fazer(() => fim)).toBe(true);
+    expect(r.result.current.entregas.map((x) => x.id)).toEqual(["t-custos"]);
+  });
+});
+
 describe("useSemestre: excluir, dar nota e concluir", () => {
   beforeEach(semearSemestre);
 
@@ -878,6 +1325,15 @@ describe("useSemestre: excluir, dar nota e concluir", () => {
       expect(r.result.current.avaliacoes).toEqual([]);
     }
     expect(entrega(r, "t-p1"), "ele pediu para deixar a tarefa").toBeDefined();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("já excluída em outra aba, que deixou a tarefa: vai a tarefa se ele pediu", async () => {
+    const r = await montar();
+    banco.apagar("college_assessments", "a-p1");
+    expect(await fazer(() => r.result.current.excluirEntrega({ avaliacaoId: "a-p1" }, true))).toBe(true);
+    expect(banco.achar("tasks", "t-p1")).toBeUndefined();
+    expect(entrega(r, "t-p1")).toBeUndefined();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -1023,7 +1479,7 @@ const ACOES: [string, string, (h: Semestre_) => Promise<unknown>, (() => void)?]
   ["lancarNota", "college_assessments.update", (h) => h.lancarNota("a-p1", 7)],
   ["concluirEntrega", "tasks.update", (h) => h.concluirEntrega("t-lista", true)],
   ["voltarAValer", "tasks.update", (h) => h.voltarAValer("t-lista"), () => banco.mudar("tasks", "t-lista", { status: "cancelado" })],
-  ["ligarATarefas", "rpc.college_link_term", (h) => h.ligarATarefas()],
+  ["ligarATarefas", "rpc.college_link_term", (h) => h.ligarATarefas(), () => banco.apagar("projects", "p1")],
   ["retomarProjeto", "projects.update", (h) => h.retomarProjeto(), () => banco.mudar("projects", "p1", { status: "pausado" })],
 ];
 const oQueMostra = ({ semestres, semestre, materias, faltas, avaliacoes, entregas, projeto, erro, carregando }: Semestre_) => ({
@@ -1037,8 +1493,12 @@ describe.each(ACOES)("%s", (_nome, alvo, chamar, antes) => {
     antes?.();
   });
 
-  // Sem internet a tela não tem como reler: quem devolve o que havia é o próprio desfazer.
-  it.each([["recusada", () => void (banco.falhar[alvo] = "XX000")], ["sem internet", () => void (banco.naoChegar[alvo] = 1)]])(
+  // Na última a tela não tem como reler: quem devolve o que havia é o próprio desfazer.
+  it.each([
+    ["recusada", () => void (banco.falhar[alvo] = "XX000")],
+    ["não chegou", () => void (banco.naoChegar[alvo] = 9)],
+    ["sem internet nem para reler", () => (void (banco.naoChegar[alvo] = 9), cairALeitura())],
+  ])(
     "%s: a tela volta ao que era, avisa uma vez, e nada muda no banco",
     async (_motivo, quebrar) => {
       const r = await montar();
@@ -1052,6 +1512,26 @@ describe.each(ACOES)("%s", (_nome, alvo, chamar, antes) => {
       expect(toast.error).toHaveBeenCalledWith(ERRO);
     },
   );
+
+  it("gravou, e só a resposta se perdeu: relê, vê que gravou e não avisa que falhou", async () => {
+    const r = await montar();
+    banco.perder[alvo] = 1;
+    expect(await fazer(() => chamar(r.result.current))).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(oQueMostra(r.result.current)).toEqual(oQueMostra((await montar()).result.current));
+  });
+
+  it("gravou, a resposta se perdeu e ele já saiu da tela: também não avisa que falhou", async () => {
+    const r = await montar();
+    banco.perder[alvo] = 1;
+    let fim!: Promise<unknown>;
+    act(() => {
+      fim = chamar(r.result.current);
+    });
+    r.unmount();
+    expect(await fim).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
 
   it("dois toques rápidos gravam uma vez", async () => {
     const r = await montar();
@@ -1110,6 +1590,29 @@ describe("useSemestre: a tela atrasada", () => {
     await waitFor(() => expect(r.result.current.projeto).toBe(tabela === "projects" ? "apagado" : "ok"));
   });
 
+  it("apagada em outra aba, e a resposta se perdeu: não finge que gravou", async () => {
+    const r = await montar();
+    banco.apagar("college_assessments", "a-p1");
+    banco.naoChegar["college_assessments.update"] = 1;
+    expect(await fazer(() => r.result.current.lancarNota("a-p1", 7))).toBe(false);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(avaliacao(r)).toBeUndefined();
+  });
+
+  it("gravação que estoura: avisa, volta ao que era e deixa rastro", async () => {
+    const r = await montar();
+    const rastro = vi.spyOn(console, "error").mockImplementation(() => {});
+    const estouro = new Error("defeito");
+    vi.mocked(supabaseFalso.from).mockImplementationOnce(() => {
+      throw estouro;
+    });
+    expect(await fazer(() => r.result.current.lancarNota("a-p1", 7))).toBe(false);
+    expect(rastro).toHaveBeenCalledWith(estouro);
+    rastro.mockRestore();
+    expect(toast.error).toHaveBeenCalledWith(ERRO);
+    expect(avaliacao(r)?.grade).toBeNull();
+  });
+
   it("gravou, mas não deu para reler: fica na tela e diz que está desatualizada", async () => {
     const r = await montar();
     banco.falhar["tasks.select"] = "XX000";
@@ -1147,7 +1650,11 @@ describe("useAnotacoes", () => {
     await waitFor(() => expect(r.result.current.carregando).toBe(false));
     return r;
   };
-  const criadas = () => banco.enviadosPara("notes.insert").map((e) => e.corpo as Linha);
+  const criadas = () =>
+    banco.enviadosPara("notes.insert").map(({ corpo }) => {
+      const { id: _id, ...campos } = corpo as Linha;
+      return campos;
+    });
 
   beforeEach(() => {
     semearSemestre();
@@ -1296,6 +1803,54 @@ describe("useAnotacoes", () => {
     expect(criadas()).toEqual([{ kind: "nota", title: "Contabilidade 16/04/2027", college_course_id: "cont", class_day: null }]);
     const outra = await fazer(() => r.result.current.anotar(null));
     expect(outra!.id).not.toBe(uma!.id);
+  });
+
+  it.each([["com o dia", HOJE], ["fora do dia de aula", null]])("%s, a página nasceu e a resposta se perdeu: abre ela, sem criar outra", async (_caso, dia) => {
+    const r = await montarNotas();
+    banco.perder["notes.insert"] = 1;
+    const uma = await fazer(() => r.result.current.anotar(dia));
+    expect(uma).toEqual({ id: banco.linhas.notes.at(-1)!.id, nova: true });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(r.result.current.anotacoes.map((a) => a.id)).toContain(uma!.id);
+
+    // Nem a procura respondeu: tentar de novo acha a mesma.
+    agora("2027-04-28");
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(r.result.current.carregando).toBe(false));
+    const outroDia = dia && "2027-04-28";
+    banco.perder["notes.insert"] = 1;
+    banco.segurar = (alvo) => void (alvo === "notes.insert" && cairALeitura());
+    expect(await fazer(() => r.result.current.anotar(outroDia))).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(ERRO);
+    const total = banco.linhas.notes.length;
+    banco.segurar = null;
+    rede();
+    expect(await fazer(() => r.result.current.anotar(outroDia))).toMatchObject({ id: banco.linhas.notes.at(-1)!.id });
+    expect(banco.linhas.notes).toHaveLength(total);
+  });
+
+  it("a página do dia é procurada no banco mesmo com a rede lenta", async () => {
+    const r = await montarNotas();
+    const primeira = await fazer(() => r.result.current.anotar(HOJE));
+    banco.apagar("notes", primeira!.id);
+    banco.semear("notes", { id: "do-outro", kind: "nota", title: "Aula de hoje", college_course_id: "cont", class_day: HOJE });
+    banco.redeLenta = true;
+    expect(await fazer(() => r.result.current.anotar(HOJE))).toEqual({ id: "do-outro", nova: false });
+  });
+
+  it("uma leitura que saiu antes de a página nascer não a tira da lista", async () => {
+    const r = await montarNotas();
+    const lenta = adiar();
+    banco.segurar = (alvo) => (alvo === "notes.select" ? lenta.promessa : undefined);
+    let releu!: Promise<void>;
+    await act(async () => {
+      releu = r.result.current.recarregar();
+    });
+    banco.segurar = null;
+    const nova = await fazer(() => r.result.current.anotar(HOJE));
+    lenta.soltar();
+    await fazer(() => releu);
+    expect(r.result.current.anotacoes[0].id).toBe(nova!.id);
   });
 
   it("não criou: nulo e o aviso, sem tentar outros títulos", async () => {

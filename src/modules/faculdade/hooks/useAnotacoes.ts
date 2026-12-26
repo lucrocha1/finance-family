@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { format } from "date-fns";
 
 import { toast } from "@/components/ui/sonner";
@@ -38,7 +38,7 @@ export function useAnotacoes(materia: Pick<Materia, "id" | "short_name"> | null)
   const { dados, naoLeu, recarregar, gravar, salvar, acao } = useDadosDoBanco(VAZIO, buscar, `${courseId}`);
 
   const pronto = dados.courseId === courseId;
-  const erro = naoLeu && !pronto;
+  const erro = !!naoLeu && !naoLeu.tentando && !pronto;
 
   const daTela = useMemo(() => {
     if (!courseId || dados.courseId !== courseId) return { anotacoes: [], livros: [], livrosParaEscolher: [] };
@@ -63,10 +63,16 @@ export function useAnotacoes(materia: Pick<Materia, "id" | "short_name"> | null)
     };
   }, [dados, courseId]);
 
+  // O id da página que não deu para criar: ela pode ter nascido sem a resposta chegar.
+  const naoCriadas = useRef(new Map<string, string>());
   /** Com o dia, abre a página daquela aula, se já houver; sem ele, sempre cria. */
   const anotar = (dia: string | null) =>
     acao<{ id: string; nova: boolean } | null>("anotar", [courseId, dia], null, async () => {
       if (!materia) return null;
+      const titulo = tituloDaAnotacao(materia.short_name, dia ?? hoje);
+      const chave = JSON.stringify([courseId, dia, titulo]);
+      const id = naoCriadas.current.get(chave) ?? crypto.randomUUID();
+      naoCriadas.current.set(chave, id);
       let nova = false;
       let pagina: PaginaDaFea | null = null;
       const r = await gravar(
@@ -74,18 +80,18 @@ export function useAnotacoes(materia: Pick<Materia, "id" | "short_name"> | null)
           // No banco, e não na lista da tela: ela pode ter nascido em outro aparelho.
           const jaTem = dia ? await banco.acharAnotacao(materia.id, dia) : null;
           if (falhou(jaTem)) return jaTem;
-          nova = !jaTem;
-          const achada = jaTem ?? (await banco.criarAnotacao(materia.id, tituloDaAnotacao(materia.short_name, dia ?? hoje), dia));
+          nova = !jaTem || jaTem.id === id;
+          const achada = jaTem ?? (await banco.criarAnotacao(id, materia.id, titulo, dia));
           if (!falhou(achada)) pagina = achada;
           return achada;
         },
-        // Antes de gravar ainda não há página; depois, ela entra na lista sem precisar reler.
-        (d) => (pagina && !d.paginas.some((p) => p.id === pagina!.id) ? { ...d, paginas: [...d.paginas, pagina] } : d),
+        { novas: () => (pagina ? [["paginas", pagina]] : []) },
       );
       if (falhou(r)) {
         toast.error(ERRO);
         return null;
       }
+      naoCriadas.current.delete(chave);
       return { id: r.id, nova };
     });
 
@@ -93,7 +99,8 @@ export function useAnotacoes(materia: Pick<Materia, "id" | "short_name"> | null)
     acao("marcarLivro", [id, college_course_id], false, () =>
       salvar(
         () => banco.atualizar("notes", id, { college_course_id }),
-        (d) => ({ ...d, paginas: d.paginas.map((p) => (p.id === id ? { ...p, college_course_id } : p)) }),
+        (d) => d.paginas.some((p) => p.id === id && p.college_course_id === college_course_id),
+        { mudanca: (d) => ({ ...d, paginas: d.paginas.map((p) => (p.id === id ? { ...p, college_course_id } : p)) }) },
       ),
     );
   const escolherLivro = (id: string): Promise<boolean> => (courseId ? marcarLivro(id, courseId) : Promise.resolve(false));

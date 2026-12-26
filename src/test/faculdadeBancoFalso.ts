@@ -26,7 +26,7 @@ const PADRAO = {
 export type Tabela = keyof typeof PADRAO;
 
 const OBRIGATORIAS: Record<Tabela, string[]> = {
-  college_terms: ["number", "name", "starts_on", "ends_on"],
+  college_terms: ["number", "name", "starts_on", "ends_on", "days_off"],
   college_courses: ["term_id", "name", "short_name", "kind", "class_credits", "work_credits", "slots", "links", "result", "position"],
   college_absences: ["course_id", "day", "starts_at"],
   college_assessments: ["course_id", "name", "kind", "weight"],
@@ -72,6 +72,9 @@ export const banco = {
   perder: {} as Record<string, number | undefined>,
   /** Quantas vezes o pedido nem chega no banco. */
   naoChegar: {} as Record<string, number | undefined>,
+  /** O Supabase demora ou nem responde: o service worker devolve, da leitura já feita antes, a cópia que guardou dela. */
+  redeLenta: false,
+  copias: new Map<string, unknown>(),
   /** Segura a resposta no caminho: ela traz o que havia quando o banco respondeu. */
   segurar: null as ((alvo: string) => Promise<void> | undefined) | null,
   /** As gravações pedidas, na ordem. */
@@ -82,6 +85,8 @@ export const banco = {
     this.perder = {};
     this.naoChegar = {};
     this.segurar = null;
+    this.redeLenta = false;
+    this.copias = new Map();
     this.enviados = [];
     contador = 0;
   },
@@ -126,11 +131,28 @@ const cabe = (t: unknown, max: number) => t === null || (String(t).length >= 1 &
 const nomeCerto = (t: unknown, max: number) => cabe(t, max) && t === String(t).trim();
 const entre = (n: unknown, min: number, max: number) => n === null || (Number(n) >= min && Number(n) <= max);
 
+// As listas em jsonb, como os validadores da migration (college_slots_valid, college_days_off_valid, college_links_valid).
+const lista = (v: unknown, itemCerto: (item: Linha) => boolean) => Array.isArray(v) && v.every((item) => itemCerto(item ?? {}));
+const horaCerta = (h: unknown) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h));
+const minutos = (h: unknown) => Number(String(h).slice(0, 2)) * 60 + Number(String(h).slice(3));
+const blocoCerto = ({ weekday, start, end }: Linha) =>
+  typeof weekday === "number" && /^[1-7]$/.test(String(weekday)) && horaCerta(start) && horaCerta(end) &&
+  entre(minutos(end) - minutos(start), 1, 120);
+const diaCerto = (d: unknown) => {
+  const [ano, mes, dia] = String(d).split("-").map(Number);
+  return /^[12]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(d)) && dia <= new Date(ano, mes, 0).getDate();
+};
+const semAulaCerto = ({ from, to, reason }: Linha) => typeof reason === "string" && diaCerto(from) && diaCerto(to) && String(to) >= String(from);
+const linkCerto = ({ label, url }: Linha) => typeof label === "string" && /^https?:\/\//i.test(String(url));
+
 const CHECAGENS: Partial<Record<Tabela, (l: Linha) => boolean>> = {
-  college_terms: (l) => entre(l.number, 1, 20) && nomeCerto(l.name, 60) && String(l.ends_on) > String(l.starts_on),
+  college_terms: (l) =>
+    entre(l.number, 1, 20) && nomeCerto(l.name, 60) && String(l.ends_on) > String(l.starts_on) && lista(l.days_off, semAulaCerto),
   college_courses: (l) =>
     nomeCerto(l.name, 120) && nomeCerto(l.short_name, 40) && cabe(l.code, 12) && cabe(l.class_code, 10) &&
     cabe(l.professor, 80) && cabe(l.room, 80) && entre(l.absence_limit, 0, Infinity) &&
+    ["obrigatoria", "eletiva", "livre", "extra"].includes(String(l.kind)) && entre(l.class_credits, 0, 20) && entre(l.work_credits, 0, 20) &&
+    lista(l.slots, blocoCerto) && (l.slots as unknown[]).length <= 10 && lista(l.links, linkCerto) && entre(l.final_grade, 0, 10) &&
     ["cursando", "aprovada", "reprovada", "trancada"].includes(String(l.result)),
   college_assessments: (l) =>
     nomeCerto(l.name, 120) && ["prova", "trabalho"].includes(String(l.kind)) && Number(l.weight) > 0 && Number(l.weight) <= 100 &&
@@ -156,11 +178,11 @@ const repetida = (tabela: Tabela, l: Linha) => {
   return banco.linhas[tabela].some((x) => x !== l && x.id !== l.id && chave !== null && UNICAS[tabela]!(x) === chave);
 };
 
-function conferir(tabela: Tabela, l: Linha) {
+function conferir(tabela: Tabela, l: Linha, idRepetido = false) {
   conferirColunas(tabela, Object.keys(l), "PGRST204");
   if (OBRIGATORIAS[tabela].some((c) => l[c] === null || l[c] === undefined)) recusar("23502");
   if (CHECAGENS[tabela]?.(l) === false) recusar("23514");
-  if (repetida(tabela, l)) recusar("23505");
+  if (idRepetido || repetida(tabela, l)) recusar("23505");
   const existe = (alvo: Tabela, id: unknown) => id === null || !!banco.achar(alvo, id);
   const chavesCertas =
     (tabela !== "college_courses" || existe("college_terms", l.term_id)) &&
@@ -177,7 +199,7 @@ function conferir(tabela: Tabela, l: Linha) {
 // Devolve a linha de antes dos gatilhos: o deliverable_id de uma matéria nova ainda vem nulo.
 function inserir(tabela: Tabela, campos: Linha): Linha {
   const l = nova(tabela, campos);
-  conferir(tabela, l);
+  conferir(tabela, l, !!banco.achar(tabela, l.id));
   banco.linhas[tabela] = [...banco.linhas[tabela], l];
   if (tabela === "college_courses") criarEntregavel(l.id);
   return l;
@@ -353,9 +375,16 @@ const gastar = (quantas: Record<string, number | undefined>, alvo: string) => {
 };
 
 // Cada pedido é uma transação: recusado, nada dele fica.
-async function responder(alvo: string, fazer: () => unknown): Promise<Resposta> {
+async function responder(alvo: string, fazer: () => unknown, copia?: { data: unknown }): Promise<Resposta> {
   await Promise.resolve();
-  if (gastar(banco.naoChegar, alvo)) return CAIU;
+  if (copia) {
+    await banco.segurar?.(alvo);
+    return { data: copia.data, error: null };
+  }
+  if (gastar(banco.naoChegar, alvo)) {
+    await banco.segurar?.(alvo);
+    return CAIU;
+  }
   const antes = { ...banco.linhas };
   let resposta: Resposta;
   try {
@@ -399,7 +428,7 @@ function consulta(tabela: Tabela) {
     return 0;
   };
   const fazer = () => {
-    conferirColunas(tabela, [...Object.keys(filtros), ...ordem, ...(colunas ?? [])], "42703");
+    conferirColunas(tabela, [...Object.keys(filtros).map((c) => c.split(".")[0]), ...ordem, ...(colunas ?? [])], "42703");
     let linhas: Linha[];
     if (op === "insert") linhas = [corpo].flat().map((l) => inserir(tabela, l));
     else if (op === "upsert") {
@@ -414,8 +443,12 @@ function consulta(tabela: Tabela) {
     if (!colunas) return null;
     if (quantas !== "varias" && (linhas.length > 1 || (quantas === "uma" && linhas.length === 0))) recusar("PGRST116");
     const vistas = linhas.map((l) => Object.fromEntries(colunas!.map((c) => [c, l[c]])));
-    return quantas === "varias" ? vistas : (vistas[0] ?? null);
+    const lidas = quantas === "varias" ? vistas : (vistas[0] ?? null);
+    if (op === "select") banco.copias.set(endereco(), lidas);
+    return lidas;
   };
+  // O endereço de uma leitura é tudo o que ela pede.
+  const endereco = () => JSON.stringify([tabela, colunas, filtros, ordem, faixa, quantas]);
 
   const api = {
     select: (c: string) => ((colunas = c.split(",").map((x) => x.trim())), api),
@@ -424,6 +457,7 @@ function consulta(tabela: Tabela) {
     update: (c: Linha) => ((op = "update"), (corpo = c), api),
     delete: () => ((op = "delete"), api),
     eq: (c: string, v: unknown) => ((filtros[c] = v), filtrar(c, [v]), api),
+    neq: (c: string, v: unknown) => ((filtros[`${c}.neq`] = v), testes.push((l) => l[c] !== v), api),
     in: (c: string, v: unknown[]) => ((filtros[c] = v), filtrar(c, v), api),
     order: (c: string) => (ordem.push(c), api),
     range: (de: number, ate: number) => ((faixa = [de, ate]), api),
@@ -433,7 +467,8 @@ function consulta(tabela: Tabela) {
     then: (ok: (r: Resposta) => unknown, no?: (e: unknown) => unknown) => {
       const alvo = `${tabela}.${op}`;
       if (op !== "select") banco.enviados.push({ alvo, corpo, filtros, opcoes });
-      return responder(alvo, fazer).then(ok, no);
+      const temCopia = op === "select" && banco.redeLenta && banco.copias.has(endereco());
+      return responder(alvo, fazer, temCopia ? { data: banco.copias.get(endereco()) } : undefined).then(ok, no);
     },
   };
   return api;
