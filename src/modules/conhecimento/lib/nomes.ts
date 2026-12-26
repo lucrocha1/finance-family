@@ -1,6 +1,6 @@
 import type { Fonte, Status, TipoDePagina } from "./tipos";
 
-export const TIPO_LABEL: Record<TipoDePagina, string> = { nota: "Conceito", conteudo: "Conteúdo", livro: "Livro", frase: "Frase" };
+export const TIPO_LABEL: Record<TipoDePagina, string> = { nota: "Nota", conteudo: "Conteúdo", livro: "Livro", frase: "Frase" };
 
 export const FONTE_LABEL: Record<Fonte, string> = {
   curso: "Curso",
@@ -50,7 +50,7 @@ export const TOM_DO_STATUS: Record<Status, "warning" | "data" | "success"> = {
 };
 
 export const TELA_DO_TIPO: Record<TipoDePagina, { label: string; path: string }> = {
-  nota: { label: "Conceitos", path: "/conhecimento/notas" },
+  nota: { label: "Notas", path: "/conhecimento/notas" },
   conteudo: { label: "Aprendizado", path: "/conhecimento/aprendizado" },
   livro: { label: "Livros", path: "/conhecimento/livros" },
   frase: { label: "Frases", path: "/conhecimento/frases" },

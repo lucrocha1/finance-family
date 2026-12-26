@@ -202,7 +202,7 @@ export function LateralDaPagina(props: Props) {
               <button
                 key={t}
                 type="button"
-                title="Ainda não existe: tocar cria o conceito"
+                title="Ainda não existe: tocar cria a nota"
                 onClick={() => props.onAbrirLink(t)}
                 className="max-w-full truncate rounded-full border border-dashed border-white/15 px-2.5 py-0.5 text-xs text-faint transition-colors hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
