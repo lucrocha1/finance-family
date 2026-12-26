@@ -1,6 +1,6 @@
 # Roteiro: de Finance Family a sistema pessoal
 
-Atualizado em 22/12/2026.
+Atualizado em 26/12/2026.
 
 ## O que é
 
@@ -19,7 +19,7 @@ navegador, no celular (PWA) e pelo Claude, via MCP.
   tenho hoje?", "hoje treinei jiu-jitsu e fiquei na dieta").
 - **Senhas num cofre do Flow** (mudou em 24/12/2026; antes era "senhas fora", num gerenciador): o aparelho
   cifra antes de enviar, com uma senha que o Flow nunca recebe, e há um código de recuperação. Os documentos
-  escaneados ficam num armazenamento privado. O MCP não acessa nada disso.
+  escaneados ficam no mesmo cofre, cifrados num armazenamento privado. O MCP não acessa nada disso.
 - **Cada fase passa por desenho, plano e execução**, como na integração dos investimentos
   (`docs/superpowers/specs` e `docs/superpowers/plans`).
 
@@ -50,7 +50,7 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | 5 | Conhecimento | entrega 1, feita em 21/12/2026: Second Brain (a rede das páginas, chamada de Grafo até 24/12/2026), Conceitos (chamada de Notas até 25/12/2026; editor no jeito do Notion, em Markdown, com links entre notas, tags e busca) e Aprendizado (o que estuda fora da faculdade: cursos e assuntos), com a página de cada um; entrega 2, feita em 22/12/2026: Livros (estante, quadro e tabela, com busca na Open Library) e Frases (o caderno de frases marcantes, citáveis em qualquer nota), com a frase do dia no topo de Frases até a tela Hoje existir; entrega 3: diário (uma nota por dia, ligada à tela Hoje) e faculdade (FEA USP: matérias, aulas, provas e trabalhos); entrega 4, por último: trazer o Estudos do Notion | G |
 | 6 | Agenda | uma agenda só com tarefas, contas a pagar e compromissos; integração com o Google Agenda | M |
 | 7 | Coleções | filmes e séries (quero ver, vendo, vistos); wishlist de tudo, menos carros, imóveis e investimentos, com "posso comprar?" (compara o preço com o orçamento); guarda-roupa, receitas, lazer | M |
-| 8 | Vida | saúde (consultas, exames, medicamentos, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento, logins (com as senhas num cofre cifrado no aparelho); carros (preço da tabela FIPE, ficha técnica e comparação lado a lado) e imóveis (preço, local, tamanho e comparação) | M |
+| 8 | Vida | feitos: Logins (25/12/2026) e Documentos (26/12/2026). Faltam as outras. O que entra: saúde (consultas, exames, medicamentos, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento, logins (com as senhas num cofre cifrado no aparelho); carros (preço da tabela FIPE, ficha técnica e comparação lado a lado) e imóveis (preço, local, tamanho e comparação) | M |
 | 9 | Metas & Revisões | metas do ano e pessoais (juntar X mil reais, chegar a X kg, levantar X kg) ligadas a projetos, hábitos, treinos e dinheiro; revisão semanal e mensal com as métricas, gastos, leituras e treinos | M |
 
 **Por que essa ordem:** cada fase entrega algo que se usa no dia seguinte; o maior risco é virar um
