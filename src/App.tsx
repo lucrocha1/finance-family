@@ -44,6 +44,8 @@ const LivrosPage = lazy(() => import("@/modules/conhecimento/pages/Livros.tsx"))
 const FrasesPage = lazy(() => import("@/modules/conhecimento/pages/Frases.tsx"));
 const PaginaPage = lazy(() => import("@/modules/conhecimento/pages/Pagina.tsx"));
 const LoginsPage = lazy(() => import("@/modules/vida/pages/Logins.tsx"));
+const SemestrePage = lazy(() => import("@/modules/faculdade/pages/Semestre.tsx"));
+const MontarPage = lazy(() => import("@/modules/faculdade/pages/Montar.tsx"));
 const carregando = (tela: ReactNode) => <Suspense fallback={<PageSkeleton />}>{tela}</Suspense>;
 
 const App = () => (
@@ -100,6 +102,8 @@ const App = () => (
               <Route path="/conhecimento/livros/:id" element={carregando(<PaginaPage />)} />
               <Route path="/conhecimento/frases" element={carregando(<FrasesPage />)} />
               <Route path="/conhecimento/frases/:id" element={carregando(<PaginaPage />)} />
+              <Route path="/fea" element={carregando(<SemestrePage />)} />
+              <Route path="/fea/montar" element={carregando(<MontarPage />)} />
               <Route path="/vida/logins" element={carregando(<LoginsPage />)} />
               <Route path="/settings" element={<SettingsPage />} />
               {emBreveItems().map((item) => (

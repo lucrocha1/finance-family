@@ -58,8 +58,8 @@ export function rascunhoDoSemestre(existentes: Semestre[], hoje: string): Rascun
   };
 }
 
-// O que impede "Começar o semestre": tudo o que o banco recusaria, para dizer o que consertar.
-// Matéria sem horário passa: dá para definir depois.
+// O que impede "Começar o semestre", para dizer o que consertar. Não é tudo o que o banco recusa: o tamanho do
+// nome, o limite de blocos e o bloco torto são da tela (lib/tela.ts). Matéria sem horário passa: dá para definir depois.
 export function problemaDoRascunho(r: Rascunho): string | null {
   if (!r.name.trim()) return "Dê um nome ao semestre.";
   if (!r.starts_on || !r.ends_on) return "Diga quando as aulas começam e terminam.";

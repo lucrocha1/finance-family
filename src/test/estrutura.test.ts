@@ -161,3 +161,12 @@ it("telas de Vida ficam no módulo", () => {
   expect(app).toContain('path="/vida/logins"');
   expect(app).toContain('lazy(() => import("@/modules/vida/pages/Logins.tsx"))');
 });
+
+it("telas da FEA ficam no módulo", () => {
+  const app = read("src/App.tsx");
+  for (const [tela, rota] of [["Semestre", "/fea"], ["Montar", "/fea/montar"]]) {
+    expect(existsSync(`src/modules/faculdade/pages/${tela}.tsx`), tela).toBe(true);
+    expect(app, rota).toContain(`path="${rota}"`);
+    expect(app, tela).toContain(`lazy(() => import("@/modules/faculdade/pages/${tela}.tsx"))`);
+  }
+});

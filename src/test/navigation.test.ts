@@ -33,8 +33,16 @@ const MAPA: Record<string, { fase: number | "pronto"; telas: [string, string][];
       ["Conceitos", "/conhecimento/notas"],
       ["Livros", "/conhecimento/livros"],
       ["Aprendizado", "/conhecimento/aprendizado"],
-      ["FEA USP", "/conhecimento/faculdade"],
       ["Frases", "/conhecimento/frases"],
+    ],
+  },
+  "FEA USP": {
+    fase: 5,
+    excecoes: { Semestre: "pronto" },
+    telas: [
+      ["Semestre", "/fea"],
+      ["Curso", "/fea/curso"],
+      ["Créditos", "/fea/creditos"],
     ],
   },
   Métricas: { fase: "pronto", telas: [["Métricas", "/metricas"]] },
@@ -200,11 +208,13 @@ it("não há tela de diário", () => {
   expect(searchNavItems("diário")).toEqual([]);
 });
 
-it("faculdade separada do Aprendizado: FEA USP logo abaixo", () => {
-  const conhecimento = space("Conhecimento").items.map((i) => i.label);
-  expect(conhecimento.indexOf("FEA USP")).toBe(conhecimento.indexOf("Aprendizado") + 1);
-  expect(searchNavItems("faculdade")[0]?.item.label).toBe("FEA USP");
-  expect(searchNavItems("usp")[0]?.item.label).toBe("FEA USP");
+it("faculdade separada do Aprendizado: espaço próprio, logo depois do Conhecimento", () => {
+  expect(space("Conhecimento").items.map((i) => i.label)).not.toContain("FEA USP");
+  const espacos = NAV_SPACES.map((s) => s.label);
+  expect(espacos.indexOf("FEA USP")).toBe(espacos.indexOf("Conhecimento") + 1);
+  for (const busca of ["faculdade", "usp", "fea"]) expect(searchNavItems(busca)[0]?.item.path, busca).toBe("/fea");
+  for (const path of ["/fea/materias/x", "/fea/montar"]) expect(findNavItem(path)?.item.label, path).toBe("Semestre");
+  expect(findNavItem("/conhecimento/faculdade")).toBeNull();
 });
 
 it("Áreas saiu do mapa e Hábitos foi para Tarefas & Projetos", () => {
