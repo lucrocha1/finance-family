@@ -164,7 +164,7 @@ it("telas de Vida ficam no módulo", () => {
 
 it("telas da FEA ficam no módulo", () => {
   const app = read("src/App.tsx");
-  for (const [tela, rota] of [["Semestre", "/fea"], ["Montar", "/fea/montar"]]) {
+  for (const [tela, rota] of [["Semestre", "/fea"], ["Montar", "/fea/montar"], ["Materia", "/fea/materias/:id"]]) {
     expect(existsSync(`src/modules/faculdade/pages/${tela}.tsx`), tela).toBe(true);
     expect(app, rota).toContain(`path="${rota}"`);
     expect(app, tela).toContain(`lazy(() => import("@/modules/faculdade/pages/${tela}.tsx"))`);

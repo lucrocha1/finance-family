@@ -1,8 +1,9 @@
 // O que as telas da FEA dividem.
+import { aulasDoDia } from "./dias";
 import { lerDecimal } from "./medias";
 import { horarioDoDia, mesmosBlocos, problemaDoBloco, problemaDosBlocos } from "./horario";
 import type { ResumoDeFaltas } from "./faltas";
-import type { Avaliacao, Bloco, Entrega, Materia } from "./tipos";
+import type { Avaliacao, Bloco, Entrega, Falta, Materia, Semestre } from "./tipos";
 
 /** Tamanhos dos campos: os mesmos dos `check` do banco (migration 20261226120000_fea_semestre.sql). */
 export const LIMITES = { semestre: 60, nome: 120, curto: 40, codigo: 12, turma: 10, professor: 80, sala: 80 };
@@ -112,3 +113,80 @@ export function problemaDoPeso(texto: string, outros: number): string | null {
   const sobra = Math.max(0, Math.round((100 - outros) * 100) / 100);
   return peso > sobra ? `Os pesos passam de 100%: sobram ${numeroComVirgula(sobra)}%.` : null;
 }
+
+// ---------- A página de uma matéria ----------
+
+/** A nota digitada: vazio é sem nota; torta, diz o porquê. */
+export function lerNota(texto: string): { nota: number | null } | { problema: string } {
+  if (!texto.trim()) return { nota: null };
+  const nota = lerDecimal(texto);
+  if (nota === null || nota > 10) return { problema: "A nota vai de 0 a 10." };
+  return /^\d+([.,]\d)?$/.test(texto.trim()) ? { nota } : { problema: "A nota tem no máximo uma casa." };
+}
+
+/** O limite digitado: vazio volta para a conta. */
+export function lerLimite(texto: string): { limite: number | null } | { problema: string } {
+  const limpo = texto.trim();
+  if (!limpo) return { limite: null };
+  return /^\d{1,4}$/.test(limpo) ? { limite: Number(limpo) } : { problema: "O limite é um número inteiro, de 0 para cima." };
+}
+
+export function textoDoLimite({ class_credits, absence_limit }: Pick<Materia, "class_credits" | "absence_limit">): string {
+  if (absence_limit !== null) return "Limite definido por você. Para voltar à conta, mude o limite e deixe vazio.";
+  if (class_credits === 0) return "Sem créditos-aula, não há limite.";
+  // Créditos-aula × 15 h ÷ 2 h por aula.
+  return `Limite: 30% de ${numeroComVirgula(class_credits * 7.5)} aulas. Se o professor contar diferente, você muda o total.`;
+}
+
+/** O que explica por que as faltas são contadas em noites. */
+export function textoDaNoite(slots: Bloco[]): string {
+  const dias = [...new Set(slots.map((b) => b.weekday))];
+  return `Cada ${dias.length === 1 ? DIAS[dias[0] % 7] : "noite"} tem 2 aulas, então uma noite gasta 2 faltas.`;
+}
+
+export type DiaComFalta = { dia: string; ids: string[]; texto: string };
+
+/** As faltas de uma matéria, um item por dia, do mais recente para trás. */
+export function faltasPorDia(faltas: Falta[]): DiaComFalta[] {
+  const dias = [...new Set(faltas.map((f) => f.day))].sort().reverse();
+  return dias.map((dia) => {
+    const doDia = faltas.filter((f) => f.day === dia).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    const horas = doDia.map((f) => f.starts_at);
+    const quanto =
+      horas.length === 1
+        ? `1 aula às ${horas[0]}`
+        : horas.length === 2 && horas.every((h) => h >= "18:00")
+          ? "noite toda · 2 aulas"
+          : `${horas.length} aulas (${horas.join(", ")})`;
+    return { dia, ids: doDia.map((f) => f.id), texto: `${diaEMes(dia)} · ${quanto}` };
+  });
+}
+
+/** Os horários que dá para marcar num dia: os da matéria naquele dia da semana; fora dele, os da semana toda. */
+export function aulasParaMarcar(slots: Bloco[], dia: string): Pick<Bloco, "start" | "end">[] {
+  const semana = diaDaSemana(dia) || 7;
+  const doDia = slots.filter((b) => b.weekday === semana);
+  // Pelo começo, que é o que a falta guarda: dois dias no mesmo horário viram uma opção.
+  const porComeco = new Map((doDia.length ? doDia : slots).map((b) => [b.start, b]));
+  return [...porComeco.values()].sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** Dia de aula desta matéria: no período, fora dos dias sem aula e num dia da semana dela. */
+export const ehDiaDaMateria = (s: Semestre, m: Materia, dia: string) =>
+  aulasDoDia(s, [{ ...m, result: "cursando" }], dia).length > 0;
+
+/** As tarefas do entregável da matéria, sem as canceladas: abertas primeiro, por prazo (sem prazo no fim). */
+export function entregasDaMateria(entregas: Entrega[], { deliverable_id }: Pick<Materia, "deliverable_id">): Entrega[] {
+  const ordem = (t: Entrega) => `${t.status === "feito" ? 1 : 0}|${t.due_date ?? "9999"}`;
+  return entregas
+    .filter((t) => !!deliverable_id && t.deliverable_id === deliverable_id && t.status !== "cancelado")
+    .sort((a, b) => ordem(a).localeCompare(ordem(b)));
+}
+
+const TELA_DA_PAGINA = { nota: "notas", conteudo: "aprendizado", livro: "livros" };
+/** O endereço de uma página do Conhecimento. */
+export const enderecoDaPagina = ({ id, kind }: { id: string; kind: keyof typeof TELA_DA_PAGINA }) =>
+  `/conhecimento/${TELA_DA_PAGINA[kind]}/${id}`;
+
+/** Só estes viram link na tela. */
+export const linkSeguro = (url: string) => /^https?:\/\//i.test(url);
