@@ -1,10 +1,12 @@
-// O cofre de logins: a criptografia, toda no navegador e só com WebCrypto. O banco recebe só o que não
-// consegue ler (migration 20261224120000_vida_logins.sql). Nasceu do cofre do Vorne OS; aqui é uma pessoa só,
-// então basta uma chave, embrulhada duas vezes: pela senha do cofre e pelo código de recuperação.
-// Desenho: docs/superpowers/specs/2026-12-24-flow-vida-logins-design.md ("A criptografia").
+// O cofre dos logins e dos documentos: a criptografia, toda no navegador e só com WebCrypto. O banco recebe só o
+// que não consegue ler (migrations 20261224120000_vida_logins.sql e 20261226120000_vida_documentos.sql). Nasceu do
+// cofre do Vorne OS; aqui é uma pessoa só, então basta uma chave, embrulhada duas vezes: pela senha do cofre e pelo
+// código de recuperação.
+// Desenho: docs/superpowers/specs/2026-12-24-flow-vida-logins-design.md ("A criptografia") e
+// 2026-12-25-flow-vida-documentos-design.md ("A cifra").
 //
-// Mudar qualquer coisa daqui que altere o texto cifrado pede uma versão nova do formato: os logins
-// guardados só abrem com a mesma conta (o teste do formato fixo segura).
+// Mudar qualquer coisa daqui que altere o texto cifrado pede uma versão nova do formato: o que está guardado só
+// abre com a mesma conta (os testes do formato fixo seguram).
 
 const VERSAO = "flow-cofre/v1";
 /** Iterações do PBKDF2. O app recusa menos que isso, venha de onde vier. */
@@ -13,7 +15,7 @@ export const ITERACOES = 600_000;
 export const ITERACOES_MAXIMAS = 5_000_000;
 export const SENHA_MINIMA = 16;
 export const DIFERENTES_MINIMOS = 8;
-/** Bytes do login inteiro (o JSON), para caber na coluna do banco. */
+/** Bytes do login ou do documento inteiro (o JSON), para caber na coluna do banco. */
 export const TAMANHO_MAXIMO = 8_192;
 const BLOCO = 64;
 
@@ -35,6 +37,18 @@ export type ConteudoDoLogin = {
   semAviso: boolean;
 };
 
+export type TipoDeArquivo = "image/jpeg" | "application/pdf";
+/** `tamanho`: os bytes antes de cifrar. */
+export type ArquivoGuardado = { id: string; nome: string; tipo: TipoDeArquivo; tamanho: number };
+/** O que só o aparelho lê de um documento. O resto (nome, vencimento, lugar) fica à vista do banco. */
+export type ConteudoDoDocumento = {
+  numero: string;
+  /** AAAA-MM-DD, ou nulo. */
+  emissao: string | null;
+  notas: string;
+  arquivos: ArquivoGuardado[];
+};
+
 export type CamposDaSenha = { password_salt: string; password_wrapped_key: string; password_iv: string };
 export type CamposDoCodigo = { recovery_salt: string; recovery_wrapped_key: string; recovery_iv: string };
 /** A linha de `vaults`. */
@@ -50,7 +64,7 @@ export class ConteudoGrande extends Error {}
 export const mensagemDoErro = (e: unknown): string =>
   e instanceof SegredoErrado || e instanceof ParametrosFora ? e.message : "Não deu para abrir o cofre. Tente de novo.";
 
-type Bytes = Uint8Array<ArrayBuffer>;
+export type Bytes = Uint8Array<ArrayBuffer>;
 type Uso = "senha" | "codigo";
 type Embrulho = { sal: string; chave: string; iv: string };
 
@@ -222,47 +236,85 @@ export function recuperar(
   });
 }
 
-// ── Cada login ───────────────────────────────────────────────────────
-// O dado vinculado leva o cofre, o id e a versão: o texto de outro login, ou de outra versão, não abre aqui.
-const vinculoDoLogin = (cofreId: string, loginId: string, versao: number) => vinculo("login", cofreId, loginId, String(versao));
+// ── O que vai dentro do cofre ────────────────────────────────────────
+type Cifrado = { content: string; content_iv: string };
+type LinhaCifrada = Cifrado & { id: string; version: number };
+
+// O dado vinculado leva o uso, o cofre, o id e a versão: o texto de outro login ou documento, ou de outra versão,
+// não abre aqui.
+const vinculoDaLinha = (uso: "login" | "documento", s: SessaoDoCofre, id: string, versao: number) => vinculo(uso, s.cofreId, id, String(versao));
 
 /** O JSON completado com espaços até múltiplo de 64: o tamanho cifrado não entrega o da senha. */
-function empacotar(c: ConteudoDoLogin): Bytes {
-  const { nome, site, conta, entra, senha, senhaTrocadaEm, senhaAnterior, duasEtapas, deQuem, notas, semAviso } = c;
-  const json = emBytes(JSON.stringify({ v: 1, nome, site, conta, entra, senha, senhaTrocadaEm, senhaAnterior, duasEtapas, deQuem, notas, semAviso }));
+function empacotar(conteudo: object): Bytes {
+  const json = emBytes(JSON.stringify({ v: 1, ...conteudo }));
   if (json.length > TAMANHO_MAXIMO) throw new ConteudoGrande("As notas estão grandes demais.");
   const pacote = new Uint8Array(Math.ceil(json.length / BLOCO) * BLOCO).fill(0x20);
   pacote.set(json);
   return pacote;
 }
 
-function desempacotar(b: ArrayBuffer): ConteudoDoLogin {
-  const { v, ...c } = JSON.parse(new TextDecoder().decode(b)) as ConteudoDoLogin & { v: number };
-  if (v !== 1 || typeof c.nome !== "string" || typeof c.senha !== "string") throw new Error("Login fora do formato.");
+async function cifrarLinha(conteudo: object, vinculado: Bytes, s: SessaoDoCofre): Promise<Cifrado> {
+  const iv = aleatorio(12);
+  const cifrado = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: vinculado }, s.chave, empacotar(conteudo));
+  return { content: paraBase64(cifrado), content_iv: paraBase64(iv) };
+}
+
+async function decifrarLinha<C>(l: Cifrado, vinculado: Bytes, s: SessaoDoCofre): Promise<C> {
+  const aberto = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deBase64(l.content_iv), additionalData: vinculado }, s.chave, deBase64(l.content));
+  const { v, ...c } = JSON.parse(new TextDecoder().decode(aberto)) as C & { v: number };
+  if (v !== 1) throw new Error("Fora do formato.");
+  return c as C;
+}
+
+/** `versao` é a que a linha vai ter depois de gravada. */
+export function cifrarLogin(c: ConteudoDoLogin, loginId: string, versao: number, s: SessaoDoCofre): Promise<Cifrado> {
+  const { nome, site, conta, entra, senha, senhaTrocadaEm, senhaAnterior, duasEtapas, deQuem, notas, semAviso } = c;
+  const conteudo = { nome, site, conta, entra, senha, senhaTrocadaEm, senhaAnterior, duasEtapas, deQuem, notas, semAviso };
+  return cifrarLinha(conteudo, vinculoDaLinha("login", s, loginId, versao), s);
+}
+
+export async function decifrarLogin(l: LinhaCifrada, s: SessaoDoCofre): Promise<ConteudoDoLogin> {
+  const c = await decifrarLinha<ConteudoDoLogin>(l, vinculoDaLinha("login", s, l.id, l.version), s);
+  if (typeof c.nome !== "string" || typeof c.senha !== "string") throw new Error("Login fora do formato.");
   return c;
 }
 
 /** `versao` é a que a linha vai ter depois de gravada. */
-export async function cifrarLogin(
-  c: ConteudoDoLogin,
-  loginId: string,
-  versao: number,
-  s: SessaoDoCofre,
-): Promise<{ content: string; content_iv: string }> {
-  const iv = aleatorio(12);
-  const cifrado = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: vinculoDoLogin(s.cofreId, loginId, versao) }, s.chave, empacotar(c));
-  return { content: paraBase64(cifrado), content_iv: paraBase64(iv) };
+export function cifrarDocumento(c: ConteudoDoDocumento, documentoId: string, versao: number, s: SessaoDoCofre): Promise<Cifrado> {
+  const { numero, emissao, notas } = c;
+  const arquivos = c.arquivos.map(({ id, nome, tipo, tamanho }) => ({ id, nome, tipo, tamanho }));
+  return cifrarLinha({ numero, emissao, notas, arquivos }, vinculoDaLinha("documento", s, documentoId, versao), s);
 }
 
-export async function decifrarLogin(
-  l: { id: string; version: number; content: string; content_iv: string },
-  s: SessaoDoCofre,
-): Promise<ConteudoDoLogin> {
-  return desempacotar(
-    await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: deBase64(l.content_iv), additionalData: vinculoDoLogin(s.cofreId, l.id, l.version) },
-      s.chave,
-      deBase64(l.content),
-    ),
+export async function decifrarDocumento(l: LinhaCifrada, s: SessaoDoCofre): Promise<ConteudoDoDocumento> {
+  const c = await decifrarLinha<ConteudoDoDocumento>(l, vinculoDaLinha("documento", s, l.id, l.version), s);
+  if (typeof c.numero !== "string" || !Array.isArray(c.arquivos)) throw new Error("Documento fora do formato.");
+  return c;
+}
+
+// ── Cada arquivo ─────────────────────────────────────────────────────
+// Um arquivo nunca muda (trocar é outro id), então o vínculo não leva versão. O que sobe para o armazenamento: um
+// byte do formato, o IV e o texto cifrado.
+const FORMATO_DO_ARQUIVO = 1;
+const INICIO_DO_CIFRADO = 13;
+const vinculoDoArquivo = (s: SessaoDoCofre, documentoId: string, arquivoId: string) => vinculo("arquivo", s.cofreId, documentoId, arquivoId);
+
+export async function cifrarArquivo(b: Bytes, documentoId: string, arquivoId: string, s: SessaoDoCofre): Promise<Bytes> {
+  const iv = aleatorio(12);
+  const cifrado = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: vinculoDoArquivo(s, documentoId, arquivoId) }, s.chave, b);
+  const inteiro = new Uint8Array(INICIO_DO_CIFRADO + cifrado.byteLength);
+  inteiro[0] = FORMATO_DO_ARQUIVO;
+  inteiro.set(iv, 1);
+  inteiro.set(new Uint8Array(cifrado), INICIO_DO_CIFRADO);
+  return inteiro;
+}
+
+export async function decifrarArquivo(b: Bytes, documentoId: string, arquivoId: string, s: SessaoDoCofre): Promise<Bytes> {
+  if (b[0] !== FORMATO_DO_ARQUIVO) throw new Error("Arquivo fora do formato.");
+  const aberto = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: b.subarray(1, INICIO_DO_CIFRADO), additionalData: vinculoDoArquivo(s, documentoId, arquivoId) },
+    s.chave,
+    b.subarray(INICIO_DO_CIFRADO),
   );
+  return new Uint8Array(aberto);
 }
