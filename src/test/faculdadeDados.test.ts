@@ -19,7 +19,52 @@ const S2 = semestre(2, "2027-08-02", "2027-12-13");
 
 const creditos = (materias: { class_credits: number }[]) => materias.reduce((soma, m) => soma + m.class_credits, 0);
 
+// A tabela do desenho, linha por linha: código, nome, nome curto, aula, trabalho, semestre e o que pede.
+const TABELA_DO_DESENHO = [
+  ["EAD0912", "Administração", "Administração", 4, 2, 1, []],
+  ["EAC0111", "Fundamentos de Contabilidade", "Contabilidade", 4, 0, 1, []],
+  ["EAE0110", "Fundamentos de Microeconomia", "Microeconomia", 4, 0, 1, []],
+  ["MAC0113", "Introdução à Computação para Ciências Humanas", "Computação", 4, 0, 1, []],
+  ["MAT0103", "Matemática para Administração e Contabilidade", "Matemática", 4, 0, 1, []],
+  ["EAC0205", "Custos para Decisão e Controle", "Custos", 4, 0, 2, ["EAC0111"]],
+  ["EAE0111", "Fundamentos de Macroeconomia", "Macroeconomia", 4, 0, 2, ["EAE0110"]],
+  ["MAE0116", "Noções de Estatística", "Estatística", 4, 0, 2, []],
+  ["EAD0616", "Teoria das Organizações", "Teoria das Organizações", 2, 1, 2, []],
+  ["EAD0745", "Marketing I: Conceitos e Estratégias", "Marketing I", 4, 0, 2, []],
+  ["DFD0123", "Instituições de Direito", "Instituições de Direito", 4, 0, 3, []],
+  ["EAD0831", "Mercados Financeiros e Matemática Financeira", "Mercados Financeiros", 4, 0, 3, []],
+  ["EAD0746", "Marketing II", "Marketing II", 4, 2, 3, ["EAD0745"]],
+  ["EAD0756", "Modelos Matemáticos e Estatísticos para Decisão", "Modelos para Decisão", 4, 0, 3, ["MAT0103", "MAE0116"]],
+  ["EAD0757", "Tecnologias Digitais nas Organizações", "Tecnologias Digitais", 4, 0, 3, []],
+  ["EAD0611", "Estratégia Empresarial", "Estratégia Empresarial", 4, 0, 4, ["EAD0616"]],
+  ["EAD0627", "Organizações e Sociedade", "Organizações e Sociedade", 4, 0, 4, []],
+  ["EAD0767", "Gestão de Operações", "Operações", 4, 0, 4, ["MAT0103", "MAE0116"]],
+  ["EAD0832", "Finanças Corporativas", "Finanças Corporativas", 4, 0, 4, ["EAD0831", "EAC0205"]],
+  ["DTB0603", "Direito do Trabalho", "Direito do Trabalho", 2, 0, 4, []],
+  ["PST0294", "Introdução à Psicologia", "Psicologia", 2, 0, 4, []],
+  ["EAD0617", "Execução da Estratégia: Estrutura e Avaliação", "Execução da Estratégia", 2, 0, 5, ["EAD0611"]],
+  ["EAD0622", "Gestão de Pessoas", "Gestão de Pessoas", 4, 0, 5, ["EAD0627"]],
+  ["EAD0675", "Economia Aplicada para Empresas", "Economia para Empresas", 4, 0, 5, ["EAE0110"]],
+  ["EAD0791", "Ética e Organizações", "Ética e Organizações", 2, 1, 5, []],
+  ["EAD0668", "Logística e Cadeia de Suprimentos", "Logística", 4, 0, 6, ["EAD0767"]],
+  ["EAD0679", "Mercados e Macroambiente", "Mercados e Macroambiente", 4, 0, 6, ["EAE0110", "EAE0111"]],
+  ["EAD0904", "Solução de Problemas em Negócios", "Solução de Problemas", 4, 2, 6, ["EAD0756", "EAD0757"]],
+  ["DEF0261", "Legislação Tributária", "Legislação Tributária", 2, 0, 7, []],
+  ["EAD0376", "Economia da Estratégia", "Economia da Estratégia", 4, 0, 7, ["EAD0675", "EAD0679"]],
+  ["1201201", "Empreendedorismo e Inovação", "Empreendedorismo e Inovação", 4, 6, 8, []],
+  ["EAD0911", "Metodologia da Pesquisa Científica", "Metodologia da Pesquisa", 1, 1, 8, []],
+  ["EAD0600", "Trabalho de Conclusão de Curso I", "TCC I", 2, 6, 9, ["EAD0911"]],
+  ["EAD0604", "Estágio Supervisionado", "Estágio", 1, 5, 9, []],
+  ["EAD0601", "Trabalho de Conclusão de Curso II", "TCC II", 2, 6, 10, ["EAD0600"]],
+];
+
 describe("grade", () => {
+  it("é a tabela do desenho", () => {
+    expect(
+      OBRIGATORIAS.map((m) => [m.code, m.name, m.short_name, m.class_credits, m.work_credits, m.semestre, m.pede]),
+    ).toEqual(TABELA_DO_DESENHO);
+  });
+
   it("tem as 35 obrigatórias, com 118 créditos-aula e códigos únicos", () => {
     expect(OBRIGATORIAS).toHaveLength(35);
     expect(creditos(OBRIGATORIAS)).toBe(118);
@@ -181,6 +226,55 @@ describe("problemaDoRascunho", () => {
     const frase = "Diga quando as aulas começam e terminam.";
     expect(problemaDoRascunho({ ...base(), starts_on: "" })).toBe(frase);
     expect(problemaDoRascunho({ ...base(), ends_on: "" })).toBe(frase);
+  });
+
+  it("pede o nome do semestre", () => {
+    for (const name of ["", "   "]) expect(problemaDoRascunho({ ...base(), name })).toBe("Dê um nome ao semestre.");
+  });
+
+  it("quer o fim depois do começo", () => {
+    const frase = "As aulas precisam terminar depois de começar.";
+    expect(problemaDoRascunho({ ...base(), ends_on: "2027-03-01" })).toBe(frase);
+    expect(problemaDoRascunho({ ...base(), ends_on: "2027-02-28" })).toBe(frase);
+  });
+
+  it("confere as datas dos dias sem aula", () => {
+    const com = (from: string, to: string) =>
+      problemaDoRascunho({ ...base(), days_off: [{ from, to, reason: "Recesso" }] });
+    const frase = "Confira as datas dos dias sem aula.";
+    expect(com("", "2027-04-21")).toBe(frase);
+    expect(com("2027-04-21", "")).toBe(frase);
+    expect(com("2027-04-22", "2027-04-21")).toBe(frase);
+    expect(com("2027-04-21", "2027-04-21")).toBeNull();
+  });
+
+  it("não deixa a mesma matéria ter duas aulas no mesmo horário", () => {
+    const r = base();
+    r.materias = r.materias.map((m) => (m.code === "MAC0113" ? { ...m, slots: [cedo(2), cedo(2)] } : m));
+    expect(problemaDoRascunho(r)).toBe("Computação tem duas aulas no mesmo horário.");
+  });
+
+  it("devolve o primeiro problema, na ordem da tela", () => {
+    const r: Rascunho = {
+      ...base(),
+      name: "",
+      starts_on: "",
+      days_off: [{ from: "", to: "", reason: "Recesso" }],
+      materias: [],
+    };
+    expect(problemaDoRascunho(r)).toBe("Dê um nome ao semestre.");
+    r.name = "1º semestre";
+    expect(problemaDoRascunho(r)).toBe("Diga quando as aulas começam e terminam.");
+    r.starts_on = "2027-08-01";
+    expect(problemaDoRascunho(r)).toBe("As aulas precisam terminar depois de começar.");
+    r.starts_on = "2027-03-01";
+    expect(problemaDoRascunho(r)).toBe("Confira as datas dos dias sem aula.");
+    r.days_off = [];
+    expect(problemaDoRascunho(r)).toBe("Deixe pelo menos uma matéria.");
+    // A aula repetida de uma matéria vem antes do choque entre matérias.
+    const [a, b] = base().materias;
+    r.materias = [{ ...a, slots: [cedo(1)] }, { ...b, slots: [cedo(1), cedo(1)] }];
+    expect(problemaDoRascunho(r)).toBe("Contabilidade tem duas aulas no mesmo horário.");
   });
 
   it("pede pelo menos uma matéria", () => {

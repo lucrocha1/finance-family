@@ -2,7 +2,7 @@
 // grade.ts, turmas.ts e calendario.ts (lidas em 25/12/2026).
 import { CALENDARIO } from "./calendario";
 import { OBRIGATORIAS } from "./grade";
-import { choques } from "./horario";
+import { choques, problemaDosBlocos } from "./horario";
 import { TURMAS } from "./turmas";
 import type { Bloco, DiaSemAula, Materia, Semestre } from "./tipos";
 
@@ -58,10 +58,16 @@ export function rascunhoDoSemestre(existentes: Semestre[], hoje: string): Rascun
   };
 }
 
-// O que impede "Começar o semestre". Matéria sem horário passa: dá para definir depois.
+// O que impede "Começar o semestre": tudo o que o banco recusaria, para dizer o que consertar.
+// Matéria sem horário passa: dá para definir depois.
 export function problemaDoRascunho(r: Rascunho): string | null {
+  if (!r.name.trim()) return "Dê um nome ao semestre.";
   if (!r.starts_on || !r.ends_on) return "Diga quando as aulas começam e terminam.";
+  if (r.ends_on <= r.starts_on) return "As aulas precisam terminar depois de começar.";
+  if (r.days_off.some((d) => !d.from || !d.to || d.to < d.from)) return "Confira as datas dos dias sem aula.";
   if (r.materias.length === 0) return "Deixe pelo menos uma matéria.";
+  const repetida = r.materias.find((m) => problemaDosBlocos(m.slots));
+  if (repetida) return `${repetida.short_name} tem duas aulas no mesmo horário.`;
   const [choque] = choques(r.materias);
   return choque ? `${choque[0]} e ${choque[1]} caem no mesmo horário.` : null;
 }
