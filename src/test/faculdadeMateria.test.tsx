@@ -398,6 +398,12 @@ describe("notas", () => {
       expect(gravacoes()).toHaveLength(0);
     });
 
+    it("o campo vazio não apaga a nota: apagar é sair do campo", async () => {
+      await digitarESair("");
+      expect(gravacoes()).toHaveLength(0);
+      expect(nota()).toBe(6);
+    });
+
     it("a que já está a caminho não vai de novo", async () => {
       await digitarESair("9", () => fireEvent.blur(campo("Nota de P1")));
       expect(gravacoes()).toHaveLength(1);
@@ -421,6 +427,14 @@ describe("notas", () => {
       await semPressa();
       expect(gravacoes()).toHaveLength(1);
     });
+  });
+
+  it("'sem data' não sai na fonte mono; a data, sim", async () => {
+    avaliacao("P1", { due_date: "2027-04-28" });
+    avaliacao("P2", { weight: 30 });
+    await abrir();
+    expect(linhaDe("P1").getByText("28/04")).toHaveClass("tabular-nums");
+    expect(linhaDe("P2").getByText("sem data")).not.toHaveClass("tabular-nums");
   });
 
   it("projeto concluído: nem prova nova nem voltar a valer, e diz por quê", async () => {
@@ -725,6 +739,20 @@ describe("provas e entregas", () => {
     await semPressa();
     expect(banco.achar("tasks", "t2")!.status).toBe("a_fazer");
     expect(banco.enviadosPara("tasks.update")).toHaveLength(1);
+  });
+
+  it("com o banco rápido, o segundo toque logo depois ainda não conclui outra; passado o tempo, a caixa volta", async () => {
+    tarefa("t2", "Lista 2", "2027-04-20");
+    tarefa("t4", "Lista 4", "2027-04-14");
+    await abrir();
+    fireEvent.click(caixa("Lista 4"));
+    await waitFor(() => expect(banco.achar("tasks", "t4")!.status).toBe("feito"));
+    await act(() => new Promise<void>((ok) => setTimeout(ok, 90)));
+    expect(caixa("Lista 2")).toBeDisabled();
+    fireEvent.click(caixa("Lista 2"));
+    await waitFor(() => expect(caixa("Lista 2")).toBeEnabled());
+    expect(banco.enviadosPara("tasks.update")).toHaveLength(1);
+    expect(banco.achar("tasks", "t2")!.status).toBe("a_fazer");
   });
 
   it("'Vale nota' abre a janela com o nome, a data e a tarefa", async () => {

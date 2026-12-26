@@ -1,5 +1,11 @@
 import { useCallback, useRef, useState } from "react";
 
+/**
+ * A trava mínima de uma lista em que a linha tocada sai do lugar: com o banco rápido, ela abriria antes do segundo
+ * toque de um toque duplo, que cairia na linha que subiu.
+ */
+export const pausaAposOToque = () => new Promise<void>((pronto) => setTimeout(pronto, 600));
+
 /** Uma gravação por vez: enquanto uma corre, a segunda chamada devolve `false` sem rodar. */
 export function useEnvioUnico() {
   const [enviando, setEnviando] = useState(false);

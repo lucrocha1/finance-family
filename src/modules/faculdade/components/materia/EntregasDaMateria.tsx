@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { AlvoDaEntrega } from "../../hooks/useSemestre";
-import { useEnvioUnico } from "../../hooks/useEnvioUnico";
+import { pausaAposOToque, useEnvioUnico } from "../../hooks/useEnvioUnico";
 import { diaEMes, enderecoDaTarefa } from "../../lib/tela";
 import type { Avaliacao, Entrega } from "../../lib/tipos";
 
@@ -51,7 +51,12 @@ export const EntregasDaMateria = ({ entregas, avaliacoes, hoje, projetoId, proje
                     checked={feita}
                     // Reabrir criaria tarefa aberta num projeto concluído.
                     disabled={marcando.enviando || (feita && projetoConcluido)}
-                    onChange={() => void marcando.enviar(() => onConcluir(t.id, !feita))}
+                    onChange={() =>
+                      void marcando.enviar(async () => {
+                        const [gravou] = await Promise.all([onConcluir(t.id, !feita), pausaAposOToque()]);
+                        return gravou;
+                      })
+                    }
                     aria-label={`Marcar "${t.title}" como feita`}
                     className="h-[18px] w-[18px] accent-primary"
                   />

@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
-import { useEnvioUnico } from "../hooks/useEnvioUnico";
+import { pausaAposOToque, useEnvioUnico } from "../hooks/useEnvioUnico";
 import { diaAbreviado, diaEMes, enderecoDaTarefa, numeroComVirgula, type EntregaDaTela } from "../lib/tela";
 
 const NA_TELA = 6;
@@ -21,8 +21,10 @@ export const ProximasEntregas = ({ entregas, hoje, projetoId, onConcluir, onReab
   const marcando = useEnvioUnico();
   const concluir = (id: string, titulo: string) =>
     void marcando.enviar(async () => {
+      const pausa = pausaAposOToque();
       const gravou = await onConcluir(id);
       if (gravou) toast.success(`"${titulo}" concluída.`, { action: { label: "Desfazer", onClick: () => onReabrir(id) } });
+      await pausa; // o aviso já saiu: só as caixas esperam
       return gravou;
     });
 

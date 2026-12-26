@@ -311,6 +311,23 @@ describe("próximas provas e entregas", () => {
     expect(banco.achar("tasks", "t2")?.status).toBe("a_fazer");
   });
 
+  it("com o banco rápido, o segundo toque logo depois ainda não conclui outra; passado o tempo, a caixa volta", async () => {
+    tarefa("t1", "Lista 1", "2027-04-19", "micro");
+    tarefa("t2", "Lista 2", "2027-04-20", "comp");
+    await abrir();
+    fireEvent.click(proximas().getAllByRole("checkbox")[0]);
+    // Gravou e releu: o aviso já saiu, sem esperar a trava.
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    await act(() => new Promise<void>((ok) => setTimeout(ok, 90)));
+    const outra = proximas().getByRole("checkbox", { name: 'Marcar "Lista 2" como feita' });
+    fireEvent.click(outra);
+    expect(outra).toBeDisabled();
+    expect(banco.enviadosPara("tasks.update")).toHaveLength(1);
+    await waitFor(() => expect(outra).toBeEnabled());
+    fireEvent.click(outra);
+    await waitFor(() => expect(banco.achar("tasks", "t2")?.status).toBe("feito"));
+  });
+
   it("avisa que concluiu, e 'Desfazer' reabre a certa", async () => {
     tarefa("t1", "Lista 1", "2027-04-19", "micro");
     tarefa("t2", "Lista 2", "2027-04-20", "comp");

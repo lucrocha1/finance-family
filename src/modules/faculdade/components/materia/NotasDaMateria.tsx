@@ -91,7 +91,8 @@ export const NotasDaMateria = ({
     for (const a of avaliacoes) {
       const texto = rascunhos[a.id]?.texto ?? null;
       const envio = enviosDe(a.id);
-      if (texto === null || texto === envio.aCaminho) continue;
+      // Vazio aqui é quem limpou para digitar outra: apagar a nota é sair do campo, onde ele vê.
+      if (texto === null || !texto.trim() || texto === envio.aCaminho) continue;
       const lido = lerNota(texto);
       if ("problema" in lido || (lido.nota === a.grade && envio.aCaminho === null)) continue;
       envio.aCaminho = texto;
@@ -146,7 +147,7 @@ export const NotasDaMateria = ({
     );
     const celulas: ReactNode[] = [
       <span className="tabular-nums">{numeroComVirgula(a.weight)}%</span>,
-      <span className="tabular-nums">{data ? diaEMes(data) : "sem data"}</span>,
+      <span className={data ? "tabular-nums" : undefined}>{data ? diaEMes(data) : "sem data"}</span>,
       <div className="flex flex-wrap items-start gap-3">
         <CampoDaNota
           nome={a.name}
