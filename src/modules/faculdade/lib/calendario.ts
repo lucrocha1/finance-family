@@ -1,6 +1,7 @@
-// Fontes oficiais, lidas em 25/12/2026 (a FEA ainda pode mudar turmas e horários):
+// Fontes oficiais, lidas em 26/12/2026 (a FEA ainda pode mudar turmas e horários):
 // - grade válida de 01/01/2027: https://uspdigital.usp.br/jupiterweb/listarGradeCurricular?codcg=12&codcur=12012&codhab=4&tipo=N
-// - horário do noturno (versão de 09/11/2026): https://www.fea.usp.br/administracao/graduacao/bacharelado-em-administracao/grade-horaria/noturno
+// - horário de 2027/1 (versão de 09/11/2026), achado em https://www.fea.usp.br/administracao/graduacao:
+//   https://www.fea.usp.br/sites/default/files/editorial-20261119.1/0bfe02aec7c1e6a98fa1e24bcd5bdaa706b1ab2a741cf3a136b5c08393d0d68c.pdf
 // - calendário: https://prg.usp.br/wp-content/uploads/Calendario-Escolar-2027.pdf
 
 import type { DiaSemAula } from "./tipos";

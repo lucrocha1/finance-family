@@ -290,11 +290,12 @@ desligar "Vale nota?" depois não cria outra tarefa. Desligar avisa que o peso e
 
 ## Dados que vêm prontos
 
-Tudo de fontes oficiais lidas em 25/12/2026, com o endereço num comentário no arquivo. Conferir de novo com a fonte antes de
+Tudo de fontes oficiais lidas em 25/12/2026 e conferidas de novo em 26/12/2026, com o endereço num comentário no arquivo. Conferir de novo com a fonte antes de
 publicar, porque a FEA ainda pode mudar turmas e horários:
 
 - Grade, válida de 01/01/2027: https://uspdigital.usp.br/jupiterweb/listarGradeCurricular?codcg=12&codcur=12012&codhab=4&tipo=N
-- Horário do noturno (versão de 09/11/2026): https://www.fea.usp.br/administracao/graduacao/bacharelado-em-administracao/grade-horaria/noturno
+- Horário de 2027/1 (versão de 09/11/2026): https://www.fea.usp.br/sites/default/files/editorial-20261119.1/0bfe02aec7c1e6a98fa1e24bcd5bdaa706b1ab2a741cf3a136b5c08393d0d68c.pdf
+  (o arquivo está em https://www.fea.usp.br/administracao/graduacao; a página `grade-horaria/noturno` ainda mostra 2026/2)
 - Calendário: https://prg.usp.br/wp-content/uploads/Calendario-Escolar-2027.pdf
 
 Calendário de 2027. Aulas:

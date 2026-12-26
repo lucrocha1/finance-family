@@ -1,5 +1,5 @@
 // O rascunho que "Montar o semestre" mostra antes de ele escolher. As fontes dos dados estão em
-// grade.ts, turmas.ts e calendario.ts (lidas em 25/12/2026).
+// grade.ts, turmas.ts e calendario.ts (lidas em 26/12/2026).
 import { CALENDARIO } from "./calendario";
 import { OBRIGATORIAS } from "./grade";
 import { choques, problemaDosBlocos } from "./horario";

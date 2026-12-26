@@ -1,6 +1,6 @@
 # Roteiro: de Finance Family a sistema pessoal
 
-Atualizado em 22/12/2026.
+Atualizado em 26/12/2026.
 
 ## O que é
 
@@ -30,7 +30,7 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 - **Áreas:** os grandes temas da vida (Saúde, Faculdade, Casa, Finanças, Corpo...). Tudo pertence a uma área.
   As áreas ficam dentro de Tarefas, como filtro: não têm tela própria.
 - **Tarefas e Projetos:** com datas, recorrência e checklist. O cabeleireiro a cada 5 semanas é uma
-  tarefa recorrente; um trabalho da faculdade é um projeto com tarefas.
+  tarefa recorrente; um semestre da faculdade é um projeto, com uma matéria por entregável.
 - **Notas:** o lado Obsidian: texto rico, links entre notas, tags e busca.
 - **Coleções:** o lado Notion: listas com campos próprios (guarda-roupa, wishlist, receitas,
   itens de casa, lazer). Um motor só para todos esses usos.
@@ -47,7 +47,8 @@ Em vez de 15 apps dentro do app, poucas peças sobre as quais os módulos são m
 | 2 | MCP v1 | captura no Inbox, tarefas e consultas ao financeiro | M |
 | 3 | Esportes & o resto das métricas | hábitos com sequência de dias e métricas do dia (a base vem da Fase 1); dieta (sim/não); esportes: academia (treino e carga de cada máquina), jiu-jitsu, corpo (peso e % de gordura do dia) e performance; histórico e gráficos; ferramentas no MCP | M |
 | 4 | Financeiro (ajuste) | quebrar as telas gigantes (Metas 1.672 linhas, Transações 1.508, Dashboard 1.201), polir o visual, ferramentas no MCP | M |
-| 5 | Conhecimento | entrega 1, feita em 21/12/2026: Second Brain (a rede das páginas, chamada de Grafo até 24/12/2026), Notas (editor no jeito do Notion, em Markdown, com links entre notas, tags e busca) e Aprendizado (o que estuda fora da faculdade: cursos e assuntos), com a página de cada um; entrega 2, feita em 22/12/2026: Livros (estante, quadro e tabela, com busca na Open Library) e Frases (o caderno de frases marcantes, citáveis em qualquer nota), com a frase do dia no topo de Frases até a tela Hoje existir; entrega 3: faculdade (FEA USP: matérias, aulas, provas e trabalhos); o diário fica no caderno de papel, fora do Flow (decisão do Lucas, 26/12/2026); entrega 4, por último: trazer o Estudos do Notion | G |
+| 5 | Conhecimento | entrega 1, feita em 21/12/2026: Second Brain (a rede das páginas, chamada de Grafo até 24/12/2026), Notas (editor no jeito do Notion, em Markdown, com links entre notas, tags e busca) e Aprendizado (o que estuda fora da faculdade: cursos e assuntos), com a página de cada um; entrega 2, feita em 22/12/2026: Livros (estante, quadro e tabela, com busca na Open Library) e Frases (o caderno de frases marcantes, citáveis em qualquer nota), com a frase do dia no topo de Frases até a tela Hoje existir; a faculdade saiu daqui e virou o espaço FEA USP (abaixo), com as anotações das aulas em Notas; o diário fica no caderno de papel, fora do Flow (decisão do Lucas, 26/12/2026); por último: trazer o Estudos do Notion | G |
+| 5b | FEA USP | a faculdade num espaço próprio (Administração noturno, a partir de março de 2027), ligada a Tarefas e ao Conhecimento; entrega 1, feita em 26/12/2026: Semestre (a noite de hoje, faltas, provas e entregas, notas), Montar o semestre e a página de cada matéria; entrega 2, antes de 14/07/2027: Curso (a grade inteira), Créditos e Fechar o semestre | G |
 | 6 | Agenda | uma agenda só com tarefas, contas a pagar e compromissos; integração com o Google Agenda | M |
 | 7 | Coleções | filmes e séries (quero ver, vendo, vistos); wishlist de tudo, menos carros, imóveis e investimentos, com "posso comprar?" (compara o preço com o orçamento); guarda-roupa, receitas, lazer | M |
 | 8 | Vida | saúde (consultas, exames, medicamentos, vacinas), casa (mercado e manutenção), viagens, pessoas (aniversários, presentes, último contato), documentos com vencimento, logins (com as senhas num cofre cifrado no aparelho); carros (preço da tabela FIPE, ficha técnica e comparação lado a lado) e imóveis (preço, local, tamanho e comparação) | M |
