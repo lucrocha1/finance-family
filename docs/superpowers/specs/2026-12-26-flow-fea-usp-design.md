@@ -1,7 +1,7 @@
 # FEA USP — desenho
 
 Fase 5 (Conhecimento), a parte da faculdade, que vira um espaço próprio. Mockup aprovado pelo Lucas ("curti", 26/12/2026):
-artefato "Flow · FEA USP" (https://claude.ai/artifact/Bt5F81Jpv7qaccSEWANWnN), com cinco telas: Semestre, uma matéria,
+artefato "Flow · FEA USP" (https://claude.ai/artifact/Bt5F81Jpv7qaccSEWANWnN; cópia em `docs/design/fea-usp/`), com cinco telas: Semestre, uma matéria,
 Curso, Créditos e Montar o semestre.
 
 ## Por quê
@@ -157,6 +157,7 @@ para nota, conteúdo e livro; o banco recusa em frase. Um gatilho confere que a 
   - Se falta o projeto ou o entregável da matéria na hora de criar a tarefa, chama `college_link_term` antes.
 - `college_delete_assessment(p_id, p_delete_task)`: apaga a avaliação e, se pedido, a tarefa dela. Com `false`, a tarefa fica
   como uma entrega comum: é assim que uma prova deixa de valer nota.
+- `college_delete_term(p_term_id, p_delete_project)`: apaga o semestre e, se pedido, o projeto e as tarefas dele, juntos.
 - Trocar o nome curto da matéria, o nome da avaliação ou o último dia de aula muda também o entregável, a tarefa ou o prazo
   do projeto, **só enquanto lá estiver igual ao valor antigo**. O que ele mudou à mão em Tarefas fica.
 - Lançar a nota de uma avaliação marca a tarefa dela como feita, se estiver aberta. Apagar a nota não reabre.
@@ -181,6 +182,8 @@ divisão (19:30 às 23:00 vira duas aulas). Sem isso, uma noite inteira contaria
 - Zero ou menos: "Já passou por nota". Mais que 10: "Só com a recuperação", em vermelho.
 - "E se": campos nas avaliações sem nota, que não gravam nada. Com todas preenchidas e os pesos em 100, mostra em quanto
   fecha (uma casa) e se passa (5,0 ou mais). Com menos de 100, diz quanto falta cadastrar.
+- Três provas de 33,33% contam como 100%: falta menor que meio ponto não é falta, e a média divide pela soma dos pesos.
+- Com tudo lançado, no lugar de "Precisa tirar" aparece em quanto fechou.
 - Passar exige nota e presença: se passou do limite de faltas, a tela diz isso mesmo com nota boa.
 
 **O dia.** O semestre mostrado é o que contém hoje; senão, o próximo a começar; senão, o último. Havendo mais de um, um

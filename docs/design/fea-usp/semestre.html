@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>FEA USP · Semestre</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}body{margin:0;background:#050507}
+a{color:#a1a1aa;text-decoration:none}a:hover{color:#f4f4f5}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+h2,h3,p{margin:0}h2{font-size:15px;font-weight:600}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.gl{background:rgba(22,22,26,.55);border:1px solid rgba(255,255,255,.09);border-radius:18px;backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%)}
+.in{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:12px}
+.lb{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#8f8f98}
+.nv{display:block;padding:6px 10px;border-radius:999px;font-size:13px;color:#8f8f98}
+.nv.sub{padding-left:22px;color:#a1a1aa}.nv.on,.nv.on:hover{background:#f4f4f5;color:#0a0a0a;font-weight:500}
+.pill{height:40px;box-sizing:border-box;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.04);display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:#f4f4f5;white-space:nowrap}
+.pill.w,.pill.w:hover{background:#f4f4f5;color:#0a0a0a;border-color:#f4f4f5}
+.seg{height:32px;padding:0 13px;border-radius:999px;border:0;background:transparent;font-size:12.5px}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:11.5px;white-space:nowrap;background:rgba(255,255,255,.07);color:#d4d4d8}
+.sg{display:flex;gap:3px;height:6px}.sg i{flex:1;border-radius:2px;background:rgba(255,255,255,.1)}
+.mu{font-size:12.5px;color:#a1a1aa}.fa{font-size:12px;color:#8f8f98}
+.t2{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t2 thead th{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#8f8f98;text-align:left;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
+.t2 td,.t2 tbody th{text-align:left;font-weight:400;padding:12px;border-bottom:1px solid rgba(255,255,255,.06);color:#d4d4d8}
+.t2 tbody tr:last-child td,.t2 tbody tr:last-child th{border-bottom:0}
+@media (max-width:760px){.side{flex:1 1 100%!important}.navlist{display:none!important}}
+</style>
+</helmet>
+<div style="position:relative;min-height:100vh;box-sizing:border-box;padding:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;font-family:Inter,system-ui,sans-serif;color:#f4f4f5;background:radial-gradient(ellipse 70% 45% at 55% -8%,rgba(255,255,255,.05),transparent 65%),#050507;-webkit-font-smoothing:antialiased">
+
+<nav class="gl side" aria-label="Menu" style="flex:0 0 210px;box-sizing:border-box;padding:16px 10px;display:flex;flex-direction:column;gap:2px">
+<div style="padding:0 4px 12px 10px;font-size:22px;font-weight:600;letter-spacing:-.03em">Flow</div>
+<div class="navlist" style="display:flex;flex-direction:column;gap:1px">
+<a class="nv" href="#">Hoje</a>
+<a class="nv" href="#">Inbox</a>
+<a class="nv" href="#">Agenda</a>
+<a class="nv" href="#">Tarefas &amp; Projetos</a>
+<a class="nv" href="#">Conhecimento</a>
+<div style="padding:6px 10px;font-size:13px;font-weight:500;color:#f4f4f5">FEA USP</div>
+<a class="nv sub on" aria-current="page" href="Main.dc.html">Semestre</a>
+<a class="nv sub" href="Curso.dc.html">Curso</a>
+<a class="nv sub" href="Creditos.dc.html">Créditos</a>
+<a class="nv" href="#">Métricas</a>
+<a class="nv" href="#">Esportes</a>
+<a class="nv" href="#">Finanças</a>
+<a class="nv" href="#">Coleções</a>
+<a class="nv" href="#">Vida</a>
+<a class="nv" href="#">Metas</a>
+</div>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:14px">
+
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+<div style="display:flex;flex-direction:column;gap:3px">
+<h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em">1º semestre de 2027</h1>
+<p class="mu">Aulas de 1º de março a 7 de julho · 5 matérias · 20 créditos-aula</p>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<a class="pill" href="Montar.dc.html">Montar semestre</a>
+<button class="pill w"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Prova ou entrega</button>
+</div>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:stretch">
+<section class="gl" aria-label="Aula de hoje" style="flex:1 1 380px;min-width:0;box-sizing:border-box;padding:20px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="lb">Hoje · quarta, 14/04</span><span class="chip m">19:30 às 23:00</span></div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<a href="Materia.dc.html" style="font-size:22px;font-weight:600;letter-spacing:-.015em;line-height:1.2;color:#f4f4f5">Fundamentos de Contabilidade</a>
+<span class="mu">Turma 29 · 2 aulas na mesma noite</span>
+</div>
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px"><span>Entregar hoje: lista 4</span><a class="mu" href="Materia.dc.html">Abrir a matéria</a></div>
+<div class="in" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><span style="font-size:13px;font-weight:500;color:{{hojeCor}}">{{hojeTexto}}</span><span class="m fa">{{usadas}} de 9 faltas</span></div>
+<span class="sg" aria-hidden="true"><sc-for list="{{barras}}" as="b" hint-placeholder-count="9"><i style="background:{{b.cor}}"></i></sc-for></span>
+</div>
+<sc-if value="{{semFalta}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:9px;margin-top:auto">
+<span class="mu">Você conta como presente. Só toque se faltar:</span>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="pill" onClick="{{noite}}">Faltei a noite toda</button><button class="pill" onClick="{{uma}}">Só a primeira</button><button class="pill" onClick="{{uma}}">Só a segunda</button></div>
+</div>
+</sc-if>
+<sc-if value="{{comFalta}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:auto"><span style="font-size:13px;color:#d4d4d8">{{avisoFalta}}</span><button class="pill" onClick="{{desfazer}}">Desfazer</button></div>
+</sc-if>
+</section>
+
+<section class="gl" aria-label="Provas e entregas" style="flex:1.35 1 440px;min-width:0;box-sizing:border-box;padding:20px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding-bottom:6px"><h2>Próximas provas e entregas</h2><a class="mu" href="#">Ver em Tarefas</a></div>
+<sc-for list="{{prazos}}" as="p" hint-placeholder-count="5">
+<label style="display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 0;border-top:1px solid rgba(255,255,255,.06);cursor:pointer">
+<input type="checkbox" checked="{{p.feito}}" onChange="{{p.marcar}}" style="width:18px;height:18px;margin:0;accent-color:#f4f4f5">
+<span class="m" style="flex:0 0 74px;font-size:12.5px;color:{{p.corData}}">{{p.data}}</span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span style="font-size:13.5px;font-weight:500;color:{{p.cor}};text-decoration:{{p.risco}}">{{p.titulo}}</span><span class="fa">{{p.materia}}</span></span>
+<span class="chip">{{p.tipo}}</span>
+</label>
+</sc-for>
+</section>
+</div>
+
+<section class="gl" aria-label="Matérias" style="padding:16px 8px 8px;overflow-x:auto">
+<h2 style="padding:0 12px 6px">Matérias</h2>
+<table class="t2" style="min-width:880px">
+<thead><tr><th scope="col" style="width:32%">Matéria</th><th scope="col" style="width:23%">Faltas</th><th scope="col" style="width:13%">Nota até agora</th><th scope="col" style="width:15%">Precisa tirar</th><th scope="col" style="width:17%">Próxima data</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="#" style="font-weight:500;color:#f4f4f5">Administração</a><div class="fa">EAD0912 · sexta · 6 créditos</div></th><td><span class="sg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><div class="fa" style="margin-top:6px">nenhuma · dá para faltar 4 noites</div></td><td class="m" style="color:#8f8f98">—</td><td class="m">5,0</td><td><span class="m">16/04</span> <span class="fa">Entrega</span></td></tr>
+<tr><th scope="row"><a href="Materia.dc.html" style="font-weight:500;color:#f4f4f5">Fundamentos de Contabilidade</a><div class="fa">EAC0111 · quarta · 4 créditos</div></th><td><span class="sg" aria-hidden="true"><sc-for list="{{barras}}" as="b" hint-placeholder-count="9"><i style="background:{{b.cor}}"></i></sc-for></span><div class="fa" style="margin-top:6px;color:{{hojeCor}}">{{linhaContab}}</div></td><td class="m">6,5</td><td class="m">4,0</td><td><span class="m">14/04</span> <span class="fa">Entrega</span></td></tr>
+<tr><th scope="row"><a href="#" style="font-weight:500;color:#f4f4f5">Fundamentos de Microeconomia</a><div class="fa">EAE0110 · segunda · 4 créditos</div></th><td><span class="sg" aria-hidden="true"><i style="background:#22d3ee"></i><i style="background:#22d3ee"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><div class="fa" style="margin-top:6px">2 aulas · dá para faltar 3 noites</div></td><td class="m" style="color:#8f8f98">—</td><td class="m">5,0</td><td><span class="m">19/04</span> <span class="fa">Prova</span></td></tr>
+<tr><th scope="row"><a href="#" style="font-weight:500;color:#f4f4f5">Introdução à Computação</a><div class="fa">MAC0113 · terça e quinta · 4 créditos</div></th><td><span class="sg" aria-hidden="true"><i style="background:#22d3ee"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><div class="fa" style="margin-top:6px">1 aula · restam 8</div></td><td class="m">9,0</td><td class="m">4,6</td><td><span class="m">22/04</span> <span class="fa">Entrega</span></td></tr>
+<tr><th scope="row"><a href="#" style="font-weight:500;color:#f4f4f5">Matemática para Administração</a><div class="fa">MAT0103 · terça e quinta · 4 créditos</div></th><td><span class="sg" aria-hidden="true"><i style="background:#22d3ee"></i><i style="background:#22d3ee"></i><i style="background:#22d3ee"></i><i></i><i></i><i></i><i></i><i></i><i></i></span><div class="fa" style="margin-top:6px">3 aulas · restam 6</div></td><td class="m" style="color:#f5a314">4,0</td><td class="m" style="color:#f5a314">5,6</td><td><span class="m">11/05</span> <span class="fa">Prova</span></td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="gl" aria-label="Semana" style="padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px;overflow-x:auto">
+<h2>Semana de 12 a 16 de abril</h2>
+<div style="display:grid;grid-template-columns:52px repeat(5,minmax(118px,1fr));grid-template-rows:auto 62px 62px;gap:6px;min-width:700px">
+<span></span><span class="fa">Seg 12</span><span class="fa">Ter 13</span><span class="fa" style="color:#f4f4f5;font-weight:600">Qua 14 · hoje</span><span class="fa">Qui 15</span><span class="fa">Sex 16</span>
+<span class="m fa" style="grid-column:1;grid-row:2;padding-top:10px">19:30</span><span class="m fa" style="grid-column:1;grid-row:3;padding-top:10px">21:20</span>
+<div class="in" style="grid-column:2;grid-row:2/4;padding:10px 12px;font-size:13px;font-weight:500">Microeconomia</div>
+<div class="in" style="grid-column:3;grid-row:2;padding:10px 12px;font-size:13px;font-weight:500">Computação</div>
+<div class="in" style="grid-column:3;grid-row:3;padding:10px 12px;font-size:13px;font-weight:500">Matemática</div>
+<div class="in" style="grid-column:4;grid-row:2/4;padding:10px 12px;font-size:13px;font-weight:500;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22)">Contabilidade<span class="fa" style="color:#d4d4d8;font-weight:400">Entregar a lista 4</span></div>
+<div class="in" style="grid-column:5;grid-row:2;padding:10px 12px;font-size:13px;font-weight:500">Matemática</div>
+<div class="in" style="grid-column:5;grid-row:3;padding:10px 12px;font-size:13px;font-weight:500">Computação</div>
+<div class="in" style="grid-column:6;grid-row:2/4;padding:10px 12px;font-size:13px;font-weight:500;display:flex;flex-direction:column;gap:4px">Administração<span class="fa" style="font-weight:400">Entregar o diagnóstico</span></div>
+</div>
+</section>
+
+<p class="fa" style="padding:0 6px 8px">Matérias, turmas e horários são os que a FEA publicou para 2027. Faltas, notas, provas e entregas são exemplos.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { falta: 0, feitos: {} }; }
+  renderVals() {
+    const f = this.state.falta, usadas = 6 + f, restam = 9 - usadas;
+    const cor = '#f5a314';
+    const P = [
+      ['l4', 'hoje', 'Lista 4', 'Contabilidade', 'Entrega'],
+      ['dg', 'sex 16/04', 'Diagnóstico da organização, em grupo', 'Administração · checklist 2 de 5', 'Entrega'],
+      ['p1', 'seg 19/04', 'P1', 'Microeconomia · vale 50%', 'Prova'],
+      ['ep', 'qui 22/04', 'Exercício-programa 2', 'Computação', 'Entrega'],
+      ['p2', 'ter 11/05', 'P2', 'Matemática · vale 35%', 'Prova']
+    ];
+    return {
+      usadas, hojeCor: cor,
+      hojeTexto: restam >= 2 ? 'Dá para faltar só mais 1 noite' : restam === 1 ? 'Só resta 1 aula: nenhuma noite inteira' : 'Limite atingido',
+      linhaContab: usadas + ' aulas · ' + (restam >= 2 ? 'dá para faltar 1 noite' : 'resta 1 aula'),
+      barras: Array.from({ length: 9 }, (_, i) => ({ cor: i < usadas ? cor : 'rgba(255,255,255,.1)' })),
+      semFalta: f === 0, comFalta: f > 0,
+      avisoFalta: f === 2 ? 'Falta registrada: 2 aulas de hoje.' : 'Falta registrada: 1 aula de hoje.',
+      noite: () => this.setState({ falta: 2 }), uma: () => this.setState({ falta: 1 }), desfazer: () => this.setState({ falta: 0 }),
+      prazos: P.map(([id, data, titulo, materia, tipo]) => {
+        const feito = !!this.state.feitos[id];
+        return { data, titulo, materia, tipo, feito, cor: feito ? '#8f8f98' : '#f4f4f5', risco: feito ? 'line-through' : 'none', corData: data === 'hoje' && !feito ? '#f5a314' : '#a1a1aa',
+          marcar: () => this.setState((s) => ({ feitos: Object.assign({}, s.feitos, { [id]: !s.feitos[id] }) })) };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>
