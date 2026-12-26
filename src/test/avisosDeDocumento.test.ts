@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
 import { addDays, format, parseISO } from "date-fns";
 import { describe, expect, it } from "vitest";
 
@@ -10,6 +11,7 @@ import {
   esperaOSilencio,
   type DocumentoParaAviso,
 } from "../../supabase/functions/_shared/avisosDeDocumento.ts";
+import { loteInteiro } from "../../supabase/functions/_shared/loteDeAvisos.ts";
 
 const ID = "30000000-0000-4000-8000-000000000001";
 const doc = (extra: Partial<DocumentoParaAviso> = {}): DocumentoParaAviso => ({
@@ -107,6 +109,27 @@ describe("horário de silêncio", () => {
     expect([6, 7].map((h) => esperaOSilencio(p(6, 8), h))).toEqual([false, false]);
     expect(esperaOSilencio(p(null, null), 3)).toBe(false);
   });
+});
+
+it("um lote com avisos diferentes não deixa coluna obrigatória vazia: o banco recusaria todos", async () => {
+  const documento = { user_id: "eu", ...avisosDeDocumento([doc()], "2026-12-18")[0] };
+  const fatura = { user_id: "eu", kind: "card_due", severity: "warning" as const, title: "Fatura", metadata: { card_id: "c" }, dedup_key: "x" };
+  // O cliente de verdade: numa lista, ele pede ao banco todas as colunas que aparecem em alguma linha, e o que
+  // falta numa delas entra como nulo, não como o padrão da coluna.
+  let pedido = { colunas: [] as string[], linhas: [] as Record<string, unknown>[] };
+  const cliente = createClient("http://localhost", "x", {
+    global: {
+      fetch: async (url, init) => {
+        const colunas = new URL(String(url)).searchParams.get("columns") ?? "";
+        pedido = { colunas: colunas.split(",").map((c) => c.replace(/"/g, "")), linhas: JSON.parse(String(init?.body)) };
+        return new Response("[]", { status: 201 });
+      },
+    },
+  });
+  await cliente.from("notifications").upsert(loteInteiro([documento, fatura]), { onConflict: "user_id,dedup_key", ignoreDuplicates: true });
+  expect(pedido.colunas).toContain("metadata");
+  expect(pedido.linhas.map((l) => l.metadata)).toEqual([{}, { card_id: "c" }]);
+  expect(readFileSync("supabase/functions/generate-notifications/index.ts", "utf8")).toContain(".upsert(loteInteiro(items), {");
 });
 
 it("a rotina lê só o que fica à vista, e só do dono", () => {

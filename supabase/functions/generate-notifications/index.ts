@@ -7,6 +7,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { avisosDeDocumento, emSilencio, esperaOSilencio, type DocumentoParaAviso } from "../_shared/avisosDeDocumento.ts";
+import { loteInteiro } from "../_shared/loteDeAvisos.ts";
 
 type Severity = "info" | "warning" | "danger" | "celebrate";
 type Notif = {
@@ -155,7 +156,7 @@ const insertNotifications = async (sb: SupabaseClient, items: Notif[], allowPush
   if (items.length === 0) return;
   const { data: inserted, error } = await sb
     .from("notifications")
-    .upsert(items, { onConflict: "user_id,dedup_key", ignoreDuplicates: true })
+    .upsert(loteInteiro(items), { onConflict: "user_id,dedup_key", ignoreDuplicates: true })
     .select("user_id, title, body, link_to, severity");
   if (error) {
     console.error("[notify] insert failed:", error.message);
