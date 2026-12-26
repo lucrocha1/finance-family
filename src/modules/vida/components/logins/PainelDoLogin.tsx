@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { format, parseISO } from "date-fns";
-import { Copy, ExternalLink, Star, Trash2, X } from "lucide-react";
+import { ExternalLink, Star, Trash2, X } from "lucide-react";
 
 import { DetailPanel } from "@/components/base/DetailPanel";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,75 +11,11 @@ import type { UseLogins } from "../../hooks/useLogins";
 import type { ConteudoDoLogin } from "../../lib/cofre";
 import { copiarComum, copiarSegredo } from "../../lib/copiar";
 import { ENTRA_LABEL, siteCurto, type Aviso, type LoginNaTela } from "../../lib/logins";
-import { Pergunta } from "./Janela";
+import { Bloco, Copiar, Par, Segredo } from "../cofre/Blocos";
+import { Pergunta } from "../cofre/Janela";
 import { Inicial } from "./ListaDeLogins";
 
 const dia = (iso: string | null | undefined) => (iso ? format(parseISO(iso), "dd/MM/yyyy") : null);
-
-const Copiar = ({ rotulo, onClick }: { rotulo: string; onClick: () => void }) => (
-  <Button type="button" variant="ghost" size="icon" data-copiar="" aria-label={rotulo} onClick={onClick} className="shrink-0 text-muted-foreground">
-    <Copy />
-  </Button>
-);
-
-const Bloco = ({ rotulo, valor, acoes }: { rotulo: string; valor: ReactNode; acoes?: ReactNode }) => (
-  <div className="glass-inner flex items-center gap-2 py-2.5 pl-3.5 pr-2">
-    <div className="min-w-0 flex-1">
-      <p className="text-xs text-muted-foreground">{rotulo}</p>
-      <div className="break-words text-sm">{valor}</div>
-    </div>
-    {acoes}
-  </div>
-);
-
-/** Uma senha: escondida até pedir. Escondida, ela não está no HTML. */
-const Segredo = ({
-  rotulo,
-  nome,
-  valor,
-  vendo,
-  onVer,
-  onCopiar,
-  mais,
-}: {
-  rotulo: string;
-  /** "a senha", para os botões. */
-  nome: string;
-  valor: string;
-  vendo: boolean;
-  onVer: (sim: boolean) => void;
-  onCopiar: () => void;
-  mais?: ReactNode;
-}) => (
-  <Bloco
-    rotulo={rotulo}
-    valor={
-      vendo ? (
-        <span className="whitespace-pre-wrap break-all font-mono">{valor}</span>
-      ) : (
-        <span aria-label="Escondida" className="tracking-widest">
-          ••••••••••••
-        </span>
-      )
-    }
-    acoes={
-      <div className="flex shrink-0 items-center">
-        <Button type="button" variant="outline" size="sm" aria-label={`${vendo ? "Esconder" : "Ver"} ${nome}`} onClick={() => onVer(!vendo)}>
-          {vendo ? "Esconder" : "Ver"}
-        </Button>
-        <Copiar rotulo={`Copiar ${nome}`} onClick={onCopiar} />
-        {mais}
-      </div>
-    }
-  />
-);
-
-const Par = ({ nome, valor }: { nome: string; valor: ReactNode }) => (
-  <div className="flex gap-3 text-sm">
-    <dt className="w-28 shrink-0 text-muted-foreground">{nome}</dt>
-    <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words">{valor}</dd>
-  </div>
-);
 
 type Props = {
   login: LoginNaTela;

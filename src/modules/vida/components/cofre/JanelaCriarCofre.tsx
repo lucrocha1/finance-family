@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
-import type { UseLogins } from "../../hooks/useLogins";
+import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
 import { useSenhaNova } from "../../hooks/useSenhaNova";
 import { criarCofre as gerarCofre, mensagemDoErro } from "../../lib/cofre";
 import { avisarMudanca } from "./avisoDoCofre";
@@ -12,7 +12,7 @@ import { JanelaDoCodigo, type GravouOCodigo } from "./CodigoDeRecuperacao";
 import { Janela } from "./Janela";
 
 // A senha, depois o código. O cofre só é gravado quando a pessoa confirma que guardou o código.
-export const JanelaCriarCofre = ({ onFechar, criarCofre }: { onFechar: () => void; criarCofre: UseLogins["criarCofre"] }) => {
+export const JanelaCriarCofre = ({ onFechar, criarCofre }: { onFechar: () => void; criarCofre: UseCofreDaTela["criarCofre"] }) => {
   const nova = useSenhaNova();
   const [ocupado, setOcupado] = useState(false);
   const [feito, setFeito] = useState<Awaited<ReturnType<typeof gerarCofre>> | null>(null);

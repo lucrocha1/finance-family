@@ -8,14 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useItemNaRota } from "@/hooks/useItemNaRota";
 import { cn } from "@/lib/utils";
-import { BarraDoCofre, type AcaoDoCofre } from "../components/logins/BarraDoCofre";
-import { Cortina } from "../components/logins/Cortina";
-import { JanelaApagarCofre } from "../components/logins/JanelaApagarCofre";
-import { JanelaCriarCofre } from "../components/logins/JanelaCriarCofre";
+import { BarraDoCofre } from "../components/cofre/BarraDoCofre";
+import { Cortina } from "../components/cofre/Cortina";
+import { JanelasDoCofre, type JanelaDoCofre } from "../components/cofre/JanelasDoCofre";
 import { JanelaLogin } from "../components/logins/JanelaLogin";
-import { JanelaOutroCodigo } from "../components/logins/JanelaOutroCodigo";
-import { JanelaRecuperar } from "../components/logins/JanelaRecuperar";
-import { JanelaTrocarSenha } from "../components/logins/JanelaTrocarSenha";
 import { ListaDeLogins } from "../components/logins/ListaDeLogins";
 import { PainelDoLogin } from "../components/logins/PainelDoLogin";
 import { useCofre } from "../hooks/useCofre";
@@ -28,7 +24,7 @@ import { avisos, filtrar, type Filtro, type LoginNaTela } from "../lib/logins";
 // Desenho: docs/superpowers/specs/2026-12-24-flow-vida-logins-design.md. Nada daqui vai para log, cache,
 // armazenamento do aparelho ou endereço (só o id do login aberto).
 
-type JanelaAberta = { tipo: "criar" | "recuperar" | AcaoDoCofre | "novo" } | { tipo: "editar"; id: string };
+type JanelaAberta = { tipo: JanelaDoCofre | "novo" } | { tipo: "editar"; id: string };
 /** O que a pessoa ia fazer quando encontrou o cofre trancado. */
 type Depois = { abrir: string } | "novo";
 
@@ -116,13 +112,7 @@ const LoginsPage = () => {
   const janelas = (
     <>
       <Cortina />
-      {janela?.tipo === "criar" && <JanelaCriarCofre onFechar={fecharJanela} criarCofre={api.criarCofre} />}
-      {cofre && janela?.tipo === "recuperar" && (
-        <JanelaRecuperar onFechar={fecharJanela} usarCofre={api.usarCofre} mudarCofre={api.mudarCofre} onApagar={() => setJanela({ tipo: "apagar" })} />
-      )}
-      {cofre && janela?.tipo === "apagar" && <JanelaApagarCofre onFechar={fecharJanela} quantos={logins.length} apagarCofre={api.apagarCofre} />}
-      {cofre && sessao && janela?.tipo === "trocar" && <JanelaTrocarSenha onFechar={fecharJanela} usarCofre={api.usarCofre} mudarCofre={api.mudarCofre} />}
-      {cofre && sessao && janela?.tipo === "outro" && <JanelaOutroCodigo onFechar={fecharJanela} usarCofre={api.usarCofre} mudarCofre={api.mudarCofre} />}
+      <JanelasDoCofre janela={janela?.tipo} onJanela={(tipo) => setJanela(tipo && { tipo })} api={api} quantos={logins.length} />
       {aberto && (janela?.tipo === "novo" || janela?.tipo === "editar") && (
         <JanelaLogin
           key={janela.tipo === "editar" ? janela.id : "novo"}

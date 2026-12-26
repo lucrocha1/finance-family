@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
-import type { UseLogins } from "../../hooks/useLogins";
+import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
 import { gerarOutroCodigo, mensagemDoErro, type RegistroDoCofre } from "../../lib/cofre";
 import { avisarMudanca } from "./avisoDoCofre";
 import { CampoDaSenhaDoCofre, UsuarioDoCofre } from "./CampoDaSenhaDoCofre";
@@ -16,8 +16,8 @@ export const JanelaOutroCodigo = ({
   mudarCofre,
 }: {
   onFechar: () => void;
-  usarCofre: UseLogins["usarCofre"];
-  mudarCofre: UseLogins["mudarCofre"];
+  usarCofre: UseCofreDaTela["usarCofre"];
+  mudarCofre: UseCofreDaTela["mudarCofre"];
 }) => {
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(null);

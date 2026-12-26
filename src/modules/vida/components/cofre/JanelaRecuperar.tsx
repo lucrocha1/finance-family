@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { useCofre } from "../../hooks/useCofre";
-import type { UseLogins } from "../../hooks/useLogins";
+import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
 import { useSenhaNova } from "../../hooks/useSenhaNova";
 import { SegredoErrado, conferirCodigo, lerCodigo, mensagemDoErro, recuperar, type RegistroDoCofre } from "../../lib/cofre";
 import { avisarMudanca } from "./avisoDoCofre";
@@ -24,8 +24,8 @@ export const JanelaRecuperar = ({
   onApagar,
 }: {
   onFechar: () => void;
-  usarCofre: UseLogins["usarCofre"];
-  mudarCofre: UseLogins["mudarCofre"];
+  usarCofre: UseCofreDaTela["usarCofre"];
+  mudarCofre: UseCofreDaTela["mudarCofre"];
   onApagar: () => void;
 }) => {
   const id = useId();

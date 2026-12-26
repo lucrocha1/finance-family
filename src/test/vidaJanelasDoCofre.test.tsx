@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/sonner";
 import { isIosDevice, isStandalonePwa } from "@/lib/pwa";
-import { JanelaApagarCofre } from "@/modules/vida/components/logins/JanelaApagarCofre";
-import { JanelaCriarCofre } from "@/modules/vida/components/logins/JanelaCriarCofre";
-import { JanelaOutroCodigo } from "@/modules/vida/components/logins/JanelaOutroCodigo";
-import { JanelaRecuperar } from "@/modules/vida/components/logins/JanelaRecuperar";
-import { JanelaTrocarSenha } from "@/modules/vida/components/logins/JanelaTrocarSenha";
+import { JanelaApagarCofre } from "@/modules/vida/components/cofre/JanelaApagarCofre";
+import { JanelaCriarCofre } from "@/modules/vida/components/cofre/JanelaCriarCofre";
+import { JanelaOutroCodigo } from "@/modules/vida/components/cofre/JanelaOutroCodigo";
+import { JanelaRecuperar } from "@/modules/vida/components/cofre/JanelaRecuperar";
+import { JanelaTrocarSenha } from "@/modules/vida/components/cofre/JanelaTrocarSenha";
 import { useCofre } from "@/modules/vida/hooks/useCofre";
 import { abrirComSenha, conferirCodigo, type RegistroDoCofre } from "@/modules/vida/lib/cofre";
 import { CODIGO_FIXO, REGISTRO_FIXO, SENHA_FIXA } from "./vidaCofreFixo";

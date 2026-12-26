@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useCofre } from "../../hooks/useCofre";
-import type { UseLogins } from "../../hooks/useLogins";
+import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
 import { SegredoErrado, abrirComSenha, mensagemDoErro } from "../../lib/cofre";
 import { UsuarioDoCofre } from "./CampoDaSenhaDoCofre";
 
@@ -23,7 +23,7 @@ const Trancado = ({
   campo,
   onEsqueci,
 }: {
-  usarCofre: UseLogins["usarCofre"];
+  usarCofre: UseCofreDaTela["usarCofre"];
   campo: RefObject<HTMLInputElement>;
   onEsqueci: () => void;
 }) => {
@@ -140,7 +140,7 @@ export const BarraDoCofre = ({
   onEsqueci,
   onAcao,
 }: {
-  usarCofre: UseLogins["usarCofre"];
+  usarCofre: UseCofreDaTela["usarCofre"];
   /** O campo da senha: a tela leva o foco para ele. */
   campo: RefObject<HTMLInputElement>;
   onEsqueci: () => void;

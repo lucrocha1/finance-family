@@ -1,5 +1,5 @@
 import { toast } from "@/components/ui/sonner";
-import type { MudouOCofre } from "../../hooks/useLogins";
+import type { MudouOCofre } from "../../hooks/useLinhasDoCofre";
 
 /** O aviso de quando gravar o cofre não deu certo. */
 export function avisarMudanca(r: MudouOCofre) {

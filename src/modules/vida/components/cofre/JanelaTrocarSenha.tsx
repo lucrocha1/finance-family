@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
 import { avisarEFicar, useAvisoSeSumir } from "../../hooks/useAvisoSeSumir";
 import { useCofre } from "../../hooks/useCofre";
-import type { UseLogins } from "../../hooks/useLogins";
+import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
 import { useSenhaNova } from "../../hooks/useSenhaNova";
 import { mensagemDoErro, trocarSenha, type CamposDaSenha, type RegistroDoCofre } from "../../lib/cofre";
 import { avisarMudanca } from "./avisoDoCofre";
@@ -20,8 +20,8 @@ export const JanelaTrocarSenha = ({
   mudarCofre,
 }: {
   onFechar: () => void;
-  usarCofre: UseLogins["usarCofre"];
-  mudarCofre: UseLogins["mudarCofre"];
+  usarCofre: UseCofreDaTela["usarCofre"];
+  mudarCofre: UseCofreDaTela["mudarCofre"];
 }) => {
   const { trancarOutras } = useCofre();
   const nova = useSenhaNova();

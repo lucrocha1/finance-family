@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { format } from "date-fns";
 import { Copy, Eye, EyeOff, Star } from "lucide-react";
@@ -15,8 +15,9 @@ import type { JeitoDeEntrar } from "../../lib/cofre";
 import { copiarSegredo } from "../../lib/copiar";
 import { gerarCaracteres, gerarPalavras } from "../../lib/gerador";
 import { montarConteudo, situacaoDaSenha, type CamposDoLogin, type LoginNaTela, type ProblemasDoLogin } from "../../lib/logins";
-import { CampoSecreto } from "./CampoSecreto";
-import { Janela, Pergunta } from "./Janela";
+import { Campo, ROTULO, SEM_NAVEGADOR } from "../cofre/Campo";
+import { CampoSecreto } from "../cofre/CampoSecreto";
+import { Janela, Pergunta } from "../cofre/Janela";
 
 type Formulario = CamposDoLogin & { favorito: boolean };
 type TipoDeSenha = "palavras" | "caracteres";
@@ -35,25 +36,6 @@ const ENTRA: { value: JeitoDeEntrar; label: string }[] = [
 ];
 const GERAR: Record<TipoDeSenha, () => string> = { palavras: gerarPalavras, caracteres: gerarCaracteres };
 const PERDIDO = "O login que você estava preenchendo não foi salvo.";
-const ROTULO = "block text-xs font-medium text-muted-foreground";
-
-const Campo = ({ rotulo, erro, dica, children }: { rotulo: string; erro?: string; dica?: string; children: (id: string, texto?: string) => ReactNode }) => {
-  const id = useId();
-  const texto = erro || dica ? `${id}-texto` : undefined;
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className={ROTULO}>
-        {rotulo}
-      </label>
-      {children(id, texto)}
-      {texto && (
-        <p id={texto} role={erro ? "alert" : undefined} className={`text-xs ${erro ? "text-destructive" : "text-muted-foreground"}`}>
-          {erro || dica}
-        </p>
-      )}
-    </div>
-  );
-};
 
 // Novo login e editar. Montada só quando abre: fechou ou trancou, o que foi digitado some da memória.
 export const JanelaLogin = ({
@@ -155,7 +137,6 @@ export const JanelaLogin = ({
   };
 
   const situacao = f.entra === "senha" ? situacaoDaSenha(f.senha, f.nome, f.conta, logins.filter((l) => l.id !== base?.id)) : null;
-  const semNavegador = { autoComplete: "off", autoCorrect: "off", spellCheck: false, "data-1p-ignore": "", "data-lpignore": "true", "data-gramm": "false" };
 
   return (
     <>
@@ -186,7 +167,7 @@ export const JanelaLogin = ({
                   value={f.nome}
                   autoFocus={!base}
                   onChange={(e) => mudar({ nome: e.target.value })}
-                  {...semNavegador}
+                  {...SEM_NAVEGADOR}
                 />
               )}
             </Campo>
@@ -201,7 +182,7 @@ export const JanelaLogin = ({
                   autoCapitalize="none"
                   placeholder="netflix.com"
                   onChange={(e) => mudar({ site: e.target.value })}
-                  {...semNavegador}
+                  {...SEM_NAVEGADOR}
                 />
               )}
             </Campo>
@@ -215,7 +196,7 @@ export const JanelaLogin = ({
                 value={f.conta}
                 autoCapitalize="none"
                 onChange={(e) => mudar({ conta: e.target.value })}
-                {...semNavegador}
+                {...SEM_NAVEGADOR}
               />
             )}
           </Campo>
@@ -294,7 +275,7 @@ export const JanelaLogin = ({
                   value={f.duasEtapas}
                   placeholder="Onde chega: SMS, app…"
                   onChange={(e) => mudar({ duasEtapas: e.target.value })}
-                  {...semNavegador}
+                  {...SEM_NAVEGADOR}
                 />
               )}
             </Campo>
@@ -307,7 +288,7 @@ export const JanelaLogin = ({
                   value={f.deQuem}
                   placeholder="Minha"
                   onChange={(e) => mudar({ deQuem: e.target.value })}
-                  {...semNavegador}
+                  {...SEM_NAVEGADOR}
                 />
               )}
             </Campo>
@@ -322,7 +303,7 @@ export const JanelaLogin = ({
                 rows={3}
                 placeholder="Códigos de reserva, PIN, resposta de segurança"
                 onChange={(e) => mudar({ notas: e.target.value })}
-                {...semNavegador}
+                {...SEM_NAVEGADOR}
               />
             )}
           </Campo>
