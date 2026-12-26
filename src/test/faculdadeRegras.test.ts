@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { aulasDoDia, botoesDeFalta, diasDaSemana, semestreDaTela, situacaoDoDia, type Aula } from "@/modules/faculdade/lib/dias";
 import { limiteDeFaltas, resumoDasFaltas } from "@/modules/faculdade/lib/faltas";
-import { BLOCO_MAXIMO, choques, dividirBloco, horarioDoDia, minutos, problemaDoBloco, textoDoHorario } from "@/modules/faculdade/lib/horario";
+import { BLOCO_MAXIMO, choques, dividirBloco, horarioDoDia, minutos, problemaDoBloco, problemaDosBlocos, textoDoHorario } from "@/modules/faculdade/lib/horario";
 import { lerDecimal, mediaAteAgora, pesoSomado, precisaTirar, simular } from "@/modules/faculdade/lib/medias";
 import type { Bloco, DiaDaSemana, Materia, Semestre } from "@/modules/faculdade/lib/tipos";
 
@@ -143,6 +143,15 @@ describe("horário", () => {
     expect(choques([a])).toEqual([]);
   });
 
+  it("não deixa a matéria ter duas aulas no mesmo horário", () => {
+    const erro = "Há duas aulas no mesmo horário.";
+    expect(problemaDosBlocos([bloco(3, "19:30", "21:10"), bloco(3, "19:30", "21:10")])).toBe(erro);
+    expect(problemaDosBlocos([bloco(3, "19:30", "21:10"), bloco(1, "19:30", "21:10"), bloco(3, "21:09", "23:00")])).toBe(erro);
+    expect(problemaDosBlocos([bloco(3, "19:30", "21:10"), bloco(3, "21:10", "23:00")])).toBeNull();
+    expect(problemaDosBlocos([bloco(1, "19:30", "21:10"), bloco(3, "19:30", "21:10")])).toBeNull();
+    expect(problemaDosBlocos([])).toBeNull();
+  });
+
   it("escreve o horário", () => {
     expect(textoDoHorario(noite(3))).toBe("quarta, 19:30 às 23:00");
     expect(textoDoHorario([...TERCA_E_QUINTA].reverse())).toBe("terça 19:30 · quinta 21:20");
@@ -154,6 +163,16 @@ describe("horário", () => {
   it("do primeiro começo ao último fim", () => {
     expect(horarioDoDia([...noite(3)].reverse())).toBe("19:30 às 23:00");
     expect(horarioDoDia([])).toBe("");
+  });
+
+  it("só junta blocos com até 30 minutos entre um e outro", () => {
+    const longe = [bloco(3, "19:30", "21:10"), bloco(3, "08:00", "10:00")];
+    expect(horarioDoDia(longe)).toBe("08:00 às 10:00 e 19:30 às 21:10");
+    expect(textoDoHorario(longe)).toBe("quarta, 08:00 às 10:00 e 19:30 às 21:10");
+    expect(horarioDoDia([bloco(3, "08:00", "10:00"), bloco(3, "10:30", "12:00")])).toBe("08:00 às 12:00");
+    expect(horarioDoDia([bloco(3, "08:00", "10:00"), bloco(3, "10:31", "12:00")])).toBe("08:00 às 10:00 e 10:31 às 12:00");
+    // um bloco dentro do outro não encurta o intervalo
+    expect(horarioDoDia([bloco(3, "08:00", "10:00"), bloco(3, "08:30", "09:00")])).toBe("08:00 às 10:00");
   });
 });
 
@@ -304,7 +323,15 @@ describe("dias da semana", () => {
     expect(diasDaSemana("2027-04-19", 0, true)).toEqual([...semana, "2027-04-24"]);
   });
 
+  it("com aula no sábado, o sábado ainda é desta semana e o domingo não", () => {
+    expect(diasDaSemana("2027-04-17", 0, true)).toEqual([
+      "2027-04-12", "2027-04-13", "2027-04-14", "2027-04-15", "2027-04-16", "2027-04-17",
+    ]);
+    expect(diasDaSemana("2027-04-18", 0, true)).toEqual([...semana, "2027-04-24"]);
+  });
+
   it("atravessa o mês e o ano", () => {
+    expect(diasDaSemana("2027-03-31", 0, false)).toEqual(["2027-03-29", "2027-03-30", "2027-03-31", "2027-04-01", "2027-04-02"]);
     expect(diasDaSemana("2027-12-29", 0, false)).toEqual(["2027-12-27", "2027-12-28", "2027-12-29", "2027-12-30", "2027-12-31"]);
     expect(diasDaSemana("2028-01-01", 0, false)[0]).toBe("2028-01-03");
   });

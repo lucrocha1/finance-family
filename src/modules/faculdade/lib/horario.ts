@@ -3,6 +3,7 @@ import type { Bloco } from "./tipos";
 // A conta do limite de faltas supõe aulas de até 2 horas: nenhum bloco passa disso (o banco também recusa).
 export const BLOCO_MAXIMO = 120; // minutos
 
+const INTERVALO_MAXIMO = 30; // minutos entre dois blocos para se escrever como um intervalo só
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const NOMES_DOS_DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
 
@@ -33,6 +34,12 @@ export function problemaDoBloco(b: Bloco): string | null {
 const batem = (a: Bloco, b: Bloco) =>
   a.weekday === b.weekday && minutos(a.start) < minutos(b.end) && minutos(b.start) < minutos(a.end);
 
+// Dentro da mesma matéria, repetir o bloco também é sobrepor.
+export function problemaDosBlocos(slots: Bloco[]): string | null {
+  const repetido = slots.some((a, i) => slots.slice(i + 1).some((b) => batem(a, b)));
+  return repetido ? "Há duas aulas no mesmo horário." : null;
+}
+
 // Cada par de matérias que bate aparece uma vez, pelo nome curto.
 export function choques(materias: { short_name: string; slots: Bloco[] }[]): [string, string][] {
   return materias.flatMap((a, i) =>
@@ -43,11 +50,18 @@ export function choques(materias: { short_name: string; slots: Bloco[] }[]): [st
   );
 }
 
+// Só o intervalo curto some no texto: aula de manhã e à noite não vira "08:00 às 21:10".
 export function horarioDoDia(blocos: Pick<Bloco, "start" | "end">[]): string {
-  if (blocos.length === 0) return "";
-  const comeco = blocos.map((b) => b.start).sort()[0];
-  const fim = blocos.map((b) => b.end).sort()[blocos.length - 1];
-  return `${comeco} às ${fim}`;
+  const juntos: { start: string; end: string }[] = [];
+  for (const { start, end } of [...blocos].sort((a, b) => a.start.localeCompare(b.start))) {
+    const anterior = juntos[juntos.length - 1];
+    if (anterior && minutos(start) - minutos(anterior.end) <= INTERVALO_MAXIMO) {
+      if (end > anterior.end) anterior.end = end;
+    } else {
+      juntos.push({ start, end });
+    }
+  }
+  return juntos.map((b) => `${b.start} às ${b.end}`).join(" e ");
 }
 
 // Um dia só: "quarta, 19:30 às 23:00". Vários: "terça 19:30 · quinta 21:20" (dia com 2 blocos leva o fim).

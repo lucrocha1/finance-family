@@ -83,10 +83,11 @@ export function botoesDeFalta(aulas: Aula[]): BotaoDeFalta[] {
   ];
 }
 
-// A semana da grade, de segunda a sexta (ou sábado). No fim de semana já é a seguinte.
+// A semana da grade, de segunda a sexta (ou sábado). No fim de semana já é a seguinte; com aula no sábado,
+// o sábado ainda é desta.
 export function diasDaSemana(hoje: string, semanas: number, comSabado: boolean): string[] {
   const data = paraData(hoje);
   const semana = diaDaSemana(data);
-  const segunda = addDays(data, 1 - semana + (semana > 5 ? 7 : 0) + semanas * 7);
+  const segunda = addDays(data, 1 - semana + (semana > (comSabado ? 6 : 5) ? 7 : 0) + semanas * 7);
   return Array.from({ length: comSabado ? 6 : 5 }, (_, i) => paraDia(addDays(segunda, i)));
 }
