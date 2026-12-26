@@ -148,12 +148,16 @@ export type CamposDoDocumento = {
   emissao: string;
   notas: string;
 };
+/** O valor de um campo de data. Pela metade, o navegador diz que ele está vazio: aqui vira um texto que não é data. */
+export const dataDoCampo = (campo: HTMLInputElement | null) => (campo?.validity.badInput ? "incompleta" : (campo?.value ?? ""));
 export type ProblemasDoDocumento = Partial<Record<"nome" | "vencimento" | "onde" | "numero" | "emissao" | "notas", string>>;
 /** Quanto cabe em cada um. Passou: a tela diz, e nada é cortado. */
 const CABEM = { nome: 80, onde: 120, numero: 80, notas: 2_000 };
 
 /** O ano que começa com zero é um campo ainda sendo digitado: "0027". */
 const dataInteira = (t: string) => /^[1-9]\d{3}-\d{2}-\d{2}$/.test(t) && isValid(parseISO(t));
+/** Para avisar no formulário, sem piscar enquanto o ano ainda é digitado. */
+export const jaVenceu = (vencimento: string, hoje: Date) => dataInteira(vencimento) && vencimento < isoDe(hoje);
 function problemaDaEmissao(emissao: string, hoje: Date): string | null {
   if (!emissao) return null;
   if (!dataInteira(emissao)) return "Complete a data.";

@@ -15,6 +15,8 @@ import { Cortina } from "../components/cofre/Cortina";
 import type { Foco } from "../components/cofre/FormularioDaSenha";
 import { Pergunta } from "../components/cofre/Janela";
 import { JanelasDoCofre, type JanelaDoCofre } from "../components/cofre/JanelasDoCofre";
+import { JanelaDocumento } from "../components/documentos/JanelaDocumento";
+import { JanelaRenovar } from "../components/documentos/JanelaRenovar";
 import { ListaDeDocumentos } from "../components/documentos/ListaDeDocumentos";
 import { PainelDoDocumento } from "../components/documentos/PainelDoDocumento";
 import { useCofre } from "../hooks/useCofre";
@@ -30,7 +32,12 @@ import { estaVencendo, filtrar, type DocumentoNaTela } from "../lib/documentos";
 
 /** O que se faz com um documento, e só com o cofre aberto. */
 type Acao = { tipo: "novo" } | { tipo: "editar" | "renovar" | "excluir"; id: string };
-type JanelaAberta = { tipo: JanelaDoCofre } | { tipo: "excluir"; documento: DocumentoNaTela };
+type JanelaAberta =
+  | { tipo: JanelaDoCofre }
+  /** O id nasce com o formulário: tentar de novo não cria outro. */
+  | { tipo: "novo"; id: string }
+  /** O documento como estava ao abrir a janela. */
+  | { tipo: "editar" | "renovar" | "excluir"; documento: DocumentoNaTela };
 
 const TEXTOS = {
   trancado: "Nome, vencimento e lugar ficam à vista. Número, arquivos e notas estão cifrados.",
@@ -74,24 +81,25 @@ const DocumentosPage = () => {
     if (sumiu) tirar();
   }, [sumiu, tirar]);
 
-  const fazer = (acao: Acao) => {
-    if (acao.tipo === "novo") return;
-    const documento = documentos.find((d) => d.id === acao.id);
-    if (documento && acao.tipo === "excluir") setJanela({ tipo: "excluir", documento });
-  };
   const pedirSenha = () => (senhaNoPainel.current ?? senhaNaBarra.current)?.focus();
   const comOCofreAberto = (acao: Acao) => {
-    if (aberto) return fazer(acao);
     setDepois(acao);
-    pedirSenha();
+    if (!sessao) pedirSenha();
   };
-  // Destravou: segue o que ia fazer.
+  // Aberto, segue o que ia fazer; trancado, espera destravar.
   useEffect(() => {
     if (!aberto || !depois) return;
+    if (depois.tipo === "novo") {
+      setJanela({ tipo: "novo", id: crypto.randomUUID() });
+      return setDepois(null);
+    }
+    const documento = documentos.find((d) => d.id === depois.id);
+    // A versão nova dele ainda está abrindo.
+    if (documento && !documento.conteudo && !documento.falhou) return;
+    // Um que não abre só pode ser excluído: editar gravaria por cima do que ninguém leu.
+    if (documento && (documento.conteudo || depois.tipo === "excluir")) setJanela({ tipo: depois.tipo, documento });
     setDepois(null);
-    fazer(depois);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `fazer` lê a lista deste mesmo desenho.
-  }, [aberto, depois]);
+  }, [aberto, depois, documentos]);
 
   const limpar = () => {
     setBusca("");
@@ -117,6 +125,14 @@ const DocumentosPage = () => {
     );
   }
 
+  const fechar = () => setJanela(null);
+  // Com a busca ligada, o documento novo poderia não aparecer.
+  const salvouNovo = () => {
+    limpar();
+    fechar();
+  };
+  const atualDe = (d: DocumentoNaTela) => documentos.find((x) => x.id === d.id);
+  const doFormulario = { hoje, api, onFechar: fechar };
   const janelas = (
     <>
       <Cortina />
@@ -126,13 +142,22 @@ const DocumentosPage = () => {
         api={api}
         quantos={{ logins, documentos: documentos.length }}
       />
+      {aberto && janela?.tipo === "novo" && (
+        <JanelaDocumento key={janela.id} id={janela.id} atual={documentos.find((d) => d.id === janela.id)} {...doFormulario} onSalvo={salvouNovo} />
+      )}
+      {aberto && janela?.tipo === "editar" && (
+        <JanelaDocumento id={janela.documento.id} documento={janela.documento} atual={atualDe(janela.documento)} {...doFormulario} onSalvo={fechar} />
+      )}
+      {aberto && janela?.tipo === "renovar" && (
+        <JanelaRenovar documento={janela.documento} atual={atualDe(janela.documento)} {...doFormulario} onSalvo={fechar} />
+      )}
       {aberto && janela?.tipo === "excluir" && (
         <Pergunta
           titulo={`Excluir ${janela.documento.nome}?`}
           texto={quantosVao(janela.documento.quantosArquivos)}
           acao="Excluir"
           grave
-          onVoltar={() => setJanela(null)}
+          onVoltar={fechar}
           onConfirmar={() => excluir(janela.documento)}
         />
       )}
