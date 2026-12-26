@@ -5,11 +5,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { caminhoDoNo } from "../../lib/nomes";
 import type { MateriaResumo } from "../../lib/tipos";
-import { CHIP, GATILHO, GATILHO_DO_SELECT } from "./estilos";
+import { CHIP, GATILHO, GATILHO_DO_SELECT, OPCAO } from "./estilos";
 
 const SEM = "sem";
-// No celular a opção tem o tamanho de um toque.
-const OPCAO = "min-h-11 md:min-h-0";
 
 export function CampoMateria({
   valor,
@@ -22,9 +20,10 @@ export function CampoMateria({
 }) {
   const atual = materias.find((m) => m.id === valor) ?? null;
   return (
-    <>
+    // Uma linha só, para o rótulo ficar ao lado do chip: no celular o caminho até a matéria é só a seta.
+    <div className="flex min-w-0 max-w-full items-center gap-1">
       <Select value={atual?.id ?? ""} onValueChange={(v) => onEscolher(v === SEM ? null : v)}>
-        <SelectTrigger aria-label="Matéria" className={cn(GATILHO_DO_SELECT, "h-11 md:h-7")}>
+        <SelectTrigger aria-label="Matéria" className={cn(GATILHO_DO_SELECT, "h-11 min-w-0 md:h-7")}>
           <SelectValue placeholder="Vazio">{atual ? <span className={CHIP}>{atual.short_name}</span> : null}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -39,11 +38,14 @@ export function CampoMateria({
         </SelectContent>
       </Select>
       {atual && (
-        <Link to={caminhoDoNo({ id: atual.id, kind: "materia" })} className={cn(GATILHO, "h-11 text-muted-foreground md:h-7")}>
-          Abrir a matéria
-          <ArrowRight aria-hidden="true" className="size-3.5" />
+        <Link
+          to={caminhoDoNo({ id: atual.id, kind: "materia" })}
+          className={cn(GATILHO, "h-11 w-11 shrink-0 justify-center text-muted-foreground md:h-7 md:w-auto")}
+        >
+          <span className="sr-only md:not-sr-only">Abrir a matéria</span>
+          <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
         </Link>
       )}
-    </>
+    </div>
   );
 }

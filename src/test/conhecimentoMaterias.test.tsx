@@ -83,12 +83,15 @@ const semear = () => {
       pagina({ id: "frase", kind: "frase", title: "Uma frase", quote: "Frase." }),
     ],
     note_links: [{ from_note_id: "aula", to_title: "Ideia solta" }],
+    // Um semestre já montado para depois: o de hoje vem antes dele, mesmo sendo mais velho.
     college_terms: [
+      { id: "s2", starts_on: "2027-08-16", ends_on: "2027-12-15" },
       { id: "s1", starts_on: "2027-02-22", ends_on: "2027-07-03" },
       { id: "s0", starts_on: "2026-08-01", ends_on: "2026-12-15" },
     ],
     college_courses: [
-      { id: "velha", term_id: "s0", name: "Introdução à Economia", short_name: "Economia" },
+      { id: "velha", term_id: "s0", name: "Álgebra Linear", short_name: "Álgebra" },
+      { id: "futura", term_id: "s2", name: "Introdução ao Direito", short_name: "Direito" },
       { id: "cont", term_id: "s1", name: "Contabilidade Introdutória", short_name: "Contabilidade" },
       { id: "comp", term_id: "s1", name: "Computação", short_name: "Computação" },
     ],
@@ -190,16 +193,18 @@ describe("useMaterias", () => {
     expect((await ler()).map((m) => [m.short_name, m.atual])).toEqual([
       ["Computação", true],
       ["Contabilidade", true],
-      ["Economia", false],
+      ["Direito", false],
+      ["Álgebra", false],
     ]);
   });
 
   it("fora de qualquer semestre nenhuma é atual, do mais novo para o mais antigo", async () => {
     vi.setSystemTime(new Date("2027-08-10T15:00:00Z"));
     expect((await ler()).map((m) => [m.short_name, m.atual])).toEqual([
+      ["Direito", false],
       ["Computação", false],
       ["Contabilidade", false],
-      ["Economia", false],
+      ["Álgebra", false],
     ]);
   });
 
@@ -252,7 +257,7 @@ describe("o campo na página", () => {
     await abrir("solta");
     expect(within(campos()).queryByRole("link", { name: "Abrir a matéria" })).not.toBeInTheDocument();
     expect(aulaDe()).not.toBeInTheDocument();
-    expect(await opcoes(campo()!)).toEqual(["Sem matéria", "Computação", "Contabilidade", "Economia"]);
+    expect(await opcoes(campo()!)).toEqual(["Sem matéria", "Computação", "Contabilidade", "Direito", "Álgebra"]);
     await escolher(campo()!, "Contabilidade");
     expect(gravacoes()).toEqual([{ college_course_id: "cont" }]);
     expect(within(campos()).getByRole("link", { name: "Abrir a matéria" })).toHaveAttribute("href", "/fea/materias/cont");
@@ -326,7 +331,7 @@ describe("o filtro em Notas", () => {
 
   it("Sem matéria esconde as anotações de aula; cada matéria mostra só as dela", async () => {
     await abrir();
-    expect(await opcoes(filtro()!)).toEqual(["Todas as matérias", "Sem matéria", "Computação", "Contabilidade", "Economia"]);
+    expect(await opcoes(filtro()!)).toEqual(["Todas as matérias", "Sem matéria", "Computação", "Contabilidade", "Direito", "Álgebra"]);
     await escolher(filtro()!, "Sem matéria");
     expect(linha("Aula de Contabilidade")).not.toBeInTheDocument();
     expect(linha("Ideia solta")).toBeInTheDocument();

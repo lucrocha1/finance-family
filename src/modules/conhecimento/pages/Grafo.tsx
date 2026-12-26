@@ -207,7 +207,6 @@ const GrafoPage = () => {
                   onClick={() => alternarTipo(t.value)}
                   className={cn(
                     "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
-                    t.value === "materia" && "h-11 md:h-8",
                     ligado ? "bg-white/10 text-foreground" : "bg-white/4 text-muted-foreground hover:text-foreground",
                   )}
                 >

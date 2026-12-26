@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePreferencia } from "@/hooks/usePreferencia";
+import { OPCAO } from "../components/campos/estilos";
 import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
 import { useAssuntos } from "../hooks/useAssuntos";
 import { useMaterias } from "../hooks/useMaterias";
@@ -25,8 +26,6 @@ import type { Pagina } from "../lib/tipos";
 type Vista = "notas" | "tudo";
 const TODOS = "todos";
 const SEM_MATERIA = "sem";
-// No celular a opção tem o tamanho de um toque.
-const OPCAO = "min-h-11 md:min-h-0";
 const ESPERA_DA_BUSCA_MS = 250;
 
 function quandoMudou(iso: string): string {
@@ -189,7 +188,7 @@ const NotasPage = () => {
           </Select>
           {materias.length > 0 && (
             <Select value={materia} onValueChange={setMateria}>
-              <SelectTrigger aria-label="Matéria" className="h-11 w-48 rounded-full md:h-10">
+              <SelectTrigger aria-label="Matéria" className="h-10 w-48 rounded-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
