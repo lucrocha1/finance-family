@@ -20,18 +20,19 @@ export const GradeDaSemana = ({ colunas }: { colunas: Coluna[] }) => {
   const choque = colunas.map((c) => emChoque(c.aulas));
   const quadro = useRef<HTMLDivElement>(null);
   const deHoje = colunas.find((c) => c.hoje)?.rotulo;
-  // No celular o dia de hoje pode ficar fora da vista. Só o quadro rola: a página fica onde está.
+  // No celular o dia de hoje pode ficar fora da vista. Só o quadro rola: a página fica onde está. A coluna das horas
+  // tem um vão de cada lado: sem descontar os dois, a segunda-feira abriria rolada.
   useEffect(() => {
     const dia = quadro.current?.querySelector<HTMLElement>('[aria-current="date"]');
     const horas = quadro.current?.querySelector<HTMLElement>("thead td");
-    if (deHoje && dia && horas) quadro.current!.scrollLeft = dia.offsetLeft - horas.offsetWidth;
+    if (deHoje && dia && horas) quadro.current!.scrollLeft = dia.offsetLeft - horas.offsetWidth - 2 * horas.offsetLeft;
   }, [deHoje]);
   return (
     <div ref={quadro} className="min-w-0 overflow-x-auto">
-      <table className="w-full table-fixed border-separate border-spacing-1.5 text-sm" style={{ minWidth: `${3.5 + colunas.length * 7.25}rem` }}>
+      <table className="w-full table-fixed border-separate border-spacing-1.5 text-sm" style={{ minWidth: `${3.5 + colunas.length * 7.55}rem` }}>
         <thead>
           <tr>
-            <td className="w-12" />
+            <td className="w-11" />
             {colunas.map((c) => (
               <th
                 key={c.rotulo}

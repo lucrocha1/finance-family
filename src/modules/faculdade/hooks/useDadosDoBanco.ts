@@ -35,6 +35,9 @@ const daLista = <D,>(dados: D, lista: keyof D) => dados[lista] as { id: string }
 const comAsNovas = <D,>(dados: D, novas: Nova<D>[]): D =>
   novas.reduce((d, [lista, linha]) => (daLista(d, lista).some((x) => x.id === linha.id) ? d : { ...d, [lista]: [...daLista(d, lista), linha] }), dados);
 
+/** As telas abertas agora, cada uma com a sua releitura calada. */
+const abertas = new Set<() => void>();
+
 /**
  * O que useSemestre e useAnotacoes têm em comum. A tela mostra o que o banco confirmou mais as mudanças ainda a
  * caminho; a que falha só sai da conta, sem mexer no que veio antes ou depois dela (com um desfazer por gravação,
@@ -116,13 +119,18 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
     void reler();
   }, [quando, reler]);
 
-  // Voltando ao app, o que ele mudou em Tarefas ou em outro aparelho já aparece.
   useEffect(() => {
+    const relerCalada = () => void reler(false, true);
+    // Voltando ao app, o que ele mudou em Tarefas ou em outro aparelho já aparece.
     const aoVoltar = () => {
-      if (document.visibilityState === "visible") void reler(false, true);
+      if (document.visibilityState === "visible") relerCalada();
     };
+    abertas.add(relerCalada);
     document.addEventListener("visibilitychange", aoVoltar);
-    return () => document.removeEventListener("visibilitychange", aoVoltar);
+    return () => {
+      abertas.delete(relerCalada);
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
   }, [reler]);
 
   const recarregar = useCallback(async (): Promise<void> => {
@@ -146,6 +154,8 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
         if (mudanca) confirmado.current = mudanca(confirmado.current);
         recentes.current = [...recentes.current, ...nascidas.map(([lista, linha]): [keyof D, string] => [lista, linha.id])];
         aoGravar?.();
+        // Ele já trocou de tela (a nota digitada antes de voltar): a nova pode ter lido antes desta gravação.
+        if (!naTela.current) abertas.forEach((relerCalada) => relerCalada());
       }
       mostrar();
       return r;

@@ -1569,6 +1569,38 @@ describe("useSemestre: voltar para a tela relê", () => {
   });
 });
 
+describe("useSemestre: a gravação que acaba depois de ele trocar de tela", () => {
+  it("a tela nova, que leu antes, mostra a nota quando ela chega", async () => {
+    semearSemestre();
+    const materia = await montar({ courseId: "cont" });
+    const lenta = adiar();
+    banco.segurar = (alvo) => (alvo === "college_assessments.update" ? lenta.promessa : undefined);
+    let gravando!: Promise<boolean>;
+    act(() => void (gravando = materia.result.current.lancarNota("a-p1", 8.5)));
+    materia.unmount();
+    const semestre = await montar();
+    expect(avaliacao(semestre)?.grade).toBeNull();
+    lenta.soltar();
+    await act(async () => void (await gravando));
+    await waitFor(() => expect(avaliacao(semestre)?.grade).toBe(8.5));
+  });
+
+  it("a que falhou não faz a tela nova reler", async () => {
+    semearSemestre();
+    const materia = await montar({ courseId: "cont" });
+    const lenta = adiar();
+    banco.segurar = (alvo) => (alvo === "college_assessments.update" ? lenta.promessa : undefined);
+    let gravando!: Promise<boolean>;
+    act(() => void (gravando = materia.result.current.lancarNota("a-p1", 11))); // o banco recusa
+    materia.unmount();
+    await montar();
+    vi.mocked(supabaseFalso.from).mockClear();
+    lenta.soltar();
+    await act(async () => void expect(await gravando).toBe(false));
+    expect(vi.mocked(supabaseFalso.from).mock.calls.map(([tabela]) => tabela)).not.toContain("college_terms");
+  });
+});
+
 describe("useSemestre: a leitura velha logo depois de começar", () => {
   it("veio o semestre, mas não as matérias dele: é leitura velha, não um semestre vazio", async () => {
     const r = await montar();
