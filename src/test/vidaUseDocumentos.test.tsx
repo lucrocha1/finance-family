@@ -179,6 +179,14 @@ describe("gravar", () => {
     expect(banco.enviados).toEqual([]);
   });
 
+  it("faltou memória para cifrar um arquivo: diz qual, e dá para tentar de novo", async () => {
+    const r = await abrir();
+    vi.spyOn(crypto.subtle, "encrypt").mockRejectedValueOnce(new RangeError("x"));
+    expect(await salvar(r, { postos: [posto(1, "Frente")] })).toEqual({ estado: "erro", texto: "Não deu para enviar “Frente”. Nada foi salvo. Tente de novo." });
+    expect((await noBanco()).version).toBe(2);
+    expect(await salvar(r, { postos: [posto(1, "Frente")] })).toEqual({ estado: "ok" });
+  });
+
   it("passa de dez: diz quantos tirar, sem enviar nada", async () => {
     const r = await abrir();
     expect(await salvar(r, { postos: Array.from({ length: 11 }, (_, i) => posto(i + 1)) })).toEqual({ estado: "demais", tirar: 2 });

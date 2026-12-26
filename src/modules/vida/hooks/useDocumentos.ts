@@ -124,14 +124,17 @@ export function useDocumentos() {
     const faltam = g.postos.filter((p) => !enviados.current.has(p.id));
     for (const [i, p] of faltam.entries()) {
       aoEnviar(i + 1, faltam.length);
-      const cifrado = await cifrarArquivo(p.bytes, g.id, p.id, s);
+      const naoFoi: Resultado = { estado: "erro", texto: `Não deu para enviar “${p.nome}”. Nada foi salvo. Tente de novo.` };
+      // Um PDF grande pode não caber na memória do celular na hora de cifrar.
+      const cifrado = await cifrarArquivo(p.bytes, g.id, p.id, s).catch(() => null);
+      if (!cifrado) return naoFoi;
       const volta = await decifrarArquivo(cifrado, g.id, p.id, s).catch(() => null);
       if (!volta || !iguais(volta, p.bytes)) return { estado: "erro", texto: `“${p.nome}” não passou na conferência. Nada foi salvo. Tente de novo.` };
       if (refSessao.current !== s) return { estado: "trancou" };
       const foi = await banco.enviarArquivo(banco.caminho(user.id, s.cofreId, p.id), cifrado);
       if (foi) enviados.current.add(p.id);
       if (refSessao.current !== s) return { estado: "trancou" };
-      if (!foi) return { estado: "erro", texto: `Não deu para enviar “${p.nome}”. Nada foi salvo. Tente de novo.` };
+      if (!foi) return naoFoi;
     }
 
     for (const p of g.postos) mandados.current.add(p.id);

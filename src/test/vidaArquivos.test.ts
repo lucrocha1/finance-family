@@ -148,6 +148,13 @@ describe("nomes", () => {
     expect(nome("IMG_1.jpg", { tipo: "passaporte" })).toBe("IMG_1");
   });
 
+  it("tirou a Frente para fotografar de novo: a nova é a Frente, também com o Verso já lá", () => {
+    expect(nome("image.jpg", { tipo: "cnh", daCamera: true, fotosAntes: 1, usados: ["Verso"] })).toBe("Frente");
+    expect(nome("image.jpg", { tipo: "cnh", daCamera: true, fotosAntes: 1, usados: ["Frente"] })).toBe("Verso");
+    // A primeira ganhou outro nome: a segunda continua sendo o verso.
+    expect(nome("image.jpg", { tipo: "cnh", daCamera: true, fotosAntes: 1, usados: ["CNH aberta"] })).toBe("Verso");
+  });
+
   it("a da câmera é Foto 1, Foto 2", () => {
     expect(nome("image.jpg", { daCamera: true })).toBe("Foto 1");
     expect(nome("image.jpg", { daCamera: true, fotosAntes: 1, usados: ["Foto 1"] })).toBe("Foto 2");
@@ -207,6 +214,16 @@ describe("entregar", () => {
     expect(nomes).toEqual([]);
   });
 
+  it("dois com o mesmo nome saem com nomes diferentes: na mesma pasta, um cobriria o outro", async () => {
+    const share = vi.fn(() => Promise.resolve());
+    aparelho(true, share);
+    const de = (nome: string, tipo: "image/jpeg" | "application/pdf" = "image/jpeg") => paraEntregar("CNH", { nome, tipo }, new Uint8Array(JPG));
+    await entregar([de("Frente"), de("frente"), de("Frente 2"), de("Frente", "application/pdf"), de("Frente")]);
+    const [{ files }] = share.mock.calls[0] as unknown as [{ files: File[] }];
+    expect(files.map((x) => x.name)).toEqual(["CNH - Frente.jpg", "CNH - frente 2.jpg", "CNH - Frente 2 2.jpg", "CNH - Frente.pdf", "CNH - Frente 3.jpg"]);
+    expect(files.map((x) => [x.type, x.size])).toEqual(Array.from({ length: 5 }, (_, i) => [i === 3 ? "application/pdf" : "image/jpeg", JPG.length]));
+  });
+
   it("cancelar não é erro; sem o toque pede outro; o resto é erro", async () => {
     for (const [nome, esperado] of [["AbortError", "cancelou"], ["NotAllowedError", "toque"], ["DataError", "erro"]] as const) {
       aparelho(true, () => Promise.reject(new DOMException("x", nome)));
@@ -223,7 +240,7 @@ describe("entregar", () => {
         const fim = entregar([f(), f()]);
         await vi.advanceTimersByTimeAsync(1_000);
         expect(await fim).toBe("feito");
-        expect(nomes).toEqual(["CNH - Frente.jpg blob:foto", "CNH - Frente.jpg blob:foto"]);
+        expect(nomes).toEqual(["CNH - Frente.jpg blob:foto", "CNH - Frente 2.jpg blob:foto"]);
       }
       await vi.advanceTimersByTimeAsync(60_000);
       expect(URL.revokeObjectURL).toHaveBeenCalledTimes(6);

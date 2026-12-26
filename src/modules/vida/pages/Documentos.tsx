@@ -75,6 +75,9 @@ const DocumentosPage = () => {
     setDepois(null);
   }, [sessao]);
 
+  // Fechou o painel ou foi ver outro documento: desistiu do que ia fazer quando destravasse.
+  useEffect(() => setDepois(null), [painel.aberta]);
+
   // O documento do endereço não existe (mais).
   const sumiu = !carregando && !erro && !!painel.aberta && !selecionado;
   useEffect(() => {

@@ -39,8 +39,9 @@ export const JanelaRenovar = ({
   onSalvo: () => void;
   onFechar: () => void;
 }) => {
-  const [inicial] = useState<CamposDaRenovacao>(() => ({ vencimento: "", emissao: "", numero: documento.conteudo?.numero ?? "" }));
-  const [f, setF] = useState(inicial);
+  const [datas, setDatas] = useState({ vencimento: "", emissao: "" });
+  /** Nulo enquanto ele não mexe: vale o que está guardado, também se mudar em outro aparelho. */
+  const [numero, setNumero] = useState<string | null>(null);
   const [problemas, setProblemas] = useState<ProblemasDoDocumento>({});
   const [trocar, setTrocar] = useState(true);
   const vencimento = useRef<HTMLInputElement>(null);
@@ -49,27 +50,27 @@ export const JanelaRenovar = ({
     id: documento.id,
     base: documento,
     atual,
-    mexeu: JSON.stringify(f) !== JSON.stringify(inicial),
+    mexeu: !!datas.vencimento || !!datas.emissao || (numero !== null && numero !== documento.conteudo?.numero),
     salvou: "Documento renovado.",
     api,
     onSalvo,
     onFechar,
   });
+  // Por cima do que está guardado agora, que pode ter mudado em outro aparelho.
+  const porCimaDe = g.fonte?.conteudo ? g.fonte : documento;
+  const f: CamposDaRenovacao = { ...datas, numero: numero ?? porCimaDe.conteudo?.numero ?? "" };
   // Só os que ele viu ao abrir: o que outro aparelho pôs depois fica.
   const antigos = g.guardados.filter((a) => documento.conteudo?.arquivos.some((b) => b.id === a.id));
   const podeTrocar = g.arquivos.postos.length > 0 && antigos.length > 0;
 
   const mudar = (campos: Partial<CamposDaRenovacao>) => {
-    setF((x) => ({ ...x, ...campos }));
+    const { numero: novo, ...novas } = campos;
+    setDatas((x) => ({ ...x, ...novas }));
+    if (novo !== undefined) setNumero(novo);
     setProblemas((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !(k in campos))));
   };
   const salvar = () => {
-    // Por cima do que está guardado agora, que pode ter mudado em outro aparelho.
-    const r = montarRenovacao(
-      { ...f, vencimento: dataDoCampo(vencimento.current), emissao: dataDoCampo(emissao.current) },
-      g.fonte?.conteudo ? g.fonte : documento,
-      hoje,
-    );
+    const r = montarRenovacao({ ...f, vencimento: dataDoCampo(vencimento.current), emissao: dataDoCampo(emissao.current) }, porCimaDe, hoje);
     const comNome = g.conferirNomes();
     setProblemas("problemas" in r ? r.problemas : {});
     if ("problemas" in r || !comNome) return false;

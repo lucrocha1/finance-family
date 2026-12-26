@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { GravacaoDeDocumento } from "../../hooks/useGravacaoDeDocumento";
 import { ArquivoRecusado, MAXIMO_DE_ARQUIVOS, NOME_MAXIMO, nomeInicial, prepararArquivo, tamanhoLegivel, type ArquivoPronto } from "../../lib/arquivos";
-import type { ArquivoGuardado, TipoDeArquivo } from "../../lib/cofre";
+import type { ArquivoGuardado, Bytes, TipoDeArquivo } from "../../lib/cofre";
 import type { TipoDeDocumento } from "../../lib/documentos";
 import { ROTULO, SEM_NAVEGADOR } from "../cofre/Campo";
 
@@ -25,6 +25,17 @@ function useSemSairAoSoltar() {
   }, []);
 }
 
+/** A foto como vai ser guardada, já regravada: dá para ver se saiu, e qual é a frente. */
+const Miniatura = ({ bytes }: { bytes: Bytes }) => {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const nova = URL.createObjectURL(new Blob([bytes], { type: FOTO }));
+    setUrl(nova);
+    return () => URL.revokeObjectURL(nova);
+  }, [bytes]);
+  return url ? <img src={url} alt="" className="h-full w-full object-cover" /> : null;
+};
+
 /** Os arquivos do formulário: os que já estavam e os novos, cada um com o nome para mudar e um X. */
 export const CampoDeArquivos = ({
   rotulo = "Arquivos (opcional)",
@@ -38,24 +49,18 @@ export const CampoDeArquivos = ({
   guardados: ArquivoGuardado[];
   tipo: TipoDeDocumento;
 }) => {
-  const { arquivos: mudanca, setArquivos: onMudar, preparando, setPreparando } = g;
+  const { arquivos: mudanca, setArquivos: onMudar, preparando, setPreparando, recusas, setRecusas } = g;
   const ocupado = !!g.enviando;
-  const [recusas, setRecusas] = useState<string[]>([]);
   const [porCima, setPorCima] = useState(false);
   const escolher = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
-  const vivo = useRef(true);
-  useEffect(() => {
-    vivo.current = true;
-    return () => void (vivo.current = false);
-  }, []);
   useSemSairAoSoltar();
   const temToque = window.matchMedia("(pointer: coarse)").matches;
 
   const ficam = guardados.filter((a) => !mudanca.tirados.includes(a.id));
   const lista = [
-    ...ficam.map(({ id, nome, tipo: t, tamanho }) => ({ id, nome: mudanca.nomes[id] ?? nome, tipo: t, tamanho })),
-    ...mudanca.postos.map(({ id, nome, tipo: t, bytes }) => ({ id, nome, tipo: t, tamanho: bytes.length })),
+    ...ficam.map(({ id, nome, tipo: t, tamanho }) => ({ id, nome: mudanca.nomes[id] ?? nome, tipo: t, tamanho, bytes: null })),
+    ...mudanca.postos.map(({ id, nome, tipo: t, bytes }) => ({ id, nome, tipo: t, tamanho: bytes.length, bytes })),
   ];
 
   // Um de cada vez: no iPhone, duas fotos grandes abertas juntas acabam com a memória.
@@ -67,13 +72,13 @@ export const CampoDeArquivos = ({
     let fotos = lista.filter((a) => a.tipo === FOTO).length;
     let deFora = 0;
     for (const f of files) {
+      if (g.acabou()) return;
       if (nomes.length >= MAXIMO_DE_ARQUIVOS) {
         deFora++;
         continue;
       }
       try {
         const pronto = await prepararArquivo(f);
-        if (!vivo.current) return;
         const foto = pronto.tipo === FOTO;
         const nome = nomeInicial(f.name, { foto, tipo, fotosAntes: fotos, daCamera, usados: nomes });
         nomes.push(nome);
@@ -84,7 +89,6 @@ export const CampoDeArquivos = ({
         naoEntraram.push(`“${f.name}”: ${e instanceof ArquivoRecusado ? e.message : "Não deu para abrir este arquivo."}`);
       }
     }
-    if (!vivo.current) return;
     if (deFora > 0) naoEntraram.push(`Cabem ${MAXIMO_DE_ARQUIVOS} arquivos por documento: ${deFora === 1 ? "1 ficou" : `${deFora} ficaram`} de fora.`);
     setRecusas(naoEntraram);
     setPreparando(false);
@@ -117,11 +121,15 @@ export const CampoDeArquivos = ({
             const emBranco = g.cobrarNomes && !a.nome.trim();
             return (
               <li key={a.id} className="flex items-center gap-2">
-                {a.tipo === FOTO ? (
-                  <ImageIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-                ) : (
-                  <FileText aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-                )}
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-white/6 text-muted-foreground">
+                  {a.tipo !== FOTO ? (
+                    <FileText aria-hidden="true" className="h-4 w-4" />
+                  ) : a.bytes ? (
+                    <Miniatura bytes={a.bytes} />
+                  ) : (
+                    <ImageIcon aria-hidden="true" className="h-4 w-4" />
+                  )}
+                </span>
                 <Input
                   aria-label="Nome do arquivo"
                   aria-invalid={emBranco}

@@ -45,7 +45,10 @@ export function useGravacaoDeDocumento({
   /** Já sabe que mudou em outro aparelho: daí em diante, grava por cima do que está lá. */
   const [sabe, setSabe] = useState(false);
   const [enviando, setEnviando] = useState<string | null>(null);
+  // Aqui, e não no campo: a pergunta ao fechar tira o campo da tela, e ele pode voltar com o preparo no meio.
   const [preparando, setPreparando] = useState(false);
+  /** Os arquivos que não entraram, com o motivo. */
+  const [recusas, setRecusas] = useState<string[]>([]);
   /** Tentou salvar com um arquivo sem nome. */
   const [cobrarNomes, setCobrarNomes] = useState(false);
   const [perguntando, setPerguntando] = useState(false);
@@ -119,6 +122,10 @@ export function useGravacaoDeDocumento({
     enviando,
     preparando,
     setPreparando,
+    recusas,
+    setRecusas,
+    /** O formulário já não existe: trancou, ou ele descartou. */
+    acabou: saida.sumiu,
     cobrarNomes,
     conferirNomes,
     /** O documento por cima do qual grava; indefinido se cria. */

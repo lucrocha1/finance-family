@@ -1,4 +1,4 @@
-import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -269,6 +269,70 @@ describe("os arquivos", () => {
     expect(banco.enviados).toEqual([]);
   });
 
+  it("fechar com um arquivo sendo preparado, e Voltar: ele entra, o recado do que não entrou aparece, e dá para salvar", async () => {
+    await novo();
+    digitar("Vencimento", "2030-01-17");
+    let pronto = () => {};
+    vi.mocked(prepararArquivo).mockImplementationOnce(async () => {
+      await new Promise<void>((ok) => (pronto = ok));
+      return { tipo: "image/jpeg", bytes: new Uint8Array([1]) };
+    });
+    fireEvent.change(screen.getByLabelText("Escolher arquivos"), { target: { files: [arquivo("a.jpg"), arquivo("b.txt")] } });
+    await screen.findByText("Preparando…");
+    clicar("Cancelar");
+    await act(async () => pronto());
+    clicar("Voltar", within(screen.getByRole("alertdialog")));
+    await waitFor(() => expect(nomesNoFormulario()).toEqual(["Frente"]));
+    await waitFor(() => expect(screen.queryByText("Preparando…")).toBeNull());
+    expect(screen.getByText("“b.txt”: Só foto ou PDF.")).toBeInTheDocument();
+    clicar("Salvar documento");
+    await salvo();
+    expect(await nomes()).toEqual(["Frente"]);
+  });
+
+  it("trancou com vários para preparar: para no que estava, sem abrir os outros", async () => {
+    await novo();
+    let pronto = () => {};
+    vi.mocked(prepararArquivo).mockImplementationOnce(async () => {
+      await new Promise<void>((ok) => (pronto = ok));
+      return { tipo: "image/jpeg", bytes: new Uint8Array([1]) };
+    });
+    fireEvent.change(screen.getByLabelText("Escolher arquivos"), { target: { files: [arquivo("a.jpg"), arquivo("b.jpg")] } });
+    await screen.findByText("Preparando…");
+    act(() => cofre.trancar());
+    await act(async () => pronto());
+    expect(prepararArquivo).toHaveBeenCalledTimes(1);
+  });
+
+  it("cada foto posta mostra como ficou, e a memória volta ao tirar, ao perguntar e ao fechar", async () => {
+    const vivas = new Map<string, Blob>();
+    let n = 0;
+    const criar = vi.spyOn(URL, "createObjectURL").mockImplementation((b) => (vivas.set(`blob:${++n}`, b as Blob), `blob:${n}`));
+    const soltar = vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void vivas.delete(url));
+    const miniaturas = () => [...screen.getByRole("dialog").querySelectorAll("img")].map((i) => i.getAttribute("src"));
+    try {
+      await novo();
+      await escolher("a.jpg", "Contrato.pdf", "bb.jpg");
+      expect(miniaturas()).toHaveLength(2);
+      expect(miniaturas()).toEqual([...vivas.keys()]);
+      // A já regravada, e não a que ele escolheu.
+      expect([...vivas.values()].map((b) => [b.type, b.size])).toEqual([["image/jpeg", 4], ["image/jpeg", 4]]);
+      digitar("Nome", "Outro nome");
+      expect(criar).toHaveBeenCalledTimes(2);
+      clicar("Tirar Frente");
+      expect(vivas.size).toBe(1);
+      clicar("Cancelar");
+      expect(vivas.size).toBe(0);
+      clicar("Voltar", within(screen.getByRole("alertdialog")));
+      expect(miniaturas()).toEqual([...vivas.keys()]);
+      act(() => cofre.trancar());
+      expect(vivas.size).toBe(0);
+    } finally {
+      criar.mockRestore();
+      soltar.mockRestore();
+    }
+  });
+
   it("Tirar foto só existe onde há toque, e a foto da câmera ganha nome", async () => {
     await novo();
     clicar("Outro");
@@ -339,6 +403,31 @@ describe("editar", () => {
     expect(await screen.findByRole("dialog", { name: "Editar documento" })).toBeInTheDocument();
     expect(campo("Número (opcional)").value).toBe("98765432100");
     expect(campo("Emissão (opcional)").value).toBe("2017-01-17");
+  });
+
+  it("trancado, desistiu e foi ver outro: destravar não abre o formulário do primeiro", async () => {
+    const OUTRO = "20000000-0000-4000-8000-000000000002";
+    banco.documents.push({ ...(await linha(1)), id: OUTRO, name: "Passaporte", files: [], ...(await cifrarDocumento({ ...CNH, arquivos: [] }, OUTRO, 1, sessao)) });
+    for (const acao of ["Editar", "Excluir documento"]) {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={[`/vida/documentos?documento=${DOC}`]}>
+          <CofreProvider>
+            <Espia />
+            <DocumentosPage />
+          </CofreProvider>
+        </MemoryRouter>,
+      );
+      await screen.findByText("Cofre trancado");
+      clicar(acao);
+      clicar("Fechar");
+      clicar(/^Passaporte/);
+      await screen.findByRole("complementary", { name: "Passaporte" });
+      act(() => cofre.abrir(sessao));
+      await screen.findByText("Categoria AB");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      unmount();
+    }
   });
 
   it("mudar o tipo não mexe no resto; renomear, tirar e pôr arquivo", async () => {
@@ -567,6 +656,37 @@ describe("já renovei", () => {
     await salvo("Documento renovado.");
     expect(await nomes()).toEqual(["Frente", "Verso", "Visto"]);
     expect(guardados()).toHaveLength(3);
+  });
+
+  it("o número mudou em outro aparelho, e aqui ele não mexeu: vale o de lá", async () => {
+    await renovar();
+    digitar("Novo vencimento", "2037-01-17");
+    banco.documents = [await linha(2, { ...CNH, numero: "111" })];
+    clicar("Salvar");
+    const porCima = await screen.findByRole("button", { name: "Salvar por cima" });
+    await waitFor(() => expect(porCima).toBeEnabled());
+    expect(campo("Número, se mudou").value).toBe("111");
+    fireEvent.click(porCima);
+    await salvo("Documento renovado.");
+    expect((await noBanco()).dentro.numero).toBe("111");
+  });
+
+  it("o número que ele digitou vale, também por cima, e apagá-lo também", async () => {
+    for (const digitado of ["222", ""]) {
+      vi.mocked(toast.success).mockClear();
+      banco.documents = [await linha(1)];
+      await renovar();
+      digitar("Novo vencimento", "2037-01-17");
+      digitar("Número, se mudou", digitado);
+      banco.documents = [await linha(2, { ...CNH, numero: "111" })];
+      clicar("Salvar");
+      const porCima = await screen.findByRole("button", { name: "Salvar por cima" });
+      await waitFor(() => expect(porCima).toBeEnabled());
+      fireEvent.click(porCima);
+      await salvo("Documento renovado.");
+      expect((await noBanco()).dentro.numero).toBe(digitado);
+      cleanup();
+    }
   });
 
   it("mudou em outro aparelho: por cima, mantém as notas e o arquivo que vieram de lá", async () => {

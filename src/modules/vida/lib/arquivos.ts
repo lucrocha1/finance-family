@@ -124,8 +124,10 @@ export function nomeInicial(
   { foto, tipo, fotosAntes, daCamera, usados }: { foto: boolean; tipo: TipoDeDocumento; fotosAntes: number; daCamera: boolean; usados: string[] },
 ): string {
   if (foto && (tipo === "cnh" || tipo === "identidade")) {
-    const lado = ["Frente", "Verso"][fotosAntes];
-    if (lado && !usados.includes(lado)) return lado;
+    // A da vez; se já existe, a outra: ele tirou a Frente e fotografou de novo.
+    const lados = [["Frente", "Verso"], ["Verso", "Frente"]][fotosAntes] ?? [];
+    const livre = lados.find((l) => !usados.includes(l));
+    if (livre) return livre;
   }
   if (foto && daCamera) return numerado("Foto", usados);
   const nome = cortar(arquivo.replace(/\.[^.]*$/, "").replace(/\p{Cc}/gu, " ").trim(), NOME_MAXIMO);
@@ -156,6 +158,19 @@ export function tamanhoLegivel(bytes: number): string {
 export const paraEntregar = (documento: string, a: Pick<ArquivoGuardado, "nome" | "tipo">, bytes: Bytes): File =>
   new File([bytes], nomeParaBaixar(documento, a), { type: a.tipo });
 
+// "CNH - Frente.jpg" e "CNH - Frente 2.jpg": guardados na mesma pasta, dois iguais virariam um. O Windows e o iPhone
+// não diferenciam maiúsculas.
+function semNomesIguais(files: File[]): File[] {
+  const usados = new Set<string>();
+  return files.map((f) => {
+    const [, nome, fim] = f.name.match(/^(.*)(\.[^.]*)$/) ?? [f.name, f.name, ""];
+    let novo = f.name;
+    for (let n = 2; usados.has(novo.toLowerCase()); n++) novo = `${nome} ${n}${fim}`;
+    usados.add(novo.toLowerCase());
+    return novo === f.name ? f : new File([f], novo, { type: f.type });
+  });
+}
+
 const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 async function baixar(files: File[]) {
@@ -176,7 +191,8 @@ async function baixar(files: File[]) {
  * No celular, a folha de compartilhar do sistema; no computador, ou onde ela não existe, baixa.
  * "toque": o sistema só abre a folha dentro de um toque, e o de antes já passou. "cancelou" não é erro.
  */
-export async function entregar(files: File[]): Promise<"feito" | "cancelou" | "toque" | "erro"> {
+export async function entregar(todos: File[]): Promise<"feito" | "cancelou" | "toque" | "erro"> {
+  const files = semNomesIguais(todos);
   if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files })) {
     try {
       await navigator.share({ files });
