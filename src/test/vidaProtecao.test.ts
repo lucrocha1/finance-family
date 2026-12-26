@@ -8,9 +8,14 @@ import { walk } from "./fsWalk";
 // O que cerca o cofre: nada dele no cache do aparelho, só scripts do próprio site, nada em log ou armazenamento.
 const url = (caminho: string) => new URL(`https://exemplo.supabase.co${caminho}`);
 
-it("o cofre e os logins não passam pelo cache do service worker", () => {
+it("nada do cofre passa pelo cache do service worker", () => {
   expect(foraDoCache(url("/rest/v1/vaults?select=*"))).toBe(true);
   expect(foraDoCache(url("/rest/v1/logins"))).toBe(true);
+  expect(foraDoCache(url("/rest/v1/documents?select=id"))).toBe(true);
+  expect(foraDoCache(url("/rest/v1/document_trash?erased_at=is.null"))).toBe(true);
+  expect(foraDoCache(url("/storage/v1/object/documentos/eu/cofre/arquivo"))).toBe(true);
+  expect(foraDoCache(url("/storage/v1/object/list/documentos"))).toBe(true);
+  expect(foraDoCache(url("/storage/v1/object/sign/conhecimento/eu/capa.jpg"))).toBe(false);
   expect(foraDoCache(url("/rest/v1/tasks?select=*"))).toBe(false);
   expect(foraDoCache(url("/rest/v1/logins_x"))).toBe(false);
   expect(readFileSync("src/sw.ts", "utf8")).toContain("!foraDoCache(url)");
