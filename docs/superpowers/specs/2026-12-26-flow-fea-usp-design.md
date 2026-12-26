@@ -233,11 +233,14 @@ Sem nenhum semestre, `/fea` mostra um `EmptyState` ("Seu 1º semestre começa em
     provas e trabalhos que valem nota. As entregas sem nota que foram apagadas junto não voltam, e o aviso diz isso;
   - projeto pausado: "As provas e entregas não aparecem em Tarefas enquanto o projeto estiver pausado", com "Retomar";
   - projeto concluído antes do fim do semestre: o mesmo, com "Reabrir", e "Nova prova ou entrega" fica desligado até lá, como
-    em Tarefas.
+    em Tarefas;
+  - com o projeto em ordem, uma prova ou trabalho sem nota cuja tarefa foi apagada ou cancelada: a lista delas, com link para a
+    matéria e "Criar de novo em Tarefas" para as apagadas. Continuam contando na média até ele excluir.
 
 **Nova prova ou entrega** (a mesma janela aqui e na matéria): matéria, nome, data, "Vale nota?" e, se vale, prova ou trabalho
 e o peso. Sem nota, é só uma tarefa com prazo no entregável da matéria. A mesma janela edita uma que já existe, e ligar ou
-desligar "Vale nota?" depois não cria outra tarefa. Desligar avisa que o peso e a nota se perdem.
+desligar "Vale nota?" depois não cria outra tarefa. Desligar avisa que o peso e a nota se perdem. Editar grava só o que
+ele mudou: a data trocada em Tarefas com a tela aberta não volta atrás.
 
 ### Uma matéria (`/fea/materias/:id`)
 
