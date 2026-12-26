@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { aulasDoDia, botoesDeFalta, diasDaSemana, semestreDaTela, situacaoDoDia, type Aula } from "@/modules/faculdade/lib/dias";
 import { limiteDeFaltas, resumoDasFaltas } from "@/modules/faculdade/lib/faltas";
-import { BLOCO_MAXIMO, choques, dividirBloco, horarioDoDia, minutos, problemaDoBloco, problemaDosBlocos, textoDoHorario } from "@/modules/faculdade/lib/horario";
+import { BLOCO_MAXIMO, choques, dividirBloco, horarioDoDia, mesmosBlocos, minutos, problemaDoBloco, problemaDosBlocos, textoDoHorario } from "@/modules/faculdade/lib/horario";
 import { lerDecimal, mediaAteAgora, pesoSomado, precisaTirar, simular } from "@/modules/faculdade/lib/medias";
 import type { Bloco, DiaDaSemana, Materia, Semestre } from "@/modules/faculdade/lib/tipos";
 
@@ -173,6 +173,22 @@ describe("horário", () => {
     expect(horarioDoDia([bloco(3, "08:00", "10:00"), bloco(3, "10:31", "12:00")])).toBe("08:00 às 10:00 e 10:31 às 12:00");
     // um bloco dentro do outro não encurta o intervalo
     expect(horarioDoDia([bloco(3, "08:00", "10:00"), bloco(3, "08:30", "09:00")])).toBe("08:00 às 10:00");
+  });
+});
+
+describe("mesmo horário", () => {
+  const cedo: Bloco = { weekday: 3, start: "19:30", end: "21:10" };
+  const tarde: Bloco = { weekday: 3, start: "21:20", end: "23:00" };
+
+  it("não depende da ordem das chaves (o jsonb do banco muda) nem da ordem dos blocos", () => {
+    expect(mesmosBlocos([{ end: "23:00", start: "21:20", weekday: 3 }, { end: "21:10", start: "19:30", weekday: 3 }], [cedo, tarde])).toBe(true);
+  });
+
+  it("outro dia, outra hora ou outra quantidade não é o mesmo", () => {
+    expect(mesmosBlocos([cedo], [cedo, tarde])).toBe(false);
+    expect(mesmosBlocos([cedo, cedo], [cedo, tarde])).toBe(false);
+    expect(mesmosBlocos([{ ...cedo, weekday: 4 }], [cedo])).toBe(false);
+    expect(mesmosBlocos([{ ...cedo, end: "21:00" }], [cedo])).toBe(false);
   });
 });
 

@@ -248,6 +248,16 @@ describe("problemaDoRascunho", () => {
     expect(com("2027-04-21", "2027-04-21")).toBeNull();
   });
 
+  it("recusa ano incompleto, que o banco não aceita", () => {
+    const dias = "Confira as datas dos dias sem aula.";
+    const datas = "Diga quando as aulas começam e terminam.";
+    const com = (from: string, to: string) => problemaDoRascunho({ ...base(), days_off: [{ from, to, reason: "" }] });
+    expect(com("0027-04-21", "2027-04-21")).toBe(dias);
+    expect(com("2027-04-21", "3027-04-21")).toBe(dias);
+    expect(problemaDoRascunho({ ...base(), starts_on: "0027-03-01" })).toBe(datas);
+    expect(problemaDoRascunho({ ...base(), ends_on: "7027-07-07" })).toBe(datas);
+  });
+
   it("não deixa a mesma matéria ter duas aulas no mesmo horário", () => {
     const r = base();
     r.materias = r.materias.map((m) => (m.code === "MAC0113" ? { ...m, slots: [cedo(2), cedo(2)] } : m));

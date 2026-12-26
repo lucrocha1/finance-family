@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
-import { CloudOff, Plus, X } from "lucide-react";
+import { ChevronRight, CloudOff, Plus, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { EmptyState } from "@/components/base/EmptyState";
@@ -15,15 +15,22 @@ import { EditorDeHorario } from "../components/EditorDeHorario";
 import { FormularioDaMateria } from "../components/FormularioDaMateria";
 import { GradeDaSemana } from "../components/GradeDaSemana";
 import { useSemestre } from "../hooks/useSemestre";
-import { textoDoHorario } from "../lib/horario";
-import { problemaDoRascunho, rascunhoDoSemestre, turmasDe, type MateriaNova, type Rascunho } from "../lib/montar";
-import { LIMITES, contar, problemaDoHorario } from "../lib/tela";
+import { choques, textoDoHorario } from "../lib/horario";
+import {
+  PROBLEMA_DOS_DIAS,
+  problemaDoRascunho,
+  rascunhoDoSemestre,
+  turmasDe,
+  type MateriaNova,
+  type Rascunho,
+} from "../lib/montar";
+import { HORARIO_PENDENTE, LIMITES, contar, problemaDoHorario, turmaMarcada } from "../lib/tela";
 import type { DiaDaSemana } from "../lib/tipos";
 
 // Desenho: docs/superpowers/specs/2026-12-26-flow-fea-usp-design.md ("Montar o semestre").
 
-// A chave é só da tela: não vai para o banco.
-type Linha = MateriaNova & { chave: number };
+// Nem a chave nem `turmaDoApp` (a turma que o app pôs, e não ele digitou) vão para o banco.
+type Linha = MateriaNova & { chave: number; turmaDoApp: string | null };
 type Escolhas = Omit<Rascunho, "materias"> & { materias: Linha[] };
 
 const DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
@@ -36,15 +43,23 @@ const MontarPage = () => {
   const { carregando, erro, recarregar, semestres, comecar } = useSemestre();
   const [escolhas, setEscolhas] = useState<Escolhas | null>(null);
   const [horarioAberto, setHorarioAberto] = useState<number[]>([]);
+  const [pendentes, setPendentes] = useState<number[]>([]);
+  const [diasAbertos, setDiasAbertos] = useState(false);
   const [acrescentando, setAcrescentando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const enviandoRef = useRef(false);
   const proximaChave = useRef(100);
 
+  // Abre quando o aviso é dos dias sem aula e fica aberta depois do conserto: ele ainda está mexendo ali.
+  const diasErrados = !!escolhas && problemaDoRascunho(escolhas) === PROBLEMA_DOS_DIAS;
+  useEffect(() => {
+    if (diasErrados) setDiasAbertos(true);
+  }, [diasErrados]);
+
   // O rascunho nasce uma vez, da primeira leitura que deu certo. Depois disso, nem releitura nem erro mexem nele.
   if (!escolhas && !carregando && !erro) {
     const r = rascunhoDoSemestre(semestres, hoje);
-    setEscolhas({ ...r, materias: r.materias.map((m, chave) => ({ ...m, chave })) });
+    setEscolhas({ ...r, materias: r.materias.map((m, chave) => ({ ...m, chave, turmaDoApp: m.class_code })) });
   }
   if (!escolhas) {
     // Sem saber o que já existe, ele montaria outro semestre por cima.
@@ -64,7 +79,7 @@ const MontarPage = () => {
 
   const { materias } = escolhas;
   const mudar = (campos: Partial<Escolhas>) => setEscolhas({ ...escolhas, ...campos });
-  const mudarMateria = (chave: number, campos: Partial<MateriaNova>) =>
+  const mudarMateria = (chave: number, campos: Partial<Linha>) =>
     mudar({ materias: materias.map((m) => (m.chave === chave ? { ...m, ...campos } : m)) });
 
   const horarioTorto = materias
@@ -73,7 +88,20 @@ const MontarPage = () => {
       return p && `${m.short_name}: ${p}`;
     })
     .find(Boolean);
-  const problema = problemaDoRascunho(escolhas) ?? horarioTorto ?? null;
+  const comPendente = materias.find((m) => pendentes.includes(m.chave));
+  const doRascunho = problemaDoRascunho(escolhas);
+  // Choque entre duas turmas publicadas se resolve trocando a turma.
+  const [choque] = choques(materias);
+  const entreTurmas =
+    doRascunho?.endsWith("caem no mesmo horário.") &&
+    choque?.every((nome) =>
+      materias.some((m) => m.short_name === nome && turmaMarcada(turmasDe(m.code, escolhas.starts_on), m.class_code, m.slots)),
+    );
+  const problema =
+    (comPendente && `${comPendente.short_name}: ${HORARIO_PENDENTE}`) ??
+    (entreTurmas ? `${doRascunho} Escolha a mesma turma nas duas.` : doRascunho) ??
+    horarioTorto ??
+    null;
 
   const creditos = materias.reduce((soma, m) => soma + m.class_credits, 0);
   const aulas = materias.reduce((soma, m) => soma + m.slots.length, 0);
@@ -94,7 +122,12 @@ const MontarPage = () => {
     const id = await comecar({
       ...escolhas,
       name: escolhas.name.trim(),
-      materias: materias.map(({ chave: _, ...m }) => m),
+      // Conferido só aqui: apagar uma data por um instante não pode perder a turma escolhida.
+      materias: materias.map(({ chave: _, turmaDoApp, ...m }) =>
+        m.class_code && m.class_code === turmaDoApp && !turmasDe(m.code, escolhas.starts_on)[m.class_code]
+          ? { ...m, class_code: null }
+          : m,
+      ),
     });
     if (id) return navigate("/fea");
     enviandoRef.current = false;
@@ -130,8 +163,9 @@ const MontarPage = () => {
                 <Input type="date" value={escolhas.ends_on} onChange={(e) => mudar({ ends_on: e.target.value })} className={campo} />
               </label>
             </div>
-            <details>
-              <summary className="flex min-h-11 cursor-pointer items-center text-sm text-muted-foreground">
+            <details className="group" open={diasAbertos} onToggle={(e) => setDiasAbertos(e.currentTarget.open)}>
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
                 Dias sem aula ({escolhas.days_off.length})
               </summary>
               <DiasSemAula dias={escolhas.days_off} onMudar={(days_off) => mudar({ days_off })} />
@@ -143,8 +177,10 @@ const MontarPage = () => {
               {materias.map((m) => {
                 const turmas = turmasDe(m.code, escolhas.starts_on);
                 const publicadas = Object.keys(turmas);
-                const escolhida = m.class_code && turmas[m.class_code] ? m.class_code : "outra";
-                const aberto = publicadas.length ? escolhida === "outra" : horarioAberto.includes(m.chave);
+                const escolhida = turmaMarcada(turmas, m.class_code, m.slots) ?? "outra";
+                const pendente = pendentes.includes(m.chave);
+                // Com horário pendente o editor não sai da tela, ou o digitado se perderia.
+                const aberto = pendente || (publicadas.length ? escolhida === "outra" : horarioAberto.includes(m.chave));
                 return (
                   <li key={m.chave} className="space-y-2 py-3 first:pt-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -158,9 +194,12 @@ const MontarPage = () => {
                         <div role="group" aria-label={`Turma de ${m.short_name}`}>
                           <SegmentedControl
                             value={escolhida}
-                            onChange={(t) =>
-                              mudarMateria(m.chave, t === "outra" ? { class_code: null } : { class_code: t, slots: turmas[t] })
-                            }
+                            onChange={(t) => {
+                              if (t !== "outra") mudarMateria(m.chave, { class_code: t, slots: turmas[t], turmaDoApp: t });
+                              // Já em "Outra", o código digitado à mão fica.
+                              else if (escolhida !== "outra") mudarMateria(m.chave, { class_code: null });
+                            }}
+                            disabled={pendente}
                             options={[...publicadas.map((t) => ({ value: t, label: t })), { value: "outra", label: "Outra" }]}
                             className="[&>button]:min-h-11 [&>button]:min-w-11"
                           />
@@ -171,6 +210,7 @@ const MontarPage = () => {
                           variant="outline"
                           className="h-11"
                           aria-expanded={aberto}
+                          disabled={pendente}
                           onClick={() =>
                             setHorarioAberto(aberto ? horarioAberto.filter((c) => c !== m.chave) : [...horarioAberto, m.chave])
                           }
@@ -191,9 +231,18 @@ const MontarPage = () => {
                     </div>
                     {aberto && (
                       <div role="group" aria-label={`Horário de ${m.short_name}`}>
-                        <EditorDeHorario slots={m.slots} onMudar={(slots) => mudarMateria(m.chave, { slots })} />
+                        <EditorDeHorario
+                          slots={m.slots}
+                          onMudar={(slots) => mudarMateria(m.chave, { slots })}
+                          onPendente={(sim) =>
+                            setPendentes((atual) =>
+                              sim ? [...atual.filter((c) => c !== m.chave), m.chave] : atual.filter((c) => c !== m.chave),
+                            )
+                          }
+                        />
                       </div>
                     )}
+                    {pendente && <p className="text-xs text-destructive">{HORARIO_PENDENTE}</p>}
                   </li>
                 );
               })}
@@ -227,7 +276,8 @@ const MontarPage = () => {
         starts_on={escolhas.starts_on}
         onFechar={() => setAcrescentando(false)}
         onSalvar={async (m) => {
-          mudar({ materias: [...materias, { ...m, chave: proximaChave.current++ }] });
+          const turmaDoApp = turmaMarcada(turmasDe(m.code, escolhas.starts_on), m.class_code, m.slots);
+          mudar({ materias: [...materias, { ...m, chave: proximaChave.current++, turmaDoApp }] });
           return true;
         }}
       />

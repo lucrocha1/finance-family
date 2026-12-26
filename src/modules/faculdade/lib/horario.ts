@@ -30,6 +30,12 @@ export function problemaDoBloco(b: Bloco): string | null {
   return null;
 }
 
+export const mesmoBloco = (a: Bloco, b: Bloco) => a.weekday === b.weekday && a.start === b.start && a.end === b.end;
+
+// Campo a campo e em qualquer ordem: o jsonb do banco devolve as chaves noutra ordem.
+export const mesmosBlocos = (a: Bloco[], b: Bloco[]) =>
+  a.length === b.length && b.every((x) => a.some((y) => mesmoBloco(x, y)));
+
 // Encostar (um acaba quando o outro começa) não é choque.
 const batem = (a: Bloco, b: Bloco) =>
   a.weekday === b.weekday && minutos(a.start) < minutos(b.end) && minutos(b.start) < minutos(a.end);

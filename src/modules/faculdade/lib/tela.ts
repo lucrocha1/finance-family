@@ -1,5 +1,5 @@
 // O que as telas da FEA dividem.
-import { problemaDoBloco, problemaDosBlocos } from "./horario";
+import { mesmosBlocos, problemaDoBloco, problemaDosBlocos } from "./horario";
 import type { Bloco } from "./tipos";
 
 /** Tamanhos dos campos: os mesmos dos `check` do banco (migration 20261226120000_fea_semestre.sql). */
@@ -12,6 +12,13 @@ export function problemaDoHorario(slots: Bloco[]): string | null {
   if (torto) return torto;
   if (slots.length > AULAS_NO_MAXIMO) return `No máximo ${AULAS_NO_MAXIMO} aulas por matéria.`;
   return problemaDosBlocos(slots);
+}
+
+export const HORARIO_PENDENTE = "Toque em Acrescentar horário ou apague o horário.";
+
+/** A turma publicada que está valendo: o código e o horário têm que bater. */
+export function turmaMarcada(turmas: Record<string, Bloco[]>, turma: string | null, slots: Bloco[]): string | null {
+  return turma && turmas[turma] && mesmosBlocos(turmas[turma], slots) ? turma : null;
 }
 
 const MESES = [

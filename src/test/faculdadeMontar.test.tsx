@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/sonner";
 import { DiasSemAula } from "@/modules/faculdade/components/DiasSemAula";
+import { EditorDeHorario } from "@/modules/faculdade/components/EditorDeHorario";
 import { FormularioDaMateria } from "@/modules/faculdade/components/FormularioDaMateria";
 import { GradeDaSemana } from "@/modules/faculdade/components/GradeDaSemana";
 import type { Materia } from "@/modules/faculdade/lib/tipos";
@@ -282,6 +283,193 @@ describe("Montar o semestre", () => {
     expect(comecar()).toBeEnabled();
     clicar("Começar o semestre");
     await waitFor(() => expect(enviados()).toHaveLength(1));
+  });
+});
+
+const PENDENTE = "Toque em Acrescentar horário ou apague o horário.";
+type Enviada = { short_name: string; code: string | null; class_code: string | null; slots: unknown[] };
+const materiasEnviadas = async () => {
+  clicar("Começar o semestre");
+  await waitFor(() => expect(enviados()).toHaveLength(1));
+  return (enviados()[0].corpo as { p_courses: Enviada[] }).p_courses;
+};
+const pressionado = (grupoDe: string, t: string) =>
+  grupo(grupoDe).getByRole("button", { name: t }).getAttribute("aria-pressed") === "true";
+/** Acrescenta pela janela; `antes` mexe nos campos extras. */
+const acrescentar = async (curto: string, antes: (janela: ReturnType<typeof within>) => void) => {
+  clicar("Acrescentar matéria");
+  const janela = within(screen.getByRole("dialog"));
+  digitar("Nome", `Matéria ${curto}`, janela);
+  digitar("Nome curto", curto, janela);
+  antes(janela);
+  fireEvent.click(janela.getByRole("button", { name: "Acrescentar" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+};
+
+describe("horário livre digitado e não acrescentado", () => {
+  it("em Montar, trava começar e as turmas até acrescentar ou apagar", async () => {
+    await montar();
+    turma("Microeconomia", "Outra");
+    const editor = grupo("Horário de Microeconomia");
+    digitar("Começa", "18:00", editor);
+    temTexto(`Microeconomia: ${PENDENTE}`);
+    expect(comecar()).toBeDisabled();
+    expect(grupo("Turma de Microeconomia").getByRole("button", { name: "29" })).toBeDisabled();
+    fireEvent.click(editor.getByRole("button", { name: "Apagar horário" }));
+    expect(editor.getByLabelText("Começa")).toHaveValue("");
+    expect(document.body).not.toHaveTextContent(PENDENTE);
+    expect(comecar()).toBeEnabled();
+    expect(grupo("Turma de Microeconomia").getByRole("button", { name: "29" })).toBeEnabled();
+
+    digitar("Termina", "19:00", editor);
+    expect(comecar()).toBeDisabled();
+    digitar("Começa", "18:00", editor);
+    fireEvent.click(editor.getByRole("button", { name: "Acrescentar horário" }));
+    expect(comecar()).toBeEnabled();
+  });
+
+  it("sem turmas publicadas, 'mudar horário' não descarta; tirar a matéria libera", async () => {
+    agora("2027-07-20");
+    banco.semear("college_terms", { id: "s1", number: 1, name: "1º", starts_on: "2027-03-01", ends_on: "2027-07-07" });
+    await montar();
+    fireEvent.click(screen.getAllByRole("button", { name: "definir horário" })[0]);
+    digitar("Começa", "18:00", grupo("Horário de Custos"));
+    const doCustos = () => within(screen.getByRole("group", { name: "Horário de Custos" }).closest("li")!);
+    expect(doCustos().getByRole("button", { name: "definir horário" })).toBeDisabled();
+    expect(doCustos().getByText(PENDENTE)).toBeInTheDocument();
+    temTexto(`Custos: ${PENDENTE}`);
+    expect(comecar()).toBeDisabled();
+    fireEvent.click(botao("Tirar Custos"));
+    expect(document.body).not.toHaveTextContent(PENDENTE);
+    expect(comecar()).toBeEnabled();
+  });
+
+  it("na janela, trava salvar e as turmas", () => {
+    const onSalvar = vi.fn();
+    render(<FormularioDaMateria aberta starts_on="2027-03-01" onSalvar={onSalvar} onFechar={vi.fn()} />);
+    digitar("Nome", "Contabilidade");
+    digitar("Nome curto", "Contabilidade");
+    digitar("Código", "EAC0111");
+    digitar("Começa", "18:00");
+    temTexto(PENDENTE);
+    expect(botao("Acrescentar")).toBeDisabled();
+    expect(grupo("Turmas publicadas").getByRole("button", { name: "30" })).toBeDisabled();
+    clicar("Apagar horário");
+    expect(botao("Acrescentar")).toBeEnabled();
+    expect(grupo("Turmas publicadas").getByRole("button", { name: "30" })).toBeEnabled();
+  });
+
+  it("o editor avisa quando começa e deixa de haver pendente, também ao desmontar", () => {
+    const onPendente = vi.fn();
+    const { unmount } = render(<EditorDeHorario slots={[]} onMudar={vi.fn()} onPendente={onPendente} />);
+    digitar("Começa", "18:00");
+    expect(onPendente).toHaveBeenLastCalledWith(true);
+    digitar("Começa", "");
+    expect(onPendente).toHaveBeenLastCalledWith(false);
+    digitar("Termina", "19:00");
+    expect(onPendente).toHaveBeenLastCalledWith(true);
+    unmount();
+    expect(onPendente).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("turmas e códigos", () => {
+  it("na edição, a turma publicada vem marcada mesmo com o jsonb em outra ordem", () => {
+    const inicial = {
+      id: "m1", term_id: "s1", code: "EAC0111", name: "Contabilidade", short_name: "Contabilidade", kind: "obrigatoria" as const,
+      class_credits: 4, work_credits: 0, class_code: "30",
+      slots: [
+        { end: "23:00", start: "21:20", weekday: 3 as const },
+        { end: "21:10", start: "19:30", weekday: 3 as const },
+      ],
+      professor: null, room: null, links: [], absence_limit: null, deliverable_id: null, result: "cursando" as const, position: 0,
+    };
+    render(<FormularioDaMateria aberta inicial={inicial} starts_on="2027-03-01" onSalvar={vi.fn()} onFechar={vi.fn()} />);
+    expect(pressionado("Turmas publicadas", "30")).toBe(true);
+    expect(screen.queryByRole("group", { name: "Horário da matéria" })).toBeNull();
+  });
+
+  it("trocar o código não deixa marcada uma turma com o horário de outra", () => {
+    render(<FormularioDaMateria aberta starts_on="2027-03-01" onSalvar={vi.fn()} onFechar={vi.fn()} />);
+    digitar("Código", "EAC0111");
+    fireEvent.click(grupo("Turmas publicadas").getByRole("button", { name: "29" }));
+    expect(pressionado("Turmas publicadas", "29")).toBe(true);
+    // Microeconomia também tem a turma 29, noutro dia.
+    digitar("Código", "EAE0110");
+    expect(pressionado("Turmas publicadas", "29")).toBe(false);
+    expect(pressionado("Turmas publicadas", "Outra")).toBe(true);
+  });
+
+  it("o código vai aparado e em maiúsculas, e mostra as turmas em Montar", async () => {
+    await montar();
+    await acrescentar("Outra turma", (janela) => digitar("Código", "  eac0111 ", janela));
+    expect(screen.getByRole("group", { name: "Turma de Outra turma" })).toBeInTheDocument();
+    const enviadas = await materiasEnviadas();
+    expect(enviadas[5].code).toBe("EAC0111");
+  });
+
+  it("turma digitada à mão não é marcada, e tocar em 'Outra' não a apaga", async () => {
+    await montar();
+    await acrescentar("Manual", (janela) => {
+      digitar("Código", "EAC0111", janela);
+      digitar("Turma", "29", janela);
+      fireEvent.click(janela.getByRole("button", { name: "Sábado, 19:30 às 21:10" }));
+    });
+    expect(pressionado("Turma de Manual", "29")).toBe(false);
+    expect(pressionado("Turma de Manual", "Outra")).toBe(true);
+    turma("Manual", "Outra");
+    expect((await materiasEnviadas())[5].class_code).toBe("29");
+  });
+
+  it("noutro período, a turma do app vai nula (com o horário) e a digitada fica", async () => {
+    await montar();
+    // Sai a turma 29 de Contabilidade: a 30 também é na quarta.
+    clicar("Tirar Contabilidade");
+    await acrescentar("Manual", (janela) => digitar("Turma", "35", janela));
+    await acrescentar("Do app", (janela) => {
+      digitar("Código", "EAC0111", janela);
+      fireEvent.click(within(janela.getByRole("group", { name: "Turmas publicadas" })).getByRole("button", { name: "30" }));
+    });
+    turma("Matemática", "22");
+    turma("Matemática", "21");
+    digitar("Começa em", "2027-08-02");
+    digitar("Termina em", "2027-12-13");
+    const enviadas = await materiasEnviadas();
+    expect(enviadas.map((m) => m.class_code)).toEqual([null, null, null, null, "35", null]);
+    expect(enviadas[0].slots).toHaveLength(2);
+    expect(enviadas[5].slots).toHaveLength(2);
+  });
+
+  it("apagar a data por um instante não perde a turma", async () => {
+    await montar();
+    digitar("Começa em", "");
+    digitar("Começa em", "2027-03-01");
+    expect((await materiasEnviadas()).map((m) => m.class_code)).toEqual(["21", "29", "29", "21", "21"]);
+  });
+});
+
+describe("dias sem aula e choque", () => {
+  it("a seção tem seta e abre sozinha quando o problema é dela", async () => {
+    await montar();
+    const resumo = screen.getByText("Dias sem aula (4)");
+    const secao = resumo.closest("details")!;
+    expect(secao.open).toBe(false);
+    expect(resumo.querySelector("svg")?.getAttribute("class")).toMatch(/group-open:rotate-90/);
+    digitar("De", "0027-03-22", within(screen.getByRole("listitem", { name: "Período 1" })));
+    temTexto("Confira as datas dos dias sem aula.");
+    expect(secao.open).toBe(true);
+    // Consertado, continua aberta: ele ainda está mexendo ali.
+    digitar("De", "2027-03-22", within(screen.getByRole("listitem", { name: "Período 1" })));
+    expect(secao.open).toBe(true);
+  });
+
+  it("choque entre turmas publicadas sugere a mesma turma; com horário à mão, não", async () => {
+    await montar();
+    turma("Matemática", "22");
+    temTexto("Computação e Matemática caem no mesmo horário. Escolha a mesma turma nas duas.");
+    turma("Matemática", "Outra");
+    temTexto("Computação e Matemática caem no mesmo horário.");
+    expect(document.body).not.toHaveTextContent("Escolha a mesma turma");
   });
 });
 

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { turmasDe, type MateriaNova } from "../lib/montar";
-import { LIMITES, problemaDoHorario } from "../lib/tela";
+import { HORARIO_PENDENTE, LIMITES, problemaDoHorario, turmaMarcada } from "../lib/tela";
 import type { Bloco, Materia, TipoDeMateria } from "../lib/tipos";
 import { EditorDeHorario } from "./EditorDeHorario";
 
@@ -52,17 +52,21 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "a
   const [sala, setSala] = useState(inicial?.room ?? "");
   const [links, setLinks] = useState(inicial?.links ?? []);
 
-  const turmas = turmasDe(codigo.trim().toUpperCase(), starts_on);
+  const [pendente, setPendente] = useState(false);
+  const code = codigo.trim().toUpperCase();
+  const turmas = turmasDe(code, starts_on);
   const publicadas = Object.keys(turmas);
   // "Outra": nenhuma turma publicada, ou o horário foi mudado à mão.
-  const [outra, setOutra] = useState(() => JSON.stringify(turmas[turma]) !== JSON.stringify(slots));
-  const escolhida = !outra && turmas[turma] ? turma : "outra";
-  const aMao = publicadas.length === 0 || escolhida === "outra";
+  const [outra, setOutra] = useState(() => !turmaMarcada(turmas, turma, slots));
+  const escolhida = (!outra && turmaMarcada(turmas, turma, slots)) || "outra";
+  // Com horário pendente o editor não sai da tela, ou o digitado se perderia.
+  const aMao = pendente || publicadas.length === 0 || escolhida === "outra";
 
   const escolher = (valor: string) => {
     setOutra(valor === "outra");
     if (valor === "outra") {
-      if (turmas[turma]) setTurma("");
+      // O código digitado à mão fica.
+      if (escolhida !== "outra") setTurma("");
       return;
     }
     setTurma(valor);
@@ -79,12 +83,12 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "a
   const [enviando, setEnviando] = useState(false);
   const enviandoRef = useRef(false);
   const salvar = async () => {
-    if (falta || erro || enviandoRef.current) return;
+    if (falta || erro || pendente || enviandoRef.current) return;
     enviandoRef.current = true;
     setEnviando(true);
     try {
       const salvou = await onSalvar({
-        code: codigo.trim() || null,
+        code: code || null,
         name: nome.trim(),
         short_name: curto.trim(),
         kind: tipo,
@@ -142,14 +146,16 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "a
             onChange={escolher}
             options={[...publicadas.map((t) => ({ value: t, label: t })), { value: "outra", label: "Outra" }]}
             className="[&>button]:min-h-11 [&>button]:min-w-11"
+            disabled={pendente}
           />
+          {pendente && <p className="mt-1 text-xs text-destructive">{HORARIO_PENDENTE}</p>}
         </div>
       )}
       {aMao && (
         <>
           <Campo rotulo="Turma" value={turma} maxLength={LIMITES.turma} onChange={(e) => setTurma(e.target.value)} />
           <div role="group" aria-label="Horário da matéria">
-            <EditorDeHorario slots={slots} onMudar={setSlots} />
+            <EditorDeHorario slots={slots} onMudar={setSlots} onPendente={setPendente} />
           </div>
         </>
       )}
@@ -185,16 +191,16 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "a
         </>
       )}
 
-      {(erro ?? falta) && (
-        <p role="status" className={erro ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-          {erro ?? falta}
+      {(erro || pendente || falta) && (
+        <p role="status" className={erro || pendente ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+          {erro ?? (pendente ? HORARIO_PENDENTE : falta)}
         </p>
       )}
       <DialogFooter className="gap-2">
         <Button type="button" variant="ghost" className="h-11" onClick={onFechar}>
           Cancelar
         </Button>
-        <Button type="button" className="h-11" disabled={!!falta || !!erro || enviando} onClick={() => void salvar()}>
+        <Button type="button" className="h-11" disabled={!!falta || !!erro || pendente || enviando} onClick={() => void salvar()}>
           {inicial ? "Salvar" : "Acrescentar"}
         </Button>
       </DialogFooter>

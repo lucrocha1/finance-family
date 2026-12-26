@@ -1,14 +1,19 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { dividirBloco, problemaDoBloco } from "../lib/horario";
+import { dividirBloco, mesmoBloco, problemaDoBloco } from "../lib/horario";
 import { problemaDoHorario } from "../lib/tela";
 import type { Bloco, DiaDaSemana } from "../lib/tipos";
 
-type Props = { slots: Bloco[]; onMudar(slots: Bloco[]): void };
+type Props = {
+  slots: Bloco[];
+  onMudar(slots: Bloco[]): void;
+  /** Há um horário livre digitado e ainda não acrescentado: quem usa não deve salvar nem fechar o editor. */
+  onPendente?(pendente: boolean): void;
+};
 
 const DIAS: { n: DiaDaSemana; nome: string }[] = [
   { n: 1, nome: "Segunda" },
@@ -24,19 +29,32 @@ const PRONTOS = [
   { start: "21:20", end: "23:00" },
 ];
 
-const mesmo = (a: Bloco, b: Bloco) => a.weekday === b.weekday && a.start === b.start && a.end === b.end;
 const ehPronto = (b: Bloco) => b.weekday <= 6 && PRONTOS.some((p) => p.start === b.start && p.end === b.end);
 const nomeDoBloco = (b: Bloco) => `${DIAS[b.weekday - 1]?.nome ?? "Domingo"}, ${b.start} às ${b.end}`;
 const emOrdem = (slots: Bloco[]) => [...slots].sort((a, b) => a.weekday - b.weekday || a.start.localeCompare(b.start));
 
 // Os dias e as aulas de uma matéria: os blocos prontos da noite ou um horário livre, que se divide de 2 em 2 horas.
-export const EditorDeHorario = ({ slots, onMudar }: Props) => {
+export const EditorDeHorario = ({ slots, onMudar, onPendente }: Props) => {
   const [dia, setDia] = useState<DiaDaSemana>(1);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
 
+  const pendente = start !== "" || end !== "";
+  const avisar = useRef(onPendente);
+  avisar.current = onPendente;
+  useEffect(() => {
+    avisar.current?.(pendente);
+  }, [pendente]);
+  useEffect(() => () => avisar.current?.(false), []);
+  const apagar = () => {
+    setStart("");
+    setEnd("");
+  };
+
   const alternar = (bloco: Bloco) =>
-    onMudar(slots.some((s) => mesmo(s, bloco)) ? slots.filter((s) => !mesmo(s, bloco)) : emOrdem([...slots, bloco]));
+    onMudar(
+      slots.some((s) => mesmoBloco(s, bloco)) ? slots.filter((s) => !mesmoBloco(s, bloco)) : emOrdem([...slots, bloco]),
+    );
 
   const livre: Bloco = { weekday: dia, start, end };
   const completo = start !== "" && end !== "";
@@ -47,8 +65,7 @@ export const EditorDeHorario = ({ slots, onMudar }: Props) => {
 
   const acrescentar = () => {
     onMudar(emOrdem([...slots, ...partes]));
-    setStart("");
-    setEnd("");
+    apagar();
   };
 
   return (
@@ -59,7 +76,7 @@ export const EditorDeHorario = ({ slots, onMudar }: Props) => {
             <span className="w-16 shrink-0 text-xs text-muted-foreground">{nome}</span>
             {PRONTOS.map((p) => {
               const bloco = { weekday: n, ...p };
-              const ativo = slots.some((s) => mesmo(s, bloco));
+              const ativo = slots.some((s) => mesmoBloco(s, bloco));
               return (
                 <button
                   key={p.start}
@@ -140,6 +157,12 @@ export const EditorDeHorario = ({ slots, onMudar }: Props) => {
           <Plus aria-hidden="true" />
           Acrescentar horário
         </Button>
+        {/* O campo de hora de alguns celulares não deixa limpar. */}
+        {pendente && (
+          <Button type="button" variant="ghost" className="ml-2 h-11" onClick={apagar}>
+            Apagar horário
+          </Button>
+        )}
       </div>
 
       {problema && (
