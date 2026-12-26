@@ -69,7 +69,7 @@ export const JanelaTrocarSenha = ({
   };
 
   return (
-    <Janela titulo="Trocar a senha do cofre" descricao="Os logins não mudam, e o código de recuperação continua valendo." onFechar={() => !ocupado && onFechar()}>
+    <Janela titulo="Trocar a senha do cofre" descricao="Os logins e os documentos não mudam, e o código de recuperação continua valendo." onFechar={() => !ocupado && onFechar()}>
       <form onSubmit={(e) => void trocar(e)} className="grid grid-cols-1 gap-4">
         <UsuarioDoCofre />
         <CampoDaSenhaDoCofre

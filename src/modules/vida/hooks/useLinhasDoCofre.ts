@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/authGuard";
 import { ConteudoGrande, SegredoErrado, type CamposDaSenha, type CamposDoCodigo, type RegistroDoCofre, type SessaoDoCofre } from "../lib/cofre";
 import * as banco from "../lib/cofreBanco";
 import { ehFalha, type Falha } from "../lib/cofreBanco";
+import { apagarPasta, limparLixo } from "../lib/documentosBanco";
 import { useCofre } from "./useCofre";
 
 const ERRO = "Não deu para salvar. Tente de novo.";
@@ -252,15 +253,26 @@ export function useLinhasDoCofre<L extends LinhaCifrada, C, E>(tabela: TabelaDoC
     }
   };
 
-  const apagarCofre = async (): Promise<boolean> => {
+  // Os arquivos só saem com a prova de que este cofre se foi: sem ela, seriam os de um cofre que ainda vale.
+  const apagarCofre = async (): Promise<"ok" | "erro" | "incerto"> => {
     const atual = refCofre.current;
-    if (!atual || !requireUser(user?.id)) return false;
-    if (!(await banco.apagarCofre(atual.id))) return false;
+    const dono = requireUser(user?.id);
+    if (!atual || !dono) return "erro";
+    const foi = await banco.apagarCofre(atual.id);
+    if (ehFalha(foi) && foi.erro !== banco.SEM_RESPOSTA) return "erro";
+    let ficou: Lido<L> = { cofre: null, linhas: [] };
+    if (foi !== true) {
+      const lido = await ler();
+      if (!lido) return "incerto";
+      if (lido.cofre?.id === atual.id) return "erro";
+      ficou = lido;
+    }
     ++pedido.current;
     trancar();
-    definirCofre(null);
-    mudarLinhas(() => []);
-    return true;
+    definirCofre(ficou.cofre);
+    mudarLinhas(() => ficou.linhas);
+    void apagarPasta(dono.userId, atual.id).then(limparLixo);
+    return "ok";
   };
 
   const conteudos = sessao && abertos?.sessao === sessao ? abertos.conteudos : null;

@@ -6,8 +6,9 @@ import { toast } from "@/components/ui/sonner";
 import { CofreProvider, useCofre } from "@/modules/vida/hooks/useCofre";
 import { useLinhasDoCofre, type Montar, type TabelaDoCofre } from "@/modules/vida/hooks/useLinhasDoCofre";
 import { abrirComSenha, cifrarLogin, decifrarLogin, type ConteudoDoLogin, type SessaoDoCofre } from "@/modules/vida/lib/cofre";
+import { contar } from "@/modules/vida/lib/cofreBanco";
 import { atualizarLogin, inserirLogin, lerLogins, type LinhaDoLogin } from "@/modules/vida/lib/loginsBanco";
-import { banco } from "./vidaBancoFalso";
+import { banco, supabaseFalso } from "./vidaBancoFalso";
 import { CONTEUDO_FIXO, LOGIN_FIXO, REGISTRO_FIXO, SENHA_FIXA } from "./vidaCofreFixo";
 
 // A base das telas do cofre: o que cada gravação responde. O que os Logins já testam (ler, trancar, criar e mudar o
@@ -112,4 +113,87 @@ describe("gravar", () => {
     expect(await gravar(r, ID, SOBRE, montar)).toEqual({ estado: "erro", texto: "Não deu para salvar. Tente de novo.", codigo: "DOC01" });
     expect(toast.error).not.toHaveBeenCalled();
   });
+});
+
+describe("apagar o cofre", () => {
+  const OUTRO = "0ebff127-a128-4b5a-8487-000000000000";
+  const pasta = (cofre: string, n: number) => {
+    for (let i = 0; i < n; i++) banco.arquivos.set(`eu/${cofre}/arquivo-${i}`, new Uint8Array(1));
+  };
+  const quantos = (cofre: string) => [...banco.arquivos.keys()].filter((c) => c.startsWith(`eu/${cofre}/`)).length;
+  const apagar = async (r: Awaited<ReturnType<typeof abrir>>) => {
+    let saida!: string;
+    await act(async () => void (saida = await r.result.current.api.apagarCofre()));
+    return saida;
+  };
+  beforeEach(() => {
+    pasta(REGISTRO_FIXO.id, 250);
+    pasta(OUTRO, 3);
+  });
+
+  it("esvazia a pasta daquele cofre, inteira, e só ela", async () => {
+    banco.documents = [{ id: "d", vault_id: REGISTRO_FIXO.id, files: ["arquivo-0"] }];
+    const r = await abrir();
+    expect(await apagar(r)).toBe("ok");
+    await waitFor(() => expect(quantos(REGISTRO_FIXO.id)).toBe(0));
+    await waitFor(() => expect(banco.document_trash).toMatchObject([{ file_id: "arquivo-0", erased_at: expect.any(String) }]));
+    expect(quantos(OUTRO)).toBe(3);
+    expect(banco.violacoes).toEqual([]);
+    expect(r.result.current.api).toMatchObject({ cofre: null, linhas: [] });
+  });
+
+  it("a resposta se perdeu: relê; se foi, segue; se não dá para reler, não se sabe e nada sai", async () => {
+    const r = await abrir();
+    banco.perder["vaults.delete"] = 1;
+    banco.falhar["vaults.select"] = "x";
+    expect(await apagar(r)).toBe("incerto");
+    expect(quantos(REGISTRO_FIXO.id)).toBe(250);
+    expect(r.result.current.api.aberto).toBe(true);
+    banco.falhar = {};
+    expect(await apagar(r)).toBe("ok");
+    await waitFor(() => expect(quantos(REGISTRO_FIXO.id)).toBe(0));
+  });
+
+  it("não apagou: o cofre continua, com os arquivos", async () => {
+    const r = await abrir();
+    banco.naoChegar["vaults.delete"] = 1;
+    expect(await apagar(r)).toBe("erro");
+    expect(quantos(REGISTRO_FIXO.id)).toBe(250);
+    expect(r.result.current.api.aberto).toBe(true);
+  });
+
+  it("recriado em outro aparelho: limpa a pasta do que se foi, e mostra o novo", async () => {
+    const r = await abrir();
+    banco.vaults = [{ ...REGISTRO_FIXO, id: OUTRO }];
+    expect(await apagar(r)).toBe("ok");
+    await waitFor(() => expect(quantos(REGISTRO_FIXO.id)).toBe(0));
+    expect(quantos(OUTRO)).toBe(3);
+    expect(r.result.current.api.cofre?.id).toBe(OUTRO);
+    expect(banco.vaults).toHaveLength(1);
+  });
+
+  it("o armazenamento falhando não prende a tela nem se repete sem fim", async () => {
+    const r = await abrir();
+    banco.falhar["storage.remove"] = "x";
+    expect(await apagar(r)).toBe("ok");
+    banco.falhar = { "storage.list": "x" };
+    await waitFor(() => expect(r.result.current.api.cofre).toBeNull());
+    expect(quantos(REGISTRO_FIXO.id)).toBe(250);
+  });
+
+  it("o armazenamento diz que apagou, e não apagou: para, em vez de insistir", async () => {
+    const r = await abrir();
+    const { list, remove } = supabaseFalso.storage.from("documentos");
+    remove.mockResolvedValueOnce({ data: [], error: null });
+    expect(await apagar(r)).toBe("ok");
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(quantos(REGISTRO_FIXO.id)).toBe(250);
+  });
+});
+
+it("contar: quantos há, ou nulo se não deu", async () => {
+  expect(await contar("logins")).toBe(1);
+  expect(await contar("documents")).toBe(0);
+  banco.falhar["documents.select"] = "x";
+  expect(await contar("documents")).toBeNull();
 });

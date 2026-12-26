@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 const CHEIA_NO_CELULAR =
   "max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:content-start max-sm:rounded-none max-sm:border-0 max-sm:px-4 max-sm:pt-[calc(1.5rem+env(safe-area-inset-top))] max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:[&>button:last-child]:top-[calc(1rem+env(safe-area-inset-top))]";
 
-// A moldura das janelas de Logins. Cada janela é montada só quando abre: fechou, o que foi digitado some.
+// A moldura das janelas do cofre. Cada janela é montada só quando abre: fechou, o que foi digitado some.
 export const Janela = ({
   titulo,
   descricao,

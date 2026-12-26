@@ -159,7 +159,11 @@ describe("criar o cofre", () => {
     await ateOCodigo();
     clicar("Imprimir");
     expect(imprimir).toHaveBeenCalled();
-    expect(document.querySelector("body > .folha-do-codigo")?.textContent?.replace(/\s/g, "")).toContain(codigoNaTela());
+    const folha = document.querySelector("body > .folha-do-codigo")!.textContent!;
+    expect(folha.replace(/\s/g, "")).toContain(codigoNaTela());
+    // O cofre guarda os dois: quem lê sabe o que perde, e o que um papel perdido abre.
+    expect(folha).toContain("lê os seus logins e os seus documentos.");
+    expect(screen.getByText("Sem a senha e sem o código, os logins e os documentos se perdem.")).toBeInTheDocument();
     clicar("Copiar");
     expect(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0].replace(/\s/g, "")).toBe(codigoNaTela());
     imprimir.mockRestore();
@@ -383,10 +387,37 @@ describe("gerar outro código", () => {
 });
 
 describe("apagar o cofre", () => {
-  it("diz quantos se perdem e só apaga com APAGAR digitado", async () => {
-    const apagarCofre = vi.fn(async () => true);
-    render(<JanelaApagarCofre onFechar={onFechar} quantos={3} apagarCofre={apagarCofre} />);
-    expect(screen.getByText(/Isto apaga o cofre e 3 logins\./)).toBeInTheDocument();
+  it("diz o que se perde dos dois lados; o que não deu para contar aparece sem número", () => {
+    const texto = (logins: number | null, documentos: number | null) => {
+      const { unmount, container } = render(<JanelaApagarCofre onFechar={onFechar} quantos={{ logins, documentos }} apagarCofre={vi.fn()} />);
+      const t = screen.getByText(/Isto apaga/).textContent!.replace(" Não tem volta.", "");
+      unmount();
+      container.remove();
+      return t;
+    };
+    expect(texto(12, 8)).toBe("Isto apaga o cofre, 12 logins e 8 documentos com os arquivos deles.");
+    expect(texto(1, 1)).toBe("Isto apaga o cofre, 1 login e 1 documento com os arquivos dele.");
+    expect(texto(3, 0)).toBe("Isto apaga o cofre e 3 logins.");
+    expect(texto(0, 2)).toBe("Isto apaga o cofre e 2 documentos com os arquivos deles.");
+    expect(texto(0, 0)).toBe("Isto apaga o cofre.");
+    expect(texto(12, null)).toBe("Isto apaga o cofre, 12 logins e os documentos com os arquivos deles.");
+    expect(texto(null, 0)).toBe("Isto apaga o cofre e os logins.");
+  });
+
+  it("falhou ou não dá para saber: avisa e continua aberta", async () => {
+    const apagarCofre = vi.fn<() => Promise<"ok" | "erro" | "incerto">>().mockResolvedValueOnce("erro").mockResolvedValueOnce("incerto");
+    render(<JanelaApagarCofre onFechar={onFechar} quantos={{ logins: 1, documentos: 1 }} apagarCofre={apagarCofre} />);
+    digitar("Para confirmar, digite APAGAR", "APAGAR");
+    fireEvent.click(screen.getByRole("button", { name: "Apagar o cofre" }));
+    await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith("Não deu para apagar. Tente de novo."));
+    fireEvent.click(screen.getByRole("button", { name: "Apagar o cofre" }));
+    await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith("Não deu para saber se o cofre foi apagado. Confira quando a conexão voltar."));
+    expect(onFechar).not.toHaveBeenCalled();
+  });
+
+  it("só apaga com APAGAR digitado", async () => {
+    const apagarCofre = vi.fn(async () => "ok" as const);
+    render(<JanelaApagarCofre onFechar={onFechar} quantos={{ logins: 3, documentos: 0 }} apagarCofre={apagarCofre} />);
     const botao = screen.getByRole("button", { name: "Apagar o cofre" });
     expect(botao).toBeDisabled();
     digitar("Para confirmar, digite APAGAR", "apagar");

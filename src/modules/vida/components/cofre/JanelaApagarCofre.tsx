@@ -3,10 +3,21 @@ import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/sonner";
+import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
 import { Janela } from "./Janela";
 
 const PALAVRA = "APAGAR";
-const oQueSePerde = (n: number) => (n === 0 ? "Isto apaga o cofre." : `Isto apaga o cofre e ${n} ${n === 1 ? "login" : "logins"}.`);
+/** O que vai junto com o cofre. Nulo: não deu para contar. */
+export type QuantosNoCofre = { logins: number | null; documentos: number | null };
+
+const oQueSePerde = ({ logins, documentos }: QuantosNoCofre) => {
+  const partes = ["o cofre"];
+  if (logins !== 0) partes.push(logins === null ? "os logins" : `${logins} ${logins === 1 ? "login" : "logins"}`);
+  if (documentos === 1) partes.push("1 documento com os arquivos dele");
+  else if (documentos !== 0) partes.push(`${documentos ?? "os"} documentos com os arquivos deles`);
+  const ultima = partes.length > 1 ? ` e ${partes.pop()}` : "";
+  return `Isto apaga ${partes.join(", ")}${ultima}.`;
+};
 
 export const JanelaApagarCofre = ({
   onFechar,
@@ -14,8 +25,8 @@ export const JanelaApagarCofre = ({
   apagarCofre,
 }: {
   onFechar: () => void;
-  quantos: number;
-  apagarCofre: () => Promise<boolean>;
+  quantos: QuantosNoCofre;
+  apagarCofre: UseCofreDaTela["apagarCofre"];
 }) => {
   const id = useId();
   const [texto, setTexto] = useState("");
@@ -26,9 +37,10 @@ export const JanelaApagarCofre = ({
     e.preventDefault();
     if (!pode) return;
     setOcupado(true);
-    const foi = await apagarCofre();
+    const r = await apagarCofre();
     setOcupado(false);
-    if (!foi) return void toast.error("Não deu para apagar. Tente de novo.");
+    if (r === "erro") return void toast.error("Não deu para apagar. Tente de novo.");
+    if (r === "incerto") return void toast.error("Não deu para saber se o cofre foi apagado. Confira quando a conexão voltar.");
     toast.success("Cofre apagado.");
     onFechar();
   };

@@ -2,7 +2,7 @@ import { useCofre } from "../../hooks/useCofre";
 import type { UseCofreDaTela } from "../../hooks/useLinhasDoCofre";
 import type { RegistroDoCofre } from "../../lib/cofre";
 import type { AcaoDoCofre } from "./BarraDoCofre";
-import { JanelaApagarCofre } from "./JanelaApagarCofre";
+import { JanelaApagarCofre, type QuantosNoCofre } from "./JanelaApagarCofre";
 import { JanelaCriarCofre } from "./JanelaCriarCofre";
 import { JanelaOutroCodigo } from "./JanelaOutroCodigo";
 import { JanelaRecuperar } from "./JanelaRecuperar";
@@ -20,8 +20,8 @@ export const JanelasDoCofre = ({
   janela: string | undefined;
   onJanela: (janela: JanelaDoCofre | null) => void;
   api: UseCofreDaTela & { cofre: RegistroDoCofre | null };
-  /** Quantos logins vão junto ao apagar. */
-  quantos: number;
+  /** O que vai junto ao apagar. */
+  quantos: QuantosNoCofre;
 }) => {
   const { sessao } = useCofre();
   const fechar = () => onJanela(null);

@@ -19,7 +19,7 @@ const Folha = ({ grupos }: { grupos: string[] }) =>
         <br />
         {grupos.slice(4).join(" ")}
       </p>
-      <p>Abre o cofre dos Logins se a senha for esquecida. Quem tiver este papel e a sua conta do Flow lê as suas senhas.</p>
+      <p>Abre o cofre se a senha for esquecida. Quem tiver este papel e a sua conta do Flow lê os seus logins e os seus documentos.</p>
     </div>,
     document.body,
   );
@@ -71,7 +71,7 @@ export const CodigoDeRecuperacao = ({
       {imprime && <Folha grupos={grupos} />}
       <p className="text-sm">
         Guarde fora do Flow: no papel, com seus documentos, ou no gerenciador de senhas do iPhone.{" "}
-        <span className="text-warning">Sem a senha e sem o código, os logins se perdem.</span>
+        <span className="text-warning">Sem a senha e sem o código, os logins e os documentos se perdem.</span>
       </p>
       <div className="space-y-1.5">
         <label htmlFor={id} className="block text-xs font-medium text-muted-foreground">

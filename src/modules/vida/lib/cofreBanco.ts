@@ -37,8 +37,14 @@ export async function atualizarCofre(cofre: RegistroDoCofre, campos: Partial<Cam
   return error ? falha(error) : (((data ?? []) as RegistroDoCofre[])[0] ?? null);
 }
 
-/** O que está no cofre vai junto, pela cascata. */
-export async function apagarCofre(id: string): Promise<boolean> {
-  const { error } = await supabase.from("vaults").delete().eq("id", id);
-  return !error;
+/** O que está no cofre vai junto, pela cascata. Falso: este cofre já não estava lá. */
+export async function apagarCofre(id: string): Promise<boolean | Falha> {
+  const { data, error } = await supabase.from("vaults").delete().eq("id", id).select("id");
+  return error ? falha(error) : (data ?? []).length > 0;
+}
+
+/** Quantos há, para dizer o que se perde. Nulo se não deu para contar. */
+export async function contar(tabela: "logins" | "documents"): Promise<number | null> {
+  const { count, error } = await supabase.from(tabela).select("id", { count: "exact", head: true });
+  return error ? null : count;
 }

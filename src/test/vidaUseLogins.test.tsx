@@ -260,9 +260,9 @@ describe("o cofre", () => {
   it("apagar leva tudo e tranca", async () => {
     const r = await montar();
     await destravar(r);
-    let ok: boolean | undefined;
-    await act(async () => void (ok = await r.result.current.api.apagarCofre()));
-    expect(ok).toBe(true);
+    let feito: string | undefined;
+    await act(async () => void (feito = await r.result.current.api.apagarCofre()));
+    expect(feito).toBe("ok");
     expect(r.result.current.api).toMatchObject({ cofre: null, logins: [] });
     expect(r.result.current.cofre.sessao).toBeNull();
     expect(toast.info).not.toHaveBeenCalled();

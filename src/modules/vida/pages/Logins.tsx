@@ -15,6 +15,7 @@ import { JanelaLogin } from "../components/logins/JanelaLogin";
 import { ListaDeLogins } from "../components/logins/ListaDeLogins";
 import { PainelDoLogin } from "../components/logins/PainelDoLogin";
 import { useCofre } from "../hooks/useCofre";
+import { useContar } from "../hooks/useContar";
 import { useLargo } from "../hooks/useLargo";
 import { useLogins } from "../hooks/useLogins";
 import { copiarSegredo } from "../lib/copiar";
@@ -38,6 +39,7 @@ const LoginsPage = () => {
   const [janela, setJanela] = useState<JanelaAberta | null>(null);
   const [depois, setDepois] = useState<Depois | null>(null);
   const campoDaSenha = useRef<HTMLInputElement>(null);
+  const documentos = useContar("documents", janela?.tipo === "apagar");
 
   const { aberto, logins, cofre } = api;
   const paraRevisar = useMemo(() => avisos(logins), [logins]);
@@ -112,7 +114,12 @@ const LoginsPage = () => {
   const janelas = (
     <>
       <Cortina />
-      <JanelasDoCofre janela={janela?.tipo} onJanela={(tipo) => setJanela(tipo && { tipo })} api={api} quantos={logins.length} />
+      <JanelasDoCofre
+        janela={janela?.tipo}
+        onJanela={(tipo) => setJanela(tipo && { tipo })}
+        api={api}
+        quantos={{ logins: logins.length, documentos }}
+      />
       {aberto && (janela?.tipo === "novo" || janela?.tipo === "editar") && (
         <JanelaLogin
           key={janela.tipo === "editar" ? janela.id : "novo"}

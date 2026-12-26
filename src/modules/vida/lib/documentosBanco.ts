@@ -87,6 +87,20 @@ export async function apagarArquivos(caminhos: string[]): Promise<boolean> {
   return true;
 }
 
+/** Esvazia a pasta de um cofre que já se sabe apagado. Se o armazenamento falhar, sobra arquivo que ninguém abre. */
+export async function apagarPasta(usuario: string, cofre: string): Promise<void> {
+  let antes: string | undefined;
+  for (;;) {
+    // Sempre do começo: o que já saiu não conta mais.
+    const { data, error } = await bucket().list(`${usuario}/${cofre}`, { limit: LOTE });
+    const nomes = (data ?? []).map((a) => a.name);
+    // O primeiro ainda é o mesmo: nada saiu da última vez, e insistir não teria fim.
+    if (error || nomes.length === 0 || nomes[0] === antes) return;
+    antes = nomes[0];
+    if (!(await apagarArquivos(nomes.map((n) => caminho(usuario, cofre, n))))) return;
+  }
+}
+
 /** Apaga o que o banco registrou como retirado, e só marca como apagado depois de o armazenamento confirmar. */
 export async function limparLixo(): Promise<void> {
   const { data, error } = await supabase.from("document_trash").select("file_id, user_id, vault_id").is("erased_at", null);

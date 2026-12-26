@@ -568,3 +568,15 @@ describe("trancar", () => {
     expect(document.body.innerHTML).not.toContain(NETFLIX.senha);
   });
 });
+
+it("apagar o cofre diz o que vai junto, também o que está na outra tela", async () => {
+  banco.documents = [1, 2].map((n) => ({ id: `d${n}`, vault_id: REGISTRO_FIXO.id, files: [] }));
+  await destravado();
+  fireEvent.keyDown(screen.getByRole("button", { name: "Opções do cofre" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Apagar o cofre/ }));
+  expect(await screen.findByText(/Isto apaga o cofre, 4 logins e 2 documentos com os arquivos deles\./)).toBeInTheDocument();
+  digitar("Para confirmar, digite APAGAR", "APAGAR");
+  clicar("Apagar o cofre", within(screen.getByRole("dialog")));
+  expect(await screen.findByText("Crie o cofre para guardar os seus logins")).toBeInTheDocument();
+  expect(banco.documents).toEqual([]);
+});
