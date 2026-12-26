@@ -194,6 +194,13 @@ describe("gravar", () => {
     expect(guardados()).toEqual([arq(1), ANTIGO].sort());
   });
 
+  it("trancou, e o arquivo nem chegou: diz que trancou, não que falhou", async () => {
+    const r = await abrir();
+    banco.antesDe["storage.upload"] = () => trancarJa(r);
+    banco.naoChegar["storage.upload"] = 1;
+    expect(await salvar(r, { postos: [posto(1)] })).toEqual({ estado: "trancou" });
+  });
+
   it("um documento que não abriu não é regravado: os arquivos dele se perderiam", async () => {
     banco.documents = [linhaFixa({ version: 5 })];
     const r = await abrir();

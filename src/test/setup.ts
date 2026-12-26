@@ -16,3 +16,15 @@ if (typeof window !== "undefined") {
     }),
   });
 }
+
+// No Node o BroadcastChannel atravessa threads: com os testes em paralelo, trancar o cofre num arquivo trancava o de
+// outro. Cada arquivo fica com o seu canal, como cada navegador tem o dele.
+if (typeof BroadcastChannel !== "undefined") {
+  const deste = crypto.randomUUID();
+  const Canal = BroadcastChannel;
+  globalThis.BroadcastChannel = class extends Canal {
+    constructor(nome: string) {
+      super(`${nome}:${deste}`);
+    }
+  };
+}
