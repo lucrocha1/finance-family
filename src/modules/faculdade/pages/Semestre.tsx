@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { CloudOff, GraduationCap, MoreHorizontal, Plus } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { EmptyState } from "@/components/base/EmptyState";
 import { PageHeader } from "@/components/base/PageHeader";
@@ -26,7 +26,18 @@ type Janela = "entrega" | "materia" | "editar" | "excluir";
 
 // Desenho: docs/superpowers/specs/2026-12-26-flow-fea-usp-design.md ("Semestre").
 const SemestrePage = () => {
-  const [termId, setTermId] = useState<string | null>(null);
+  // O semestre escolhido fica no endereço: voltar de uma matéria cai nele. Sem ele, ou com um que não existe, o de hoje.
+  const [params, setParams] = useSearchParams();
+  const termId = params.get("semestre");
+  const escolherSemestre = (id: string | null) => setParams(id ? { semestre: id } : {}, { replace: true });
+  // Se ele saiu da tela antes de a exclusão terminar, não é puxado de volta.
+  const naTela = useRef(true);
+  useEffect(() => {
+    naTela.current = true;
+    return () => {
+      naTela.current = false;
+    };
+  }, []);
   const [janela, setJanela] = useState<{ qual: Janela; termId: string } | null>(null);
   const hoje = format(useToday(), "yyyy-MM-dd");
   const api = useSemestre({ termId });
@@ -121,7 +132,7 @@ const SemestrePage = () => {
           <select
             aria-label="Semestre"
             value={semestre.id}
-            onChange={(e) => setTermId(e.target.value)}
+            onChange={(e) => escolherSemestre(e.target.value)}
             className="h-11 w-fit max-w-full rounded-full border border-input bg-background px-4 text-sm text-foreground"
           >
             {api.semestres.map((s) => (
@@ -169,7 +180,11 @@ const SemestrePage = () => {
         aberta={aberta("excluir")}
         semestre={semestre}
         tarefas={entregas.filter((t) => t.project_id === semestre.project_id).length}
-        onExcluir={api.excluirSemestre}
+        onExcluir={async (comProjeto) => {
+          const excluiu = await api.excluirSemestre(comProjeto);
+          if (excluiu && naTela.current) escolherSemestre(null);
+          return excluiu;
+        }}
         onFechar={fechar}
       />
     </div>

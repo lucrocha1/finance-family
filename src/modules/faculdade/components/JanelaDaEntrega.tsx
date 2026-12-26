@@ -55,7 +55,9 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
   const presa = !!avaliacao && !temTarefa;
   const foraDoEntregavel = !avaliacao && !!tarefa && (!materia?.deliverable_id || tarefa.deliverable_id !== materia.deliverable_id);
   const semData = !!projetoConcluido && !temTarefa;
-  const comNota = vale && !foraDoEntregavel;
+  // Destrancada ela volta a poder; a que já vale nota continua como está.
+  const trancada = !avaliacao && materia?.result === "trancada";
+  const comNota = vale && !foraDoEntregavel && !trancada;
 
   const outros = pesoSomado(avaliacoes.filter((a) => a.course_id === courseId && a.id !== avaliacao?.id));
   const erro =
@@ -125,10 +127,11 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
 
       <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground">
         Vale nota?
-        <Switch checked={comNota} disabled={presa || foraDoEntregavel} onCheckedChange={setVale} />
+        <Switch checked={comNota} disabled={presa || foraDoEntregavel || trancada} onCheckedChange={setVale} />
       </label>
       {presa && <p className="text-xs text-muted-foreground">Sem tarefa, esta avaliação só existe enquanto vale nota.</p>}
-      {foraDoEntregavel && (
+      {trancada && <p className="text-xs text-muted-foreground">Matéria trancada: a entrega não vale nota.</p>}
+      {foraDoEntregavel && !trancada && (
         <p className="text-xs text-muted-foreground">Só vale nota a tarefa que está no entregável da matéria.</p>
       )}
       {avaliacao && !comNota && <p className="text-xs text-warning">O peso e a nota desta avaliação se perdem.</p>}

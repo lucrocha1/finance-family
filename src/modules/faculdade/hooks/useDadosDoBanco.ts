@@ -18,6 +18,8 @@ type Opcoes<D> = {
   mudanca?: Mudanca<D>;
   /** As linhas que nasceram, como o banco as deixou; a `mudanca` vale por cima delas. */
   novas?: () => Nova<D>[];
+  /** Roda quando deu certo, antes de reler: só então o que foi excluído é esquecido. */
+  aoGravar?: () => void;
 };
 
 /** A última leitura não deu certo; `tentando`, outra já está a caminho. */
@@ -128,7 +130,7 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
   }, [reler]);
 
   /** Vai uma por vez, na ordem dos toques: o último é o que fica no banco. */
-  const gravar = <T,>(enviar: () => Promise<T | Falha>, { mudanca, novas }: Opcoes<D> = {}): Promise<T | Falha> => {
+  const gravar = <T,>(enviar: () => Promise<T | Falha>, { mudanca, novas, aoGravar }: Opcoes<D> = {}): Promise<T | Falha> => {
     if (mudanca) {
       aCaminho.current = [...aCaminho.current, mudanca];
       mostrar();
@@ -143,6 +145,7 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
         confirmado.current = comAsNovas(confirmado.current, nascidas);
         if (mudanca) confirmado.current = mudanca(confirmado.current);
         recentes.current = [...recentes.current, ...nascidas.map(([lista, linha]): [keyof D, string] => [lista, linha.id])];
+        aoGravar?.();
       }
       mostrar();
       return r;
@@ -173,7 +176,10 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
     return true;
   };
 
-  /** Antes de excluir: a leitura que vier sem a linha está certa, mesmo que ela seja recente. */
+  /**
+   * Excluída: a leitura que vier sem a linha está certa, mesmo que ela seja recente. Antes de dar certo não, ou uma
+   * cópia velha, que ainda não a tem, contaria como exclusão.
+   */
   const esquecer = (...ids: string[]) => {
     recentes.current = recentes.current.filter(([, id]) => !ids.includes(id));
   };

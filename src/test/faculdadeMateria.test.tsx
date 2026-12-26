@@ -1,5 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MateriaPage from "@/modules/faculdade/pages/Materia";
@@ -77,8 +78,8 @@ afterEach(() => {
 
 const rotas = { v7_startTransition: true, v7_relativeSplatPath: true };
 const Onde = () => {
-  const { pathname, state } = useLocation();
-  return <p data-testid="onde">{`${pathname} ${JSON.stringify(state)}`}</p>;
+  const { pathname, search, state } = useLocation();
+  return <p data-testid="onde">{`${pathname}${search} ${JSON.stringify(state)}`}</p>;
 };
 const montar = (id = "contab") =>
   render(
@@ -135,7 +136,7 @@ describe("abrir", () => {
     expect(screen.getByRole("heading", { name: "Contabilidade de Exemplo" })).toBeInTheDocument();
     expect(screen.getByText("EAC0111 · turma 29 · quarta, 19:30 às 23:00 · 4 créditos-aula · obrigatória")).toBeInTheDocument();
     expect(screen.getByText("Cursando")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1º semestre de 2027" })).toHaveAttribute("href", "/fea");
+    expect(screen.getByRole("link", { name: "1º semestre de 2027" })).toHaveAttribute("href", "/fea?semestre=s1");
   });
 
   it("matéria excluída em outro aparelho fecha a janela aberta", async () => {
@@ -363,6 +364,63 @@ describe("notas", () => {
     avaliacao("P1", { due_date: "2027-04-28" });
     await abrir();
     expect(notas().queryByText("sem tarefa")).toBeNull();
+  });
+
+  it("matéria trancada: 'Voltar a valer' desligado diz por quê", async () => {
+    mudarMateria({ result: "trancada" });
+    tarefa("t1", "P1", "2027-04-28", { status: "cancelado" });
+    avaliacao("P1", { task_id: "t1", due_date: "2027-04-28" });
+    await abrir();
+    expect(notas().getByRole("button", { name: "Voltar a valer" })).toBeDisabled();
+    expect(notas().getByText("Destranque a matéria para fazer voltar a valer.")).toBeInTheDocument();
+  });
+
+  describe("sair da tela com a nota digitada", () => {
+    const nota = () => banco.achar("college_assessments", "P1")?.grade;
+    const gravacoes = () => banco.enviadosPara("college_assessments.update");
+    const digitarESair = async (texto: string, antes?: () => void) => {
+      avaliacao("P1", { grade: 6 });
+      const tela = await abrir();
+      escrever("Nota de P1", texto);
+      antes?.();
+      tela.unmount();
+      await semPressa();
+    };
+
+    it("grava a que é válida e diferente", async () => {
+      await digitarESair("8,5");
+      expect(nota()).toBe(8.5);
+      expect(gravacoes()).toHaveLength(1);
+    });
+
+    it.each(["11", "abc", "6,0"])("'%s' não grava", async (texto) => {
+      await digitarESair(texto);
+      expect(gravacoes()).toHaveLength(0);
+    });
+
+    it("a que já está a caminho não vai de novo", async () => {
+      await digitarESair("9", () => fireEvent.blur(campo("Nota de P1")));
+      expect(gravacoes()).toHaveLength(1);
+    });
+
+    it("no StrictMode, montar não grava nada e sair grava uma vez", async () => {
+      avaliacao("P1", { grade: 6 });
+      const tela = render(
+        <StrictMode>
+          <MemoryRouter initialEntries={["/fea/materias/contab"]} future={rotas}>
+            <Routes>
+              <Route path="/fea/materias/:id" element={<MateriaPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StrictMode>,
+      );
+      await screen.findByRole("region", { name: "Notas" });
+      expect(gravacoes()).toHaveLength(0);
+      escrever("Nota de P1", "7");
+      tela.unmount();
+      await semPressa();
+      expect(gravacoes()).toHaveLength(1);
+    });
   });
 
   it("projeto concluído: nem prova nova nem voltar a valer, e diz por quê", async () => {
@@ -828,6 +886,13 @@ describe("trancar e excluir", () => {
     expect(screen.getByTestId("onde")).toHaveTextContent("/outra");
   });
 
+  it("excluir volta para o semestre da matéria", async () => {
+    await abrir();
+    await menu("Opções da matéria", "Excluir");
+    fireEvent.click(alerta().getByRole("button", { name: "Excluir matéria" }));
+    expect(await screen.findByTestId("onde")).toHaveTextContent("/fea?semestre=s1");
+  });
+
   it("excluir diz o que some e o que fica, conta uma vez e volta para o semestre", async () => {
     pagina("n1", "Balanço");
     await abrir();
@@ -841,7 +906,7 @@ describe("trancar e excluir", () => {
     expect(botao.className).toContain("bg-destructive-strong");
     fireEvent.click(botao);
     fireEvent.click(botao);
-    expect((await screen.findByTestId("onde")).textContent).toBe("/fea null");
+    expect((await screen.findByTestId("onde")).textContent).toBe("/fea?semestre=s1 null");
     expect(banco.enviadosPara("college_courses.delete")).toHaveLength(1);
     expect(banco.linhas.notes).toHaveLength(1);
   });

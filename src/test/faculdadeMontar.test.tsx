@@ -286,6 +286,15 @@ describe("Montar o semestre", () => {
   });
 });
 
+describe("depois de começar", () => {
+  it("mostra o semestre que acabou de criar, e não o primeiro da fila", async () => {
+    banco.semear("college_terms", { id: "s1", number: 1, name: "1º semestre de 2027", starts_on: "2027-03-01", ends_on: "2027-07-07" });
+    await montar();
+    clicar("Começar o semestre");
+    expect(await screen.findByRole("heading", { name: "2º semestre de 2027" })).toBeInTheDocument();
+  });
+});
+
 const PENDENTE = "Toque em Acrescentar horário ou apague o horário.";
 type Enviada = { short_name: string; code: string | null; class_code: string | null; slots: unknown[] };
 const materiasEnviadas = async () => {

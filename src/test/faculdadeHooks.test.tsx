@@ -378,13 +378,14 @@ describe("useSemestre: começar, editar e excluir o semestre", () => {
     await waitFor(() => expect(r.result.current.semestre?.id).toBe("s1"));
   });
 
-  it("sem resposta, e o semestre que existe tem outras matérias: não é ele", async () => {
+  it("sem resposta, e o número já é de um semestre com outras matérias: é ele, com o aviso para conferir", async () => {
     const r = await montar();
     deOutroAparelho([{ ...RASCUNHO.materias[0], class_code: "21" }]);
     banco.naoChegar["rpc.college_start_term"] = 1;
     expect(await fazer(() => r.result.current.comecar(RASCUNHO))).toBeNull();
-    expect(await fazer(() => r.result.current.comecar(RASCUNHO)), "agora com 23505").toBeNull();
-    expect(toast.error).toHaveBeenCalledTimes(2);
+    expect(await fazer(() => r.result.current.comecar(RASCUNHO)), "agora com 23505").toBe("s1");
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith("O semestre já tinha sido criado. Confira as turmas.");
   });
 
   it("começou, e nem a releitura respondeu: tentar de novo acha o que nasceu", async () => {
@@ -1565,6 +1566,128 @@ describe("useSemestre: voltar para a tela relê", () => {
     expect(r.result.current).toMatchObject({ erro: false, carregando: false });
     expect(r.result.current.semestres).toEqual(antes);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("useSemestre: a leitura velha logo depois de começar", () => {
+  it("veio o semestre, mas não as matérias dele: é leitura velha, não um semestre vazio", async () => {
+    const r = await montar();
+    // Só as matérias vêm da cópia de antes: o resto é do banco.
+    for (const chave of [...banco.copias.keys()]) if (!chave.startsWith('["college_courses"')) banco.copias.delete(chave);
+    banco.redeLenta = true;
+    await fazer(() => r.result.current.comecar(RASCUNHO));
+    expect(r.result.current).toMatchObject({ erro: true, materias: [] });
+
+    banco.redeLenta = false;
+    await fazer(() => r.result.current.recarregar());
+    expect(r.result.current).toMatchObject({ erro: false });
+    expect(r.result.current.materias).toHaveLength(1);
+  });
+
+  it("sem sessão e sem semestre lembrado, ler não estoura", async () => {
+    auth.user = null;
+    semearSemestre();
+    const rastro = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await montar();
+    expect(r.result.current).toMatchObject({ erro: false, semestre: { id: "s1" } });
+    expect(rastro).not.toHaveBeenCalled();
+    rastro.mockRestore();
+  });
+});
+
+describe("useSemestre: excluir sem certeza", () => {
+  beforeEach(semearSemestre);
+
+  it.each<[string, (h: Semestre_) => Promise<boolean>, string, (h: Semestre_) => Promise<boolean>, (h: Semestre_) => unknown[]]>([
+    [
+      "a entrega recém-criada",
+      (h) => h.salvarEntrega(LEITURA, {}),
+      "tasks.delete",
+      (h) => h.excluirEntrega({ tarefaId: h.entregas.at(-1)!.id }, true),
+      (h) => h.entregas.filter((t) => t.title === "Ler o capítulo 2"),
+    ],
+    [
+      "a matéria recém-criada",
+      (h) => h.criarMateria(NOVA),
+      "college_courses.delete",
+      (h) => h.excluirMateria(h.materias.at(-1)!.id),
+      (h) => h.materias.filter((m) => m.name === "Jiu-jitsu"),
+    ],
+  ])("%s, sem o pedido chegar e com a leitura velha: não diz que excluiu", async (_nome, criar, alvo, excluir, achar) => {
+    const r = await montar();
+    banco.redeLenta = true;
+    await fazer(() => criar(r.result.current));
+    banco.naoChegar[alvo] = 9;
+    expect(await fazer(() => excluir(r.result.current))).toBe(false);
+    expect(achar(r.result.current)).toHaveLength(1);
+
+    banco.naoChegar = {};
+    expect(await fazer(() => excluir(r.result.current))).toBe(true);
+    expect(achar(r.result.current)).toHaveLength(0);
+    await fazer(() => r.result.current.recarregar());
+    expect(achar(r.result.current), "a leitura seguinte não a traz de volta").toHaveLength(0);
+  });
+
+  it("trocou de semestre com a exclusão a caminho, sem ela chegar: não diz que excluiu", async () => {
+    semearSegundo();
+    const r = await montar({ termId: "s1" });
+    const lenta = adiar();
+    banco.naoChegar["tasks.delete"] = 9;
+    banco.segurar = (alvo) => (alvo === "tasks.delete" ? lenta.promessa : undefined);
+    let fim!: Promise<boolean>;
+    act(() => {
+      fim = r.result.current.excluirEntrega({ tarefaId: "t-lista" }, true);
+    });
+    r.rerender({ termId: "s2" });
+    await waitFor(() => expect(r.result.current.semestre?.id).toBe("s2"));
+    lenta.soltar();
+    expect(await fazer(() => fim)).toBe(false);
+  });
+
+  it("excluir o outro semestre com a exclusão do primeiro a caminho: exclui os dois", async () => {
+    semearSegundo();
+    const r = await montar({ termId: "s1" });
+    const lenta = adiar();
+    banco.segurar = (alvo) => (alvo === "rpc.college_delete_term" ? lenta.promessa : undefined);
+    let um!: Promise<boolean>;
+    let dois!: Promise<boolean>;
+    act(() => {
+      um = r.result.current.excluirSemestre(false);
+    });
+    r.rerender({ termId: "s2" });
+    act(() => {
+      dois = r.result.current.excluirSemestre(false);
+    });
+    lenta.soltar();
+    expect(await fazer(() => Promise.all([um, dois]))).toEqual([true, true]);
+    expect(banco.linhas.college_terms).toEqual([]);
+  });
+
+  it("desfazer a falta que a releitura velha já tirou da tela apaga no banco", async () => {
+    const r = await montar();
+    banco.redeLenta = true;
+    expect(await fazer(() => r.result.current.marcarFaltas(HOJE, [{ courseId: "cont", start: "19:30" }]))).toBe(true);
+    expect(faltasDa(r)).toEqual([]);
+    banco.redeLenta = false;
+    expect(await fazer(() => r.result.current.desmarcarFaltas([`cont|${HOJE}|19:30`]))).toBe(true);
+    expect(banco.linhas.college_absences).toEqual([]);
+  });
+});
+
+describe("useSemestre: começar de novo depois de ficar sem resposta", () => {
+  it("o semestre já tinha nascido e ele trocou uma turma: leva ao que existe, com um aviso", async () => {
+    const r = await montar();
+    banco.perder["rpc.college_start_term"] = 1;
+    cairALeitura();
+    expect(await fazer(() => r.result.current.comecar(RASCUNHO))).toBeNull();
+    rede();
+
+    const outro = { ...RASCUNHO, materias: [{ ...RASCUNHO.materias[0], class_code: "21" }] };
+    const id = await fazer(() => r.result.current.comecar(outro));
+    expect(id).toBe(banco.linhas.college_terms[0].id);
+    expect(banco.linhas.college_terms).toHaveLength(1);
+    expect(toast.info).toHaveBeenCalledWith("O semestre já tinha sido criado. Confira as turmas.");
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });
 

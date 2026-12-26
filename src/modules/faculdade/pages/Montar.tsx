@@ -129,7 +129,7 @@ const MontarPage = () => {
           : m,
       ),
     });
-    if (id) return navigate("/fea");
+    if (id) return navigate(`/fea?semestre=${id}`);
     enviandoRef.current = false;
     setEnviando(false);
   };

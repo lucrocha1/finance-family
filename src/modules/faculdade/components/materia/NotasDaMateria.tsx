@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Calculator, Trash2 } from "lucide-react";
 
 import { EmptyState } from "@/components/base/EmptyState";
@@ -84,6 +84,21 @@ export const NotasDaMateria = ({
     return dele;
   };
 
+  // O teclado do iPhone não tem Enter, e voltar pelo gesto não tira o foco: ao sair da tela, o digitado é gravado.
+  const aoSair = useRef(() => {});
+  aoSair.current = () => {
+    for (const a of avaliacoes) {
+      const texto = rascunhos[a.id]?.texto ?? null;
+      const envio = enviosDe(a.id);
+      if (texto === null || texto === envio.aCaminho) continue;
+      const lido = lerNota(texto);
+      if ("problema" in lido || (lido.nota === a.grade && envio.aCaminho === null)) continue;
+      envio.aCaminho = texto;
+      void onLancar(a.id, lido.nota);
+    }
+  };
+  useEffect(() => () => aoSair.current(), []);
+
   const simuladas = avaliacoes.filter((a) => a.grade === null).map((a) => ({ id: a.id, lido: lerNota(eSe[a.id] ?? "") }));
   const problemaDoESe = simuladas.map(({ lido }) => ("problema" in lido ? lido.problema : null)).find(Boolean);
   const notasDoESe = new Map(
@@ -121,6 +136,9 @@ export const NotasDaMateria = ({
             >
               Voltar a valer
             </Button>
+            {trancada && !projetoConcluido && (
+              <p className="text-xs text-muted-foreground">Destranque a matéria para fazer voltar a valer.</p>
+            )}
           </div>
         )}
       </div>

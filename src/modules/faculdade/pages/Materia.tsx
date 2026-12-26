@@ -79,7 +79,7 @@ const Conteudo = ({ api, semestre, materia, onExcluir }: Props) => {
         onRetomar={api.retomarProjeto}
       />
 
-      <Link to="/fea" className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+      <Link to={`/fea?semestre=${semestre.id}`} className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft aria-hidden="true" className="h-4 w-4" />
         {semestre.name}
       </Link>
@@ -233,10 +233,11 @@ const Pagina = ({ id }: { id: string }) => {
   }
 
   const excluir = async () => {
+    const volta = `/fea?semestre=${materia.term_id}`;
     saindo.current = true;
     const excluiu = await api.excluirMateria(id);
     if (!excluiu) saindo.current = false;
-    else if (naTela.current) navigate("/fea", { replace: true });
+    else if (naTela.current) navigate(volta, { replace: true });
     return excluiu;
   };
   return <Conteudo api={api} semestre={api.semestre} materia={materia} onExcluir={excluir} />;

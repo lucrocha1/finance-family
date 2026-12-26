@@ -1,5 +1,5 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/ui/sonner";
@@ -548,6 +548,21 @@ describe("Nova prova ou entrega", () => {
     expect(onSalvar.mock.calls[0]).toMatchObject([{ mudou: { nome: false, data: true } }, { tarefaId: "t1" }]);
   });
 
+  it("matéria trancada: a entrega comum não passa a valer nota", () => {
+    render(
+      <JanelaDaEntrega
+        aberta
+        materias={[materiaPronta("contab", { result: "trancada" })]}
+        avaliacoes={[]}
+        inicial={{ tarefa: { id: "t1", title: "Lista", status: "a_fazer", due_date: "2027-04-20", project_id: "p1", deliverable_id: "d-contab" } }}
+        onSalvar={onSalvar}
+        onFechar={() => {}}
+      />,
+    );
+    expect(valeNota()).toBeDisabled();
+    expect(janela().getByText("Matéria trancada: a entrega não vale nota.")).toBeInTheDocument();
+  });
+
   it("avaliação sem tarefa não deixa desligar a nota", () => {
     editar({ avaliacao: pronta({ task_id: null, due_date: null }) });
     expect(valeNota()).toBeDisabled();
@@ -750,6 +765,43 @@ describe("o semestre", () => {
     fireEvent.click(excluir());
     expect(await screen.findByText("Seu 1º semestre começa em 1º de março de 2027")).toBeInTheDocument();
     expect(banco.achar("projects", "p1")).toBeUndefined();
+  });
+
+  const s2 = () =>
+    banco.semear("college_terms", { id: "s2", number: 2, name: "2º semestre de 2027", starts_on: "2027-08-02", ends_on: "2027-12-10" });
+  const Onde = () => <p data-testid="busca">{useLocation().search}</p>;
+  const abrirEm = async (rota: string) => {
+    render(
+      <MemoryRouter initialEntries={[rota]} future={rotas}>
+        <SemestrePage />
+        <Onde />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("region", { name: "Aula de hoje" });
+  };
+  const busca = () => screen.getByTestId("busca").textContent;
+
+  it("o semestre escolhido fica no endereço, e o endereço abre nele", async () => {
+    s2();
+    await abrirEm("/fea?semestre=s2");
+    expect(screen.getByRole("heading", { name: "2º semestre de 2027" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Semestre"), { target: { value: "s1" } });
+    await waitFor(() => expect(busca()).toBe("?semestre=s1"));
+  });
+
+  it("id que não existe: o de hoje", async () => {
+    s2();
+    await abrirEm("/fea?semestre=nao-existe");
+    expect(screen.getByRole("heading", { name: "1º semestre de 2027" })).toBeInTheDocument();
+  });
+
+  it("depois de excluir, o parâmetro sai", async () => {
+    s2();
+    await abrirEm("/fea?semestre=s2");
+    await abrirMenu("Excluir semestre");
+    clicar("Excluir semestre", within(screen.getByRole("alertdialog")));
+    await waitFor(() => expect(busca()).toBe(""));
+    expect(await screen.findByRole("heading", { name: "1º semestre de 2027" })).toBeInTheDocument();
   });
 
   it("o seletor só aparece com mais de um semestre, e troca", async () => {

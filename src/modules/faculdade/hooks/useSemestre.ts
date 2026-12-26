@@ -80,10 +80,12 @@ const LEMBRAR_POR = 5 * 60_000;
  * rede demora), e mostraria "você ainda não tem semestre". Fica fora do hook porque Montar troca de tela logo depois
  * de começar. Vale por pouco tempo: ele pode ser excluído em outro aparelho.
  */
-let recemNascido: { id: string; userId: string | undefined; ate: number } | null = null;
-function leituraVelha(semestres: Semestre[], userId: string | undefined): boolean {
-  if (recemNascido?.userId !== userId || Date.now() > recemNascido.ate) return false;
-  if (!semestres.some((s) => s.id === recemNascido.id)) return true;
+let recemNascido: { id: string; userId: string | undefined; ate: number; comMaterias: boolean } | null = null;
+function leituraVelha({ semestres, materias }: banco.Faculdade, userId: string | undefined): boolean {
+  if (!recemNascido || recemNascido.userId !== userId || Date.now() > recemNascido.ate) return false;
+  const { id, comMaterias } = recemNascido;
+  // As matérias são outra leitura, que pode vir da cópia sozinha.
+  if (!semestres.some((s) => s.id === id) || (comMaterias && !materias.some((m) => m.term_id === id))) return true;
   recemNascido = null;
   return false;
 }
@@ -105,7 +107,7 @@ export function useSemestre(alvo: Alvo = {}) {
   const buscar = async (): Promise<Dados | Falha> => {
     const lido = await banco.lerFaculdade();
     if (falhou(lido)) return lido;
-    if (leituraVelha(lido.semestres, userId)) return { erro: LEITURA_VELHA };
+    if (leituraVelha(lido, userId)) return { erro: LEITURA_VELHA };
     const s = escolher(lido, { termId, courseId }, hoje);
     if (!s) return { ...lido, leu: true, tarefas: [], ligacao: null };
     const daqui = new Set(lido.materias.filter((m) => m.term_id === s.id).map((m) => m.id));
@@ -138,13 +140,15 @@ export function useSemestre(alvo: Alvo = {}) {
   const erro = semSaber && !naoLeu.tentando;
 
   /** Uma ação no semestre que está na tela. */
-  const noSemestre = (nome: string, args: unknown[], fazer: (s: Semestre) => Promise<boolean>) =>
-    acao(nome, args, false, async () => {
-      const s = escolher(visto.current, { termId, courseId }, hoje);
+  const noSemestre = (nome: string, args: unknown[], fazer: (s: Semestre) => Promise<boolean>) => {
+    const s = escolher(visto.current, { termId, courseId }, hoje);
+    // O semestre entra na chave: o mesmo toque em outro, com o primeiro a caminho, é outra ação.
+    return acao(nome, [s?.id, ...args], false, async () => {
       if (s) return fazer(s);
       toast.error(ERRO);
       return false;
     });
+  };
 
   // ---------- o semestre ----------
 
@@ -152,25 +156,36 @@ export function useSemestre(alvo: Alvo = {}) {
   const comecar = (r: Rascunho) =>
     acao<string | null>("comecar", [r], null, async () => {
       let id: string | null = null;
+      // O número já existe depois de uma tentativa sem resposta: foi ela, mesmo que ele tenha mudado algo desde então.
+      let repetido = false;
+      let jaExistia = false;
       const salvou = await salvar(
         async () => {
           const nasceu = await banco.comecarSemestre(r);
           if (!falhou(nasceu)) {
             id = nasceu;
-            recemNascido = { id, userId, ate: Date.now() + LEMBRAR_POR };
+            recemNascido = { id, userId, ate: Date.now() + LEMBRAR_POR, comMaterias: r.materias.length > 0 };
             return null;
           }
           // O número repetido só pode ser dele se uma tentativa de antes ficou sem resposta: a releitura confere.
-          if (nasceu.erro === banco.JA_EXISTE && comecoSemResposta.current) return { erro: SEM_RESPOSTA };
+          if (nasceu.erro === banco.JA_EXISTE && comecoSemResposta.current) {
+            repetido = true;
+            return { erro: SEM_RESPOSTA };
+          }
           if (nasceu.erro === SEM_RESPOSTA) comecoSemResposta.current = true;
           return nasceu;
         },
         (d) => {
           id = banco.semestreDoRascunho(d, r);
+          if (id === null && repetido) {
+            id = d.semestres.find((s) => s.number === r.number)?.id ?? null;
+            jaExistia = id !== null;
+          }
           return id !== null;
         },
       );
       if (salvou) comecoSemResposta.current = false;
+      if (salvou && jaExistia) toast.info("O semestre já tinha sido criado. Confira as turmas.");
       return salvou ? id : null;
     });
 
@@ -184,11 +199,16 @@ export function useSemestre(alvo: Alvo = {}) {
 
   const excluirSemestre = (comProjeto: boolean) =>
     noSemestre("excluirSemestre", [comProjeto], (s) => {
-      recemNascido = null;
-      esquecer(...visto.current.tarefas.map((t) => t.id));
+      const tarefas = visto.current.tarefas.map((t) => t.id);
       return salvar(
         () => banco.excluirSemestre(s.id, comProjeto, s.project_id),
         (d) => !temLinha("semestres", s.id)(d),
+        {
+          aoGravar: () => {
+            if (recemNascido?.id === s.id) recemNascido = null;
+            esquecer(...tarefas);
+          },
+        },
       );
     });
 
@@ -266,13 +286,13 @@ export function useSemestre(alvo: Alvo = {}) {
     });
 
   const excluirMateria = (id: string) =>
-    acao("excluirMateria", [id], false, () => {
-      esquecer(id);
-      return salvar(
+    acao("excluirMateria", [id], false, () =>
+      salvar(
         () => banco.apagar("college_courses", id),
         (d) => !temLinha("materias", id)(d),
-      );
-    });
+        { aoGravar: () => esquecer(id) },
+      ),
+    );
 
   // ---------- as faltas ----------
 
@@ -293,7 +313,13 @@ export function useSemestre(alvo: Alvo = {}) {
 
   const desmarcarFaltas = (ids: string[]) =>
     acao("desmarcarFaltas", [ids], false, () => {
-      const saem = visto.current.faltas.filter((f) => ids.includes(f.id) || ids.includes(aulaDa(f)));
+      const naTela = visto.current.faltas.filter((f) => ids.includes(f.id) || ids.includes(aulaDa(f)));
+      // Marcada há pouco e tirada da tela por uma releitura velha: o id provisório já diz qual é a aula.
+      const sumidas = ids.flatMap((id) => {
+        const [course_id, day, starts_at] = id.split("|");
+        return starts_at && !naTela.some((f) => aulaDa(f) === id) ? [{ course_id, day, starts_at }] : [];
+      });
+      const saem = [...naTela, ...sumidas];
       const aulas = new Set(saem.map(aulaDa));
       return salvar(
         () => banco.desmarcarFaltas(saem),
@@ -406,7 +432,6 @@ export function useSemestre(alvo: Alvo = {}) {
         toast.error(ERRO);
         return false;
       }
-      esquecer(idDaAvaliacao);
       const colunas = Object.keys(naTarefa);
       // Sem nada a gravar na tarefa, ainda é preciso saber se ela existe.
       const naTarefaPrimeiro = async () => {
@@ -421,6 +446,7 @@ export function useSemestre(alvo: Alvo = {}) {
         (x) => !temLinha("avaliacoes", idDaAvaliacao)(x) && temLinha("tarefas", idDaTarefa, naTarefa)(x),
         {
           novas,
+          aoGravar: () => esquecer(idDaAvaliacao),
           mudanca: (x) => {
             const depois = trocar("tarefas", idDaTarefa, naTarefa)(x);
             return { ...depois, avaliacoes: depois.avaliacoes.filter((a) => a.id !== idDaAvaliacao) };
@@ -503,14 +529,18 @@ export function useSemestre(alvo: Alvo = {}) {
     acao("excluirEntrega", [alvoDaEntrega, comTarefa], false, async () => {
       const { idDaAvaliacao, idDaTarefa } = resolver(alvoDaEntrega);
       const vaiATarefa = comTarefa || !idDaAvaliacao;
-      esquecer(idDaAvaliacao, vaiATarefa ? idDaTarefa : null);
+      // As tarefas lidas são as do semestre da tela: se ele trocar no meio, a falta dela ali não prova nada.
+      const termo = escolher(visto.current, { termId, courseId }, hoje)?.id;
       return salvar(
         async () => {
           if (idDaAvaliacao) return banco.excluirAvaliacao(idDaAvaliacao, comTarefa, idDaTarefa);
           return idDaTarefa ? banco.apagar("tasks", idDaTarefa) : { erro: NAO_ACHOU };
         },
-        (d) => !temLinha("avaliacoes", idDaAvaliacao)(d) && !(vaiATarefa && temLinha("tarefas", idDaTarefa)(d)),
+        (d) =>
+          !temLinha("avaliacoes", idDaAvaliacao)(d) &&
+          !(vaiATarefa && idDaTarefa && (d.ligacao?.termId !== termo || temLinha("tarefas", idDaTarefa)(d))),
         {
+          aoGravar: () => esquecer(idDaAvaliacao, vaiATarefa ? idDaTarefa : null),
           mudanca: (d) => ({
             ...d,
             avaliacoes: d.avaliacoes.filter((a) => a.id !== idDaAvaliacao),
