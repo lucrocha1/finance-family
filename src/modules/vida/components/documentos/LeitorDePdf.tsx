@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PDFWorker, getDocument, type PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import Trabalhador from "pdfjs-dist/legacy/build/pdf.worker.mjs?worker";
 
+import { cn } from "@/lib/utils";
 import type { Bytes } from "../../lib/cofre";
 import { RecadoDoLeitor } from "./RecadoDoLeitor";
 
@@ -21,7 +22,7 @@ const Pagina = ({ pdf, numero, largura, padrao }: { pdf: PDFDocumentProxy; numer
   const tela = useRef<HTMLCanvasElement>(null);
   const [perto, setPerto] = useState(false);
   const [medida, setMedida] = useState(padrao);
-  const [falhou, setFalhou] = useState(false);
+  const [desenho, setDesenho] = useState<"indo" | "pronto" | "falhou">("indo");
 
   // Uma tela de folga para cada lado, contada na área que rola.
   useEffect(() => {
@@ -52,15 +53,18 @@ const Pagina = ({ pdf, numero, largura, padrao }: { pdf: PDFDocumentProxy; numer
       const viewport = pagina.getViewport({ scale: escala });
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
-      const desenho = pagina.render({ canvas, viewport });
+      const tarefa = pagina.render({ canvas, viewport });
       soltar = () => {
-        desenho.cancel();
+        tarefa.cancel();
         pagina.cleanup();
       };
-      await desenho.promise;
+      await tarefa.promise;
     };
-    setFalhou(false);
-    desenhar().catch(() => vivo && setFalhou(true));
+    setDesenho("indo");
+    desenhar().then(
+      () => vivo && setDesenho("pronto"),
+      () => vivo && setDesenho("falhou"),
+    );
     return () => {
       vivo = false;
       soltar();
@@ -76,10 +80,11 @@ const Pagina = ({ pdf, numero, largura, padrao }: { pdf: PDFDocumentProxy; numer
       className="relative mx-auto bg-white/8"
       style={{ width: `${largura}px`, aspectRatio: `${medida.largura} / ${medida.altura}` }}
     >
-      <canvas ref={tela} role="img" aria-label={`Página ${numero} de ${pdf.numPages}`} className="block h-full w-full" />
-      {falhou && (
+      <canvas ref={tela} role="img" aria-label={`Página ${numero} de ${pdf.numPages}`} className={cn("block h-full w-full", desenho !== "pronto" && "opacity-0")} />
+      {/* Uma página escaneada pode levar segundos: até lá ela seria só um papel em branco. */}
+      {perto && desenho !== "pronto" && (
         <div className="absolute inset-0">
-          <RecadoDoLeitor>Não deu para mostrar esta página.</RecadoDoLeitor>
+          <RecadoDoLeitor>{desenho === "indo" ? "Abrindo…" : "Não deu para mostrar esta página."}</RecadoDoLeitor>
         </div>
       )}
     </div>
