@@ -348,6 +348,23 @@ describe("notas", () => {
     await waitFor(() => expect(notas().queryByText("cancelada")).toBeNull());
   });
 
+  it("a que perdeu a tarefa mostra 'sem tarefa'; com nota ou sem data, não", async () => {
+    avaliacao("P1", { due_date: "2027-04-28" });
+    avaliacao("P2", { due_date: "2027-03-10", grade: 7, weight: 30 });
+    avaliacao("P3", { weight: 20 });
+    await abrir();
+    expect(linhaDe("P1").getByText("sem tarefa")).toBeInTheDocument();
+    expect(linhaDe("P2").queryByText("sem tarefa")).toBeNull();
+    expect(linhaDe("P3").queryByText("sem tarefa")).toBeNull();
+  });
+
+  it("matéria trancada não mostra 'sem tarefa'", async () => {
+    mudarMateria({ result: "trancada" });
+    avaliacao("P1", { due_date: "2027-04-28" });
+    await abrir();
+    expect(notas().queryByText("sem tarefa")).toBeNull();
+  });
+
   it("projeto concluído: nem prova nova nem voltar a valer, e diz por quê", async () => {
     banco.mudar("projects", "p1", { status: "concluido" });
     tarefa("t1", "P1", "2027-04-07", { status: "cancelado" });

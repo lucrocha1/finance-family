@@ -51,6 +51,7 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
   const recentes = useRef<[lista: keyof D, id: string][]>([]);
   const fila = useRef<Promise<unknown>>(Promise.resolve());
   const leitura = useRef(0);
+  const gravadas = useRef(0);
   const naTela = useRef(true);
   const ultimoToque = useRef<{ chave: string; promessa: Promise<unknown> } | null>(null);
   const refBuscar = useRef(buscar);
@@ -76,19 +77,23 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
 
   /**
    * Devolve se leu (a leitura que outra mais nova passou para trás conta como lida). Fora da tela só lê se for
-   * para `conferir` uma gravação.
+   * para `conferir` uma gravação. A `calada`, que ele não pediu, só vale se der certo: não passa nenhuma outra
+   * para trás antes disso, nem muda a tela se falhar ou se algo foi gravado no meio.
    */
   const reler = useCallback(
-    async (conferir = false): Promise<boolean> => {
+    async (conferir = false, calada = false): Promise<boolean> => {
       if (!naTela.current && !conferir) return true;
-      const minha = ++leitura.current;
-      setNaoLeu((n) => n && { ...n, tentando: true });
+      const minha = calada ? leitura.current : ++leitura.current;
+      const antes = gravadas.current;
+      if (!calada) setNaoLeu((n) => n && { ...n, tentando: true });
       const lido = await refBuscar.current().catch(estourou);
       if (minha !== leitura.current || (!naTela.current && !conferir)) return true;
+      if (calada && (falhou(lido) || antes !== gravadas.current)) return false;
       if (falhou(lido)) {
         setNaoLeu({ erro: lido.erro, tentando: false });
         return false;
       }
+      if (calada) leitura.current++;
       setNaoLeu(null);
       confirmado.current = semPerderAsRecentes(lido);
       mostrar();
@@ -109,6 +114,15 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
     void reler();
   }, [quando, reler]);
 
+  // Voltando ao app, o que ele mudou em Tarefas ou em outro aparelho já aparece.
+  useEffect(() => {
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") void reler(false, true);
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => document.removeEventListener("visibilitychange", aoVoltar);
+  }, [reler]);
+
   const recarregar = useCallback(async (): Promise<void> => {
     if (!(await reler())) toast.error(NAO_LEU);
   }, [reler]);
@@ -123,6 +137,7 @@ export function useDadosDoBanco<D>(vazio: D, buscar: () => Promise<D | Falha>, q
       const r = await enviar().catch(estourou);
       aCaminho.current = aCaminho.current.filter((m) => m !== mudanca);
       if (!falhou(r)) {
+        gravadas.current++;
         // Se no meio ele trocou de semestre ou de matéria, a linha é da outra tela.
         const nascidas = refQuando.current === quando ? (novas?.() ?? []) : [];
         confirmado.current = comAsNovas(confirmado.current, nascidas);

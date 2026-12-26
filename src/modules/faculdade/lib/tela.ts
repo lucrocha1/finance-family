@@ -123,6 +123,25 @@ export function entregasAbertas(materias: Materia[], entregas: Entrega[], avalia
     .sort((a, b) => a.tarefa.due_date.localeCompare(b.tarefa.due_date));
 }
 
+type ComData = Avaliacao & { due_date: string };
+/** A que ainda deveria estar em Tarefas: sem nota, com data e de matéria não trancada. */
+export const esperaTarefa = (a: Avaliacao, m: Pick<Materia, "result"> | undefined): a is ComData =>
+  a.grade === null && !!a.due_date && !!m && m.result !== "trancada";
+
+export type AvaliacaoSemTarefa = { avaliacao: ComData; materia: Materia; situacao: "sem tarefa" | "cancelada" };
+
+/** As que não aparecem nas próximas porque a tarefa foi apagada ou cancelada em Tarefas, por data. */
+export function avaliacoesSemTarefa(materias: Materia[], entregas: Entrega[], avaliacoes: Avaliacao[]): AvaliacaoSemTarefa[] {
+  return avaliacoes
+    .flatMap((a): AvaliacaoSemTarefa[] => {
+      const materia = materias.find((m) => m.id === a.course_id);
+      if (!materia || !esperaTarefa(a, materia)) return [];
+      const situacao = !a.task_id ? "sem tarefa" : entregas.find((t) => t.id === a.task_id)?.status === "cancelado" ? "cancelada" : null;
+      return situacao ? [{ avaliacao: a, materia, situacao }] : [];
+    })
+    .sort((a, b) => a.avaliacao.due_date.localeCompare(b.avaliacao.due_date));
+}
+
 /** O que há de errado no peso digitado, contando o das outras avaliações da matéria. */
 export function problemaDoPeso(texto: string, outros: number): string | null {
   const peso = lerDecimal(texto);

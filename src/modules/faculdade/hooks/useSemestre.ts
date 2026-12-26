@@ -9,10 +9,18 @@ import { semestreDaTela } from "../lib/dias";
 import * as banco from "../lib/faculdadeBanco";
 import { NAO_ACHOU, SEM_RESPOSTA, falhou, tem, type Falha } from "../lib/faculdadeBanco";
 import type { MateriaNova, Rascunho } from "../lib/montar";
+import { esperaTarefa } from "../lib/tela";
 import type { Avaliacao, Entrega, Falta, Materia, Semestre, TipoDeAvaliacao } from "../lib/tipos";
 import { ERRO, useDadosDoBanco, type Mudanca, type Nova } from "./useDadosDoBanco";
 
-export type DadosDaEntrega = { courseId: string; nome: string; data: string | null; nota: { tipo: TipoDeAvaliacao; peso: number } | null };
+export type DadosDaEntrega = {
+  courseId: string;
+  nome: string;
+  data: string | null;
+  nota: { tipo: TipoDeAvaliacao; peso: number } | null;
+  /** Ao editar, o que ele mexeu desde que a janela abriu; sem isso (criar), tudo vai. */
+  mudou?: { nome: boolean; data: boolean };
+};
 export type AlvoDaEntrega = { avaliacaoId?: string; tarefaId?: string }; // vazio = nova
 export type EstadoDoProjeto = "ok" | "apagado" | "pausado" | "concluido"; // "apagado" também quando falta o entregável de uma matéria não trancada
 
@@ -194,7 +202,8 @@ export function useSemestre(alvo: Alvo = {}) {
         (d) => {
           const semestre = d.semestres.find((x) => x.id === s.id);
           const materias = d.materias.filter((m) => m.term_id === s.id);
-          return !!semestre && d.ligacao?.termId === s.id && estadoDoProjeto(semestre, materias, d.ligacao.situacao) !== "apagado";
+          if (!semestre || d.ligacao?.termId !== s.id || estadoDoProjeto(semestre, materias, d.ligacao.situacao) === "apagado") return false;
+          return !d.avaliacoes.some((a) => !a.task_id && esperaTarefa(a, materias.find((m) => m.id === a.course_id)));
         },
       ),
     );
@@ -333,11 +342,20 @@ export function useSemestre(alvo: Alvo = {}) {
     return [["tarefas", { id: a.task_id, title: a.name, status: "a_fazer", due_date: a.due_date, project_id, deliverable_id: materia.deliverable_id } as Entrega]];
   };
 
-  /** Cria a avaliação; com `tarefaId`, é a tarefa que passa a valer nota. */
-  const criarAvaliacao = (envio: banco.AvaliacaoParaSalvar, eEla: (a: Avaliacao) => boolean) => {
+  /**
+   * Cria a avaliação; com `tarefaId`, é a tarefa que passa a valer nota. O banco grava a data na tarefa: se ele não
+   * mexeu nela (`dataDe`), vale a que a tarefa tem agora, e não a de quando a janela abriu.
+   */
+  const criarAvaliacao = (envio: banco.AvaliacaoParaSalvar, eEla: (a: Avaliacao) => boolean, dataDe: string | null = null) => {
     let nasceu: Avaliacao | null = null;
     return salvar(
       async () => {
+        if (dataDe) {
+          const tarefa = await banco.acharTarefa(dataDe);
+          if (falhou(tarefa)) return tarefa;
+          if (!tarefa) return { erro: NAO_ACHOU };
+          envio.data = tarefa.due_date; // `eEla` confere por ela
+        }
         const r = await banco.salvarAvaliacao(envio);
         if (falhou(r)) return r;
         nasceu = r;
@@ -358,22 +376,27 @@ export function useSemestre(alvo: Alvo = {}) {
   /** `novas`: a entrega que está no banco, mas ainda não na tela. */
   const mudarEntrega = async (d: DadosDaEntrega, alvoDaEntrega: AlvoDaEntrega, novas?: () => Nova<Dados>[]): Promise<boolean> => {
     const nome = d.nome.trim();
-    const naTarefa = { title: nome, due_date: d.data };
+    const mudou = d.mudou ?? { nome: true, data: true };
+    const naTarefa = { ...(mudou.nome && { title: nome }), ...(mudou.data && { due_date: d.data }) };
     const { avaliacao, idDaAvaliacao, idDaTarefa, tarefa } = resolver(alvoDaEntrega);
 
     const envio = paraSalvar(d, idDaAvaliacao, idDaAvaliacao ? null : idDaTarefa);
-    if (envio && !idDaAvaliacao) return criarAvaliacao(envio, igualENova(envio));
+    if (envio && !idDaAvaliacao) return criarAvaliacao(envio, igualENova(envio), mudou.data ? null : idDaTarefa);
     if (envio) {
-      const { course_id: _materia, ...campos } = banco.camposDaAvaliacao(envio);
+      const { course_id: _materia, due_date, ...resto } = banco.camposDaAvaliacao(envio);
+      const campos = mudou.data ? { ...resto, due_date } : resto;
       // Como no banco: o nome da tarefa só acompanha se ainda era o da avaliação.
       const title = tarefa?.title === avaliacao?.name ? nome : tarefa?.title;
+      const naTela = { title, ...(mudou.data && { due_date: d.data }) };
       return salvar(
         async () => {
+          // A função grava a data na tarefa: sem ele mexer nela, só as colunas da avaliação.
+          if (!mudou.data) return banco.atualizar("college_assessments", idDaAvaliacao, campos);
           const r = await banco.salvarAvaliacao(envio);
           return falhou(r) ? r : null;
         },
         temLinha("avaliacoes", idDaAvaliacao, campos),
-        { novas, mudanca: (x) => trocar("tarefas", idDaTarefa, { title, due_date: d.data })(trocar("avaliacoes", idDaAvaliacao, campos)(x)) },
+        { novas, mudanca: (x) => trocar("tarefas", idDaTarefa, naTela)(trocar("avaliacoes", idDaAvaliacao, campos)(x)) },
       );
     }
 
@@ -384,14 +407,17 @@ export function useSemestre(alvo: Alvo = {}) {
         return false;
       }
       esquecer(idDaAvaliacao);
+      const colunas = Object.keys(naTarefa);
+      // Sem nada a gravar na tarefa, ainda é preciso saber se ela existe.
+      const naTarefaPrimeiro = async () => {
+        if (colunas.length) return banco.atualizar("tasks", idDaTarefa, naTarefa);
+        const r = await banco.acharTarefa(idDaTarefa);
+        return falhou(r) ? r : r ? null : { erro: NAO_ACHOU };
+      };
+      const desfazer = async () => (colunas.length ? banco.atualizar("tasks", idDaTarefa, soAsChaves(tarefa ?? {}, colunas)) : null);
       // A tarefa primeiro: se ela já não existe, a avaliação fica.
       return salvar(
-        () =>
-          juntas(
-            () => banco.atualizar("tasks", idDaTarefa, naTarefa),
-            () => banco.excluirAvaliacao(idDaAvaliacao, false, null),
-            () => banco.atualizar("tasks", idDaTarefa, { title: tarefa?.title, due_date: tarefa?.due_date }),
-          ),
+        () => juntas(naTarefaPrimeiro, () => banco.excluirAvaliacao(idDaAvaliacao, false, null), desfazer),
         (x) => !temLinha("avaliacoes", idDaAvaliacao)(x) && temLinha("tarefas", idDaTarefa, naTarefa)(x),
         {
           novas,
@@ -403,6 +429,7 @@ export function useSemestre(alvo: Alvo = {}) {
       );
     }
 
+    if (Object.keys(naTarefa).length === 0) return true;
     return salvar(() => banco.atualizar("tasks", idDaTarefa, naTarefa), temLinha("tarefas", idDaTarefa, naTarefa), {
       novas,
       mudanca: trocar("tarefas", idDaTarefa, naTarefa),

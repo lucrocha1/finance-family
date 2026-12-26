@@ -9,6 +9,7 @@ import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToday } from "@/hooks/useToday";
+import { AvaliacoesSemTarefa } from "../components/AvaliacoesSemTarefa";
 import { AvisoDeTarefas } from "../components/AvisoDeTarefas";
 import { EditarSemestreDialog } from "../components/EditarSemestreDialog";
 import { ExcluirSemestreDialog } from "../components/ExcluirSemestreDialog";
@@ -19,7 +20,7 @@ import { ProximasEntregas } from "../components/ProximasEntregas";
 import { SemanaDaFaculdade } from "../components/SemanaDaFaculdade";
 import { TabelaDeMaterias } from "../components/TabelaDeMaterias";
 import { useSemestre } from "../hooks/useSemestre";
-import { contar, diaPorExtenso, entregasAbertas } from "../lib/tela";
+import { avaliacoesSemTarefa, contar, diaPorExtenso, entregasAbertas } from "../lib/tela";
 
 type Janela = "entrega" | "materia" | "editar" | "excluir";
 
@@ -82,6 +83,10 @@ const SemestrePage = () => {
       ) : (
         <AvisoDeTarefas projeto={projeto} onLigar={api.ligarATarefas} onRetomar={api.retomarProjeto} />
       )}
+      {/* Um aviso por vez: com o projeto apagado, pausado ou concluído, o de cima já explica. */}
+      {projeto === "ok" && (
+        <AvaliacoesSemTarefa itens={avaliacoesSemTarefa(materias, entregas, avaliacoes)} onLigar={api.ligarATarefas} />
+      )}
 
       <PageHeader
         title={semestre.name}
@@ -142,7 +147,8 @@ const SemestrePage = () => {
           entregas={abertas}
           hoje={hoje}
           projetoId={semestre.project_id}
-          onConcluir={(id) => void api.concluirEntrega(id, true)}
+          onConcluir={(id) => api.concluirEntrega(id, true)}
+          onReabrir={(id) => void api.concluirEntrega(id, false)}
         />
       </div>
       <TabelaDeMaterias materias={materias} faltas={faltas} avaliacoes={avaliacoes} entregas={abertas} hoje={hoje} />

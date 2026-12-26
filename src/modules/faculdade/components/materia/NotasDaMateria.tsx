@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useEnvioUnico } from "../../hooks/useEnvioUnico";
 import { precisaTirar, simular, type OQueFalta, type Simulacao } from "../../lib/medias";
 import { SEM_RASCUNHO, type Envios, type Rascunho } from "../../lib/rascunhoDaNota";
-import { diaEMes, lerNota, notaComVirgula, numeroComVirgula } from "../../lib/tela";
+import { diaEMes, esperaTarefa, lerNota, notaComVirgula, numeroComVirgula } from "../../lib/tela";
 import type { Avaliacao, Entrega } from "../../lib/tipos";
 import { CampoDaNota } from "./CampoDaNota";
 import { ExcluirAvaliacaoDialog } from "./ExcluirAvaliacaoDialog";
@@ -65,6 +65,7 @@ const FechaEm = ({ s }: { s: Simulacao }) => {
 };
 
 const COLUNAS = ["Peso", "Data", "Nota"];
+const selo = "rounded-full bg-white/8 px-2 py-0.5 text-xs text-warning";
 
 // As avaliações, a nota de cada uma e o "e se", que não grava nada.
 export const NotasDaMateria = ({
@@ -103,9 +104,14 @@ export const NotasDaMateria = ({
         >
           {a.name}
         </button>
+        {!a.task_id && esperaTarefa(a, { result: trancada ? "trancada" : "cursando" }) && (
+          <div>
+            <span className={selo}>sem tarefa</span>
+          </div>
+        )}
         {tarefa?.status === "cancelado" && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-white/8 px-2 py-0.5 text-xs text-warning">cancelada</span>
+            <span className={selo}>cancelada</span>
             <Button
               type="button"
               variant="outline"

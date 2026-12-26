@@ -183,6 +183,7 @@ divisão (19:30 às 23:00 vira duas aulas). Sem isso, uma noite inteira contaria
 - "E se": campos nas avaliações sem nota, que não gravam nada. Com todas preenchidas e os pesos em 100, mostra em quanto
   fecha (uma casa) e se passa (5,0 ou mais). Com menos de 100, diz quanto falta cadastrar.
 - Três provas de 33,33% contam como 100%: falta menor que meio ponto não é falta, e a média divide pela soma dos pesos.
+- Quem decide se passa é a média sem arredondar, e a que fica abaixo de 5 nunca aparece como 5,0 (4,95 mostra 4,9).
 - Com tudo lançado, no lugar de "Precisa tirar" aparece em quanto fechou.
 - Passar exige nota e presença: se passou do limite de faltas, a tela diz isso mesmo com nota boa.
 

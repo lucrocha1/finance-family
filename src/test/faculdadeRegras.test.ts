@@ -208,7 +208,7 @@ describe("notas", () => {
   it("média até agora, só do que tem nota, em uma casa", () => {
     expect(mediaAteAgora([av(40, 6.5), av(40, null)])).toBe(6.5);
     expect(mediaAteAgora([av(40, 9), av(20, 6)])).toBe(8);
-    expect(mediaAteAgora([av(50, 4.9), av(50, 5)])).toBe(5);
+    expect(mediaAteAgora([av(50, 4.9), av(50, 5)])).toBe(4.9);
     expect(mediaAteAgora([av(40, null)])).toBeNull();
     expect(mediaAteAgora([])).toBeNull();
   });
@@ -228,7 +228,21 @@ describe("notas", () => {
 
   it("com tudo lançado, em quanto fechou", () => {
     expect(precisaTirar([av(40, 6.5), av(60, 3)])).toEqual({ tipo: "fechou", media: 4.4, passa: false });
-    expect(precisaTirar([av(100, 4.95)])).toEqual({ tipo: "fechou", media: 5, passa: true });
+    expect(precisaTirar([av(100, 4.95)])).toEqual({ tipo: "fechou", media: 4.9, passa: false });
+    expect(precisaTirar([av(100, 4.99)])).toEqual({ tipo: "fechou", media: 4.9, passa: false });
+    expect(mediaAteAgora([av(100, 4.99)])).toBe(4.9);
+  });
+
+  it("o que \"precisa tirar\" pede, posto no \"e se\", passa; um décimo abaixo, não", () => {
+    const avs = [av(60, 6, "p1"), av(40, null, "p2")];
+    expect(precisaTirar(avs)).toEqual({ tipo: "tirar", nota: 3.5 });
+    expect(simular(avs, new Map([["p2", 3.5]]))).toEqual({ tipo: "fecha", media: 5, passa: true });
+    expect(simular(avs, new Map([["p2", 3.4]]))).toEqual({ tipo: "fecha", media: 4.9, passa: false });
+  });
+
+  it("três de 33,33% com tudo cadastrado: a conta usa a soma dos pesos, e não 100", () => {
+    expect(precisaTirar([av(33.33, 6, "a"), av(33.33, 6, "b"), av(33.33, null, "c")])).toEqual({ tipo: "tirar", nota: 3 });
+    expect(precisaTirar([av(33.34, 5), av(33.33, 5), av(33.33, 5)])).toEqual({ tipo: "fechou", media: 5, passa: true });
   });
 
   it("três provas de um terço contam como 100%", () => {
@@ -241,7 +255,7 @@ describe("notas", () => {
     const avs = [av(40, 6.5, "p1"), av(40, null, "p2"), av(20, null, "l")];
     expect(simular(avs, new Map([["p2", 5], ["l", 8]]))).toEqual({ tipo: "fecha", media: 6.2, passa: true });
     expect(simular(avs, new Map([["p2", 5]]))).toEqual({ tipo: "falta-nota" });
-    expect(simular([av(100, null, "p1")], new Map([["p1", 4.95]]))).toEqual({ tipo: "fecha", media: 5, passa: true });
+    expect(simular([av(100, null, "p1")], new Map([["p1", 4.95]]))).toEqual({ tipo: "fecha", media: 4.9, passa: false });
     expect(simular([av(100, null, "p1")], new Map([["p1", 4.9]]))).toEqual({ tipo: "fecha", media: 4.9, passa: false });
     expect(simular([av(40, 6.5, "p1"), av(40, null, "p2")], new Map([["p2", 5]]))).toEqual({ tipo: "falta-peso", peso: 20 });
     expect(simular([av(80, null, "p1")], new Map())).toEqual({ tipo: "falta-peso", peso: 20 });

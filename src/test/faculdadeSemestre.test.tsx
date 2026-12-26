@@ -2,6 +2,7 @@ import { act, configure, fireEvent, render, screen, waitFor, within } from "@tes
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { toast } from "@/components/ui/sonner";
 import { AvisoDeTarefas } from "@/modules/faculdade/components/AvisoDeTarefas";
 import { BarraDeFaltas } from "@/modules/faculdade/components/BarraDeFaltas";
 import { JanelaDaEntrega } from "@/modules/faculdade/components/JanelaDaEntrega";
@@ -292,6 +293,49 @@ describe("próximas provas e entregas", () => {
     expect(proximas().getByText("Nada com prazo por enquanto.")).toBeInTheDocument();
   });
 
+  it("o segundo toque, já na que subiu para o lugar, não conclui outra", async () => {
+    tarefa("t1", "Lista 1", "2027-04-19", "micro");
+    tarefa("t2", "Lista 2", "2027-04-20", "comp");
+    await abrir();
+    let soltar = () => {};
+    const lenta = new Promise<void>((ok) => (soltar = ok));
+    banco.segurar = (alvo) => (alvo === "tasks.update" ? lenta : undefined);
+    fireEvent.click(proximas().getAllByRole("checkbox")[0]);
+    // A marcada já saiu da lista: a primeira caixa agora é a da Lista 2.
+    const outra = proximas().getByRole("checkbox", { name: 'Marcar "Lista 2" como feita' });
+    expect(outra).toBeDisabled();
+    fireEvent.click(outra);
+    await act(async () => soltar());
+    await waitFor(() => expect(outra).toBeEnabled());
+    expect(banco.enviadosPara("tasks.update")).toHaveLength(1);
+    expect(banco.achar("tasks", "t2")?.status).toBe("a_fazer");
+  });
+
+  it("avisa que concluiu, e 'Desfazer' reabre a certa", async () => {
+    tarefa("t1", "Lista 1", "2027-04-19", "micro");
+    tarefa("t2", "Lista 2", "2027-04-20", "comp");
+    await abrir();
+    fireEvent.click(proximas().getByRole("checkbox", { name: 'Marcar "Lista 2" como feita' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    const [mensagem, opcoes] = vi.mocked(toast.success).mock.calls[0];
+    expect(mensagem).toBe('"Lista 2" concluída.');
+    const { label, onClick } = opcoes!.action as { label: string; onClick(): void };
+    expect(label).toBe("Desfazer");
+    await act(async () => onClick());
+    await waitFor(() => expect(banco.achar("tasks", "t2")?.status).toBe("a_fazer"));
+    expect(await proximas().findByRole("link", { name: "Lista 2" })).toBeInTheDocument();
+    expect(banco.achar("tasks", "t1")?.status).toBe("a_fazer");
+  });
+
+  it("não gravou: não diz que concluiu", async () => {
+    tarefa("t1", "Lista 1", "2027-04-19", "micro");
+    banco.falhar["tasks.update"] = "XX000";
+    await abrir();
+    fireEvent.click(proximas().getByRole("checkbox"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it("a prova movida continua; a entrega sem nota movida sai", async () => {
     banco.semear("projects", { id: "p2", name: "Outro" });
     tarefa("t1", "P1", "2027-04-14", "micro", { project_id: null, deliverable_id: null });
@@ -490,8 +534,18 @@ describe("Nova prova ou entrega", () => {
     expect(janela().getByText("O peso e a nota desta avaliação se perdem.")).toBeInTheDocument();
     fireEvent.click(salvar());
     await waitFor(() =>
-      expect(onSalvar).toHaveBeenCalledWith({ courseId: "contab", nome: "P1", data: "2027-04-19", nota: null }, { avaliacaoId: "a1" }),
+      expect(onSalvar).toHaveBeenCalledWith({ courseId: "contab", nome: "P1", data: "2027-04-19", nota: null, mudou: { nome: false, data: false } }, { avaliacaoId: "a1" }),
     );
+  });
+
+  it("editando, diz o que mudou desde que abriu", async () => {
+    editar({
+      tarefa: { id: "t1", title: "Lista", status: "a_fazer", due_date: "2027-04-20", project_id: "p1", deliverable_id: "d-contab" },
+    });
+    digitar("Data", "2027-04-22");
+    clicar("Salvar", janela());
+    await waitFor(() => expect(onSalvar).toHaveBeenCalled());
+    expect(onSalvar.mock.calls[0]).toMatchObject([{ mudou: { nome: false, data: true } }, { tarefaId: "t1" }]);
   });
 
   it("avaliação sem tarefa não deixa desligar a nota", () => {
@@ -559,6 +613,52 @@ describe("o que mudou em Tarefas", () => {
   it("sem nada a avisar, não mostra nada", () => {
     const { container } = render(<AvisoDeTarefas projeto="ok" onLigar={async () => true} onRetomar={async () => true} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("avaliação que sumiu de Tarefas", () => {
+  const aviso = () => screen.queryByRole("region", { name: "Avaliações sem tarefa" });
+  const dentro = () => within(aviso()!);
+  const semear = () => {
+    tarefa("t-canc", "Trabalho de Micro", "2027-04-26", "micro", { status: "cancelado" });
+    avaliacao("cancelada", "micro", { name: "Trabalho de Micro", task_id: "t-canc", due_date: "2027-04-26" });
+    avaliacao("apagada", "comp", { name: "P1 de Computação", due_date: "2027-04-19" });
+    avaliacao("trancada", "direito", { name: "P1 de Direito", due_date: "2027-04-20" });
+    avaliacao("com-nota", "mat", { name: "P1 de Matemática", due_date: "2027-04-21", grade: 7 });
+    avaliacao("sem-data", "contab", { name: "P1 de Contabilidade" });
+  };
+
+  it("lista a apagada e a cancelada, por data, com o link da matéria", async () => {
+    semear();
+    await abrir();
+    expect(dentro().getByText(/continuam contando na média/)).toHaveTextContent("é só excluir na matéria");
+    expect(dentro().getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+      ["P1 de Computação · Computação · 19/04 · sem tarefa", "/fea/materias/comp"],
+      ["Trabalho de Micro · Microeconomia · 26/04 · cancelada", "/fea/materias/micro"],
+    ]);
+  });
+
+  it("'Criar de novo em Tarefas' recria a que está sem tarefa; a cancelada continua", async () => {
+    semear();
+    await abrir();
+    clicar("Criar de novo em Tarefas", dentro());
+    await waitFor(() => expect(dentro().getAllByRole("link")).toHaveLength(1));
+    expect(banco.enviadosPara("rpc.college_link_term")).toHaveLength(1);
+    expect(banco.achar("college_assessments", "apagada")?.task_id).toBeTruthy();
+    expect(dentro().queryByRole("button")).toBeNull();
+  });
+
+  it("sem nenhuma assim, não há aviso", async () => {
+    await abrir();
+    expect(aviso()).toBeNull();
+  });
+
+  it("projeto pausado: só o aviso de pausado", async () => {
+    semear();
+    banco.mudar("projects", "p1", { status: "pausado" });
+    await abrir();
+    expect(screen.getByText(/enquanto o projeto estiver pausado/)).toBeInTheDocument();
+    expect(aviso()).toBeNull();
   });
 });
 

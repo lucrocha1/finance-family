@@ -46,6 +46,8 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
   const [vale, setVale] = useState(!!avaliacao || !!inicial.valeNota);
   const [tipo, setTipo] = useState<TipoDeAvaliacao>(avaliacao?.kind ?? "prova");
   const [peso, setPeso] = useState(avaliacao ? numeroComVirgula(avaliacao.weight) : "");
+  // Como a janela abriu: ao editar, só o que ele mexeu é gravado.
+  const [aoAbrir] = useState({ nome, data });
 
   const materia = materias.find((m) => m.id === courseId);
   const temTarefa = !!(tarefa || avaliacao?.task_id);
@@ -75,8 +77,9 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
   const salvar = () => {
     if (falta || erro) return;
     void enviar(async () => {
+      const mudou = { nome: nome.trim() !== aoAbrir.nome.trim(), data: data !== aoAbrir.data };
       const salvou = await onSalvar(
-        { courseId, nome: nome.trim(), data: data || null, nota: comNota ? { tipo, peso: lerDecimal(peso)! } : null },
+        { courseId, nome: nome.trim(), data: data || null, nota: comNota ? { tipo, peso: lerDecimal(peso)! } : null, ...(editando && { mudou }) },
         avaliacao ? { avaliacaoId: avaliacao.id } : tarefa ? { tarefaId: tarefa.id } : {},
       );
       if (salvou) onFechar();

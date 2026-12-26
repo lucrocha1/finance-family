@@ -1456,6 +1456,118 @@ describe("useSemestre: excluir, dar nota e concluir", () => {
   });
 });
 
+describe("useSemestre: ligar a Tarefas sem resposta", () => {
+  beforeEach(semearSemestre);
+
+  it("sobrou avaliação sem tarefa: não diz que criou", async () => {
+    banco.mudar("college_assessments", "a-p1", { task_id: null });
+    const r = await montar();
+    banco.naoChegar["rpc.college_link_term"] = 9;
+    expect(await fazer(() => r.result.current.ligarATarefas())).toBe(false);
+    expect(toast.error).toHaveBeenCalledWith(ERRO);
+  });
+});
+
+describe("useSemestre: editar só grava o que mudou", () => {
+  beforeEach(semearSemestre);
+
+  const nada = { nome: false, data: false };
+  const PESO: DadosDaEntrega = { courseId: "cont", nome: "P1", data: "2027-04-28", nota: { tipo: "prova", peso: 50 }, mudou: nada };
+  const LISTA: DadosDaEntrega = { courseId: "comp", nome: "Lista 2", data: "2027-04-20", nota: null, mudou: nada };
+  const adiarEmTarefas = () => banco.mudar("tasks", "t-p1", { due_date: "2027-05-05" });
+  const salvar = (r: Tela, d: DadosDaEntrega, alvo: AlvoDaEntrega) => fazer(() => r.result.current.salvarEntrega(d, alvo));
+
+  it("data mudada por fora e peso corrigido: a data de fora fica", async () => {
+    const r = await montar();
+    adiarEmTarefas();
+    expect(await salvar(r, PESO, { avaliacaoId: "a-p1" })).toBe(true);
+    expect(banco.achar("tasks", "t-p1")?.due_date).toBe("2027-05-05");
+    expect(banco.achar("college_assessments", "a-p1")).toMatchObject({ weight: 50, due_date: "2027-05-05" });
+    expect(entrega(r, "t-p1")?.due_date).toBe("2027-05-05");
+  });
+
+  it("título mudado por fora e data corrigida: o título fica", async () => {
+    const r = await montar();
+    banco.mudar("tasks", "t-lista", { title: "Lista 2 (grupo)" });
+    expect(await salvar(r, { ...LISTA, data: "2027-04-22", mudou: { nome: false, data: true } }, { tarefaId: "t-lista" })).toBe(true);
+    expect(banco.achar("tasks", "t-lista")).toMatchObject({ title: "Lista 2 (grupo)", due_date: "2027-04-22" });
+  });
+
+  it("nada mudou na entrega comum: não grava", async () => {
+    const r = await montar();
+    expect(await salvar(r, LISTA, { tarefaId: "t-lista" })).toBe(true);
+    expect(banco.enviados).toEqual([]);
+  });
+
+  it("desligar 'Vale nota?' não devolve a data velha", async () => {
+    const r = await montar();
+    adiarEmTarefas();
+    expect(await salvar(r, { ...PESO, nota: null }, { avaliacaoId: "a-p1" })).toBe(true);
+    expect(banco.linhas.college_assessments).toEqual([]);
+    expect(banco.achar("tasks", "t-p1")).toMatchObject({ title: "P1", due_date: "2027-05-05" });
+  });
+
+  it("desligar 'Vale nota?' com a tarefa já apagada: a avaliação fica", async () => {
+    const r = await montar();
+    banco.apagar("tasks", "t-p1");
+    expect(await salvar(r, { ...PESO, nota: null }, { avaliacaoId: "a-p1" })).toBe(false);
+    expect(banco.achar("college_assessments", "a-p1")).toBeDefined();
+  });
+
+  const VIRA_PROVA: DadosDaEntrega = { ...LISTA, nota: { tipo: "trabalho", peso: 10 } };
+
+  it("ligar 'Vale nota?' depois da data mudada por fora: vale a de agora", async () => {
+    const r = await montar();
+    banco.mudar("tasks", "t-lista", { due_date: "2027-05-05" });
+    expect(await salvar(r, VIRA_PROVA, { tarefaId: "t-lista" })).toBe(true);
+    expect(banco.achar("tasks", "t-lista")?.due_date).toBe("2027-05-05");
+    expect(banco.linhas.college_assessments.at(-1)).toMatchObject({ task_id: "t-lista", due_date: "2027-05-05" });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a leitura da data falha", () => void (banco.falhar["tasks.select"] = "XX000")],
+    ["a tarefa não existe mais", () => void banco.apagar("tasks", "t-lista")],
+  ])("ligar 'Vale nota?' e %s: não grava", async (_nome, quebrar) => {
+    const r = await montar();
+    quebrar();
+    expect(await salvar(r, VIRA_PROVA, { tarefaId: "t-lista" })).toBe(false);
+    expect(banco.enviados).toEqual([]);
+    expect(toast.error).toHaveBeenCalledWith(ERRO);
+  });
+});
+
+describe("useSemestre: voltar para a tela relê", () => {
+  const voltar = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+  it("traz o que mudou por fora, e depois de sair não lê mais", async () => {
+    semearSemestre();
+    const r = await montar();
+    banco.mudar("tasks", "t-p1", { due_date: "2027-05-05" });
+    await voltar();
+    await waitFor(() => expect(entrega(r, "t-p1")?.due_date).toBe("2027-05-05"));
+    r.unmount();
+    vi.mocked(supabaseFalso.from).mockClear();
+    await voltar();
+    expect(supabaseFalso.from).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["com o semestre", semearSemestre],
+    ["sem semestre nenhum", () => {}],
+  ])("%s, a releitura que falha não troca a tela nem avisa", async (_nome, semear) => {
+    semear();
+    const r = await montar();
+    const antes = r.result.current.semestres;
+    cairALeitura();
+    await voltar();
+    await act(async () => {});
+    expect(r.result.current).toMatchObject({ erro: false, carregando: false });
+    expect(r.result.current.semestres).toEqual(antes);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
 // ---------- o que vale para toda gravação ----------
 
 type Semestre_ = ReturnType<typeof useSemestre>;
