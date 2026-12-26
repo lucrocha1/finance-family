@@ -18,7 +18,7 @@ import { caminhoDaPagina, TIPO_LABEL } from "../lib/nomes";
 import { montarRede } from "../lib/rede";
 import type { Pagina } from "../lib/tipos";
 
-// Conceitos ("notas" no código, no endereço e no banco): a lista das páginas, da editada por último para trás, com busca e filtros.
+// Notas: a lista das páginas, da editada por último para trás, com busca e filtros.
 // Desenho: docs/superpowers/specs/2026-12-21-flow-conhecimento-design.md ("Notas").
 
 type Vista = "notas" | "tudo";
@@ -112,11 +112,11 @@ const NotasPage = () => {
 
   const botaoNova = (
     <Button className="rounded-full" disabled={criando} onClick={() => void novaNota()}>
-      <Plus aria-hidden="true" /> Novo conceito
+      <Plus aria-hidden="true" /> Nova nota
     </Button>
   );
 
-  const semNotas = { icon: NotebookText, title: "Nenhum conceito ainda", description: "Escreva o primeiro e ligue-o às outras páginas com [[títulos]]." };
+  const semNotas = { icon: NotebookText, title: "Nenhuma nota ainda", description: "Escreva a primeira e ligue-a às outras páginas com [[títulos]]." };
   if (paginas.length === 0) return <EmptyState {...semNotas} action={botaoNova} />;
 
   return (
@@ -130,7 +130,7 @@ const NotasPage = () => {
               value={vista}
               onChange={salvarVista}
               options={[
-                { value: "notas", label: "Conceitos" },
+                { value: "notas", label: "Notas" },
                 { value: "tudo", label: "Tudo" },
               ]}
             />
@@ -143,7 +143,7 @@ const NotasPage = () => {
             <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
             <Input
               type="search"
-              aria-label="Buscar nos conceitos"
+              aria-label="Buscar nas notas"
               placeholder="Buscar no título e no texto"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
