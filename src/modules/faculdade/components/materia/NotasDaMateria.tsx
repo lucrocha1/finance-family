@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Calculator, Trash2 } from "lucide-react";
 
 import { EmptyState } from "@/components/base/EmptyState";
@@ -8,6 +8,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { useEnvioUnico } from "../../hooks/useEnvioUnico";
 import { precisaTirar, simular, type OQueFalta, type Simulacao } from "../../lib/medias";
+import { SEM_RASCUNHO, type Envios, type Rascunho } from "../../lib/rascunhoDaNota";
 import { diaEMes, lerNota, notaComVirgula, numeroComVirgula } from "../../lib/tela";
 import type { Avaliacao, Entrega } from "../../lib/tipos";
 import { CampoDaNota } from "./CampoDaNota";
@@ -18,6 +19,7 @@ type Props = {
   tarefas: Entrega[];
   reprovaPorFalta: boolean;
   projetoConcluido: boolean;
+  trancada: boolean;
   onEditar(avaliacaoId: string): void;
   onLancar(avaliacaoId: string, nota: number | null): Promise<boolean>;
   onVoltar(tarefaId: string): Promise<boolean>;
@@ -66,13 +68,20 @@ const COLUNAS = ["Peso", "Data", "Nota"];
 
 // As avaliações, a nota de cada uma e o "e se", que não grava nada.
 export const NotasDaMateria = ({
-  avaliacoes, tarefas, reprovaPorFalta, projetoConcluido, onEditar, onLancar, onVoltar, onExcluir,
+  avaliacoes, tarefas, reprovaPorFalta, projetoConcluido, trancada, onEditar, onLancar, onVoltar, onExcluir,
 }: Props) => {
   const celular = useIsMobile();
   const [eSe, setESe] = useState<Record<string, string>>({});
   // Como estava ao abrir: ela sai da lista antes de o banco responder, e a janela não pode fechar junto.
   const [excluindo, setExcluindo] = useState<Avaliacao | null>(null);
   const volta = useEnvioUnico();
+  const [rascunhos, setRascunhos] = useState<Record<string, Rascunho>>({});
+  const envios = useRef(new Map<string, Envios>());
+  const enviosDe = (id: string) => {
+    const dele = envios.current.get(id) ?? { ultimo: 0, aCaminho: null };
+    envios.current.set(id, dele);
+    return dele;
+  };
 
   const simuladas = avaliacoes.filter((a) => a.grade === null).map((a) => ({ id: a.id, lido: lerNota(eSe[a.id] ?? "") }));
   const problemaDoESe = simuladas.map(({ lido }) => ("problema" in lido ? lido.problema : null)).find(Boolean);
@@ -101,7 +110,7 @@ export const NotasDaMateria = ({
               type="button"
               variant="outline"
               className="h-11 rounded-full"
-              disabled={projetoConcluido || volta.enviando}
+              disabled={projetoConcluido || trancada || volta.enviando}
               onClick={() => void volta.enviar(() => onVoltar(tarefa.id))}
             >
               Voltar a valer
@@ -114,7 +123,14 @@ export const NotasDaMateria = ({
       <span className="tabular-nums">{numeroComVirgula(a.weight)}%</span>,
       <span className="tabular-nums">{data ? diaEMes(data) : "sem data"}</span>,
       <div className="flex flex-wrap items-start gap-3">
-        <CampoDaNota nome={a.name} nota={a.grade} onLancar={(nota) => onLancar(a.id, nota)} />
+        <CampoDaNota
+          nome={a.name}
+          nota={a.grade}
+          rascunho={rascunhos[a.id] ?? SEM_RASCUNHO}
+          envios={enviosDe(a.id)}
+          onRascunho={(mudar) => setRascunhos((r) => ({ ...r, [a.id]: mudar(r[a.id] ?? SEM_RASCUNHO) }))}
+          onLancar={(nota) => onLancar(a.id, nota)}
+        />
         {a.grade === null && (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             e se
@@ -221,7 +237,11 @@ export const NotasDaMateria = ({
             ))}
         </div>
       )}
-      {reprovaPorFalta && <p className="px-2 pb-2 text-sm text-destructive">Reprova por falta, mesmo com essa nota.</p>}
+      {reprovaPorFalta && (
+        <p className="px-2 pb-2 text-sm text-destructive">
+          {avaliacoes.length === 0 ? "Reprova por falta." : "Reprova por falta, mesmo com essa nota."}
+        </p>
+      )}
 
       <ExcluirAvaliacaoDialog
         avaliacao={excluindo ?? undefined}

@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { format } from "date-fns";
 import { ArrowLeft, CloudOff, GraduationCap, MoreHorizontal, Plus } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -105,7 +105,8 @@ const Conteudo = ({ api, semestre, materia, onExcluir }: Props) => {
               <DropdownMenuContent align="end" className="[&>*]:min-h-11">
                 <DropdownMenuItem onSelect={() => setJanela("editar")}>Editar</DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={trancando.enviando}
+                  // Destrancar cria as tarefas que faltam, e um projeto concluído não recebe tarefa aberta.
+                  disabled={trancando.enviando || (trancada && concluido)}
                   onSelect={() =>
                     void trancando.enviar(() => api.editarMateria(materia.id, { result: trancada ? "cursando" : "trancada" }))
                   }
@@ -133,6 +134,7 @@ const Conteudo = ({ api, semestre, materia, onExcluir }: Props) => {
             tarefas={api.entregas}
             reprovaPorFalta={resumoDasFaltas(materia, faltas.length).tom === "estourou"}
             projetoConcluido={concluido}
+            trancada={trancada}
             onEditar={(avaliacaoId) => abrirEntrega({ avaliacaoId })}
             onLancar={api.lancarNota}
             onVoltar={api.voltarAValer}
@@ -156,6 +158,7 @@ const Conteudo = ({ api, semestre, materia, onExcluir }: Props) => {
             hoje={hoje}
             projetoId={semestre.project_id}
             projetoConcluido={concluido}
+            trancada={trancada}
             onConcluir={api.concluirEntrega}
             onAbrir={abrirEntrega}
           />
@@ -190,6 +193,14 @@ const Pagina = ({ id }: { id: string }) => {
   const navigate = useNavigate();
   // Excluída por ele, a matéria some antes de a tela sair: não é "não encontrada".
   const saindo = useRef(false);
+  // Se ele saiu da tela antes de a exclusão terminar, não é puxado de volta.
+  const naTela = useRef(true);
+  useEffect(() => {
+    naTela.current = true;
+    return () => {
+      naTela.current = false;
+    };
+  }, []);
 
   if (api.carregando) return <PageSkeleton />;
   if (api.erro) {
@@ -224,8 +235,8 @@ const Pagina = ({ id }: { id: string }) => {
   const excluir = async () => {
     saindo.current = true;
     const excluiu = await api.excluirMateria(id);
-    if (excluiu) navigate("/fea", { replace: true });
-    else saindo.current = false;
+    if (!excluiu) saindo.current = false;
+    else if (naTela.current) navigate("/fea", { replace: true });
     return excluiu;
   };
   return <Conteudo api={api} semestre={api.semestre} materia={materia} onExcluir={excluir} />;

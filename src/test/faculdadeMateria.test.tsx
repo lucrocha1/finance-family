@@ -1,5 +1,5 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MateriaPage from "@/modules/faculdade/pages/Materia";
@@ -263,6 +263,50 @@ describe("notas", () => {
     expect(campo("Nota de P2")).toHaveValue("9,0");
   });
 
+  const semAviso = () => {
+    expect(notas().queryByText("Não salvou.")).toBeNull();
+    expect(campo("Nota de P2")).toHaveAttribute("aria-invalid", "false");
+  };
+
+  it.each([
+    ["sair do campo", () => fireEvent.blur(campo("Nota de P2"))],
+    ["Enter", () => fireEvent.keyDown(campo("Nota de P2"), { key: "Enter" })],
+  ])("o aviso de que não salvou sai quando a nova tentativa salva (%s)", async (_como, tentar) => {
+    banco.falhar["college_assessments.update"] = "XX000";
+    tres(null);
+    await abrir();
+    escrever("Nota de P2", "7");
+    fireEvent.blur(campo("Nota de P2"));
+    expect(await notas().findByText("Não salvou.")).toBeInTheDocument();
+    delete banco.falhar["college_assessments.update"];
+    tentar();
+    await waitFor(() => expect(banco.achar("college_assessments", "P2")!.grade).toBe(7));
+    await semPressa();
+    semAviso();
+    expect(campo("Nota de P2")).toHaveValue("7,0");
+  });
+
+  it("a falha de um envio que já foi trocado por outro não vira aviso", async () => {
+    banco.falhar["college_assessments.update"] = "XX000";
+    let soltar = () => {};
+    const resposta = new Promise<void>((ok) => (soltar = ok));
+    let segurados = 0;
+    banco.segurar = (alvo) => (alvo === "college_assessments.update" && segurados++ === 0 ? resposta : undefined);
+    tres(null);
+    await abrir();
+    escrever("Nota de P2", "7");
+    fireEvent.keyDown(campo("Nota de P2"), { key: "Enter" });
+    await waitFor(() => expect(segurados).toBe(1));
+    delete banco.falhar["college_assessments.update"];
+    escrever("Nota de P2", "8");
+    fireEvent.blur(campo("Nota de P2"));
+    await act(async () => soltar());
+    await waitFor(() => expect(banco.achar("college_assessments", "P2")!.grade).toBe(8));
+    await semPressa();
+    semAviso();
+    expect(campo("Nota de P2")).toHaveValue("8,0");
+  });
+
   it("acima do limite de faltas reprova mesmo com nota boa; no limite, não", async () => {
     avaliacao("P1", { weight: 100, grade: 10 });
     mudarMateria({ absence_limit: 2 });
@@ -274,6 +318,14 @@ describe("notas", () => {
     falta("2027-03-17", "19:30");
     await abrir();
     expect(notas().getByText(frase)).toBeInTheDocument();
+  });
+
+  it("acima do limite e sem avaliação, a frase não fala em nota", async () => {
+    mudarMateria({ absence_limit: 0 });
+    falta("2027-03-10", "19:30");
+    await abrir();
+    expect(notas().getByText("Reprova por falta.")).toBeInTheDocument();
+    expect(notas().queryByText("Reprova por falta, mesmo com essa nota.")).toBeNull();
   });
 
   it("tocar na avaliação edita, com a matéria travada", async () => {
@@ -385,6 +437,34 @@ describe("no celular", () => {
   const medir = (px: number) => Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: px });
   beforeEach(() => void medir(390));
   afterEach(() => void medir(largura));
+
+  it("o digitado e o aviso continuam quando a tabela vira cartões", async () => {
+    medir(1024);
+    const ouvintes = new Set<() => void>();
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...original(query),
+      addEventListener: (_tipo: string, ouvir: () => void) => void ouvintes.add(ouvir),
+      removeEventListener: (_tipo: string, ouvir: () => void) => void ouvintes.delete(ouvir),
+    })) as typeof window.matchMedia;
+    try {
+      avaliacao("P1");
+      avaliacao("P2");
+      await abrir();
+      expect(notas().getByRole("table")).toBeInTheDocument();
+      escrever("Nota de P1", "7,5");
+      escrever("Nota de P2", "11");
+      fireEvent.blur(campo("Nota de P2"));
+      medir(390);
+      act(() => ouvintes.forEach((ouvir) => ouvir()));
+      expect(notas().queryByRole("table")).toBeNull();
+      expect(campo("Nota de P1")).toHaveValue("7,5");
+      expect(campo("Nota de P2")).toHaveValue("11");
+      expect(notas().getByText("A nota vai de 0 a 10.")).toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
 
   it("as notas viram cartões, sem tabela", async () => {
     avaliacao("P1", { grade: 6.5 });
@@ -670,6 +750,65 @@ describe("trancar e excluir", () => {
     await menu("Opções da matéria", "Destrancar");
     await waitFor(() => expect(contab().result).toBe("cursando"));
     expect(await screen.findByRole("button", { name: "Nova prova ou entrega" })).toBeEnabled();
+  });
+
+  const FRASE_DO_CONCLUIDO = "Para criar ou fazer voltar a valer, reabra o projeto em Tarefas.";
+  const abrirMenuDaMateria = () => fireEvent.keyDown(screen.getByRole("button", { name: "Opções da matéria" }), { key: "Enter" });
+
+  it("projeto concluído: destrancar fica desligado, com a frase", async () => {
+    banco.mudar("projects", "p1", { status: "concluido" });
+    mudarMateria({ result: "trancada" });
+    await abrir();
+    expect(screen.getByText(FRASE_DO_CONCLUIDO)).toBeInTheDocument();
+    abrirMenuDaMateria();
+    const item = await screen.findByRole("menuitem", { name: "Destrancar" });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(item);
+    await semPressa();
+    expect(banco.enviados).toEqual([]);
+  });
+
+  it("projeto concluído: trancar continua ligado", async () => {
+    banco.mudar("projects", "p1", { status: "concluido" });
+    await abrir();
+    abrirMenuDaMateria();
+    expect(await screen.findByRole("menuitem", { name: "Trancar" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("trancada: sem 'Vale nota' e com 'Voltar a valer' desligado", async () => {
+    mudarMateria({ result: "trancada" });
+    tarefa("t1", "P1", "2027-04-07", { status: "cancelado" });
+    avaliacao("P1", { task_id: "t1" });
+    tarefa("t2", "Lista 2", "2027-04-20");
+    await abrir();
+    expect(notas().getByRole("button", { name: "Voltar a valer" })).toBeDisabled();
+    fireEvent.keyDown(entregas().getByRole("button", { name: 'Opções de "Lista 2"' }), { key: "Enter" });
+    expect(await screen.findByRole("menuitem", { name: "Editar" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Vale nota" })).toBeNull();
+  });
+
+  it("sair da página antes de a exclusão terminar não puxa de volta", async () => {
+    let soltar = () => {};
+    const resposta = new Promise<void>((ok) => (soltar = ok));
+    banco.segurar = (alvo) => (alvo === "college_courses.delete" ? resposta : undefined);
+    render(
+      <MemoryRouter initialEntries={["/fea/materias/contab"]} future={rotas}>
+        <Link to="/outra">sair</Link>
+        <Routes>
+          <Route path="/fea/materias/:id" element={<MateriaPage />} />
+          <Route path="*" element={<Onde />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole("region", { name: "Notas" });
+    await menu("Opções da matéria", "Excluir");
+    clicar("Excluir matéria", alerta());
+    fireEvent.click(screen.getByText("sair"));
+    expect(screen.getByTestId("onde")).toHaveTextContent("/outra");
+    await act(async () => soltar());
+    await waitFor(() => expect(banco.linhas.college_courses).toHaveLength(1));
+    await semPressa();
+    expect(screen.getByTestId("onde")).toHaveTextContent("/outra");
   });
 
   it("excluir diz o que some e o que fica, conta uma vez e volta para o semestre", async () => {

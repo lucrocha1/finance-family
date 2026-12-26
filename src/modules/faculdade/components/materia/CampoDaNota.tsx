@@ -1,28 +1,36 @@
-import { useRef, useState } from "react";
-
 import { Input } from "@/components/ui/input";
+import { SEM_RASCUNHO, type Envios, type Rascunho } from "../../lib/rascunhoDaNota";
 import { lerNota, notaComVirgula } from "../../lib/tela";
 
-type Props = { nome: string; nota: number | null; onLancar(nota: number | null): Promise<boolean> };
+type Props = {
+  nome: string;
+  nota: number | null;
+  // Os dois ficam com quem desenha a lista: girar o aparelho troca a tabela por cartões e remonta o campo.
+  rascunho: Rascunho;
+  envios: Envios;
+  onRascunho(mudar: (r: Rascunho) => Rascunho): void;
+  onLancar(nota: number | null): Promise<boolean>;
+};
 
 // Grava ao sair do campo ou no Enter. O que não gravou (torto ou recusado) continua escrito.
-export const CampoDaNota = ({ nome, nota, onLancar }: Props) => {
-  const [texto, setTexto] = useState<string | null>(null); // nulo: mostra a nota gravada
-  const [problema, setProblema] = useState<string | null>(null);
-  const aCaminho = useRef<string | null>(null);
+export const CampoDaNota = ({ nome, nota, rascunho: { texto, problema }, envios, onRascunho, onLancar }: Props) => {
+  const avisar = (aviso: string | null) => onRascunho((r) => ({ ...r, problema: aviso }));
 
   const confirmar = async () => {
-    if (texto === null || texto === aCaminho.current) return;
+    if (texto === null || texto === envios.aCaminho) return;
     const lido = lerNota(texto);
-    if ("problema" in lido) return setProblema(lido.problema);
+    if ("problema" in lido) return avisar(lido.problema);
     // Com um envio a caminho, a nota da tela ainda pode voltar atrás.
-    if (lido.nota === nota && aCaminho.current === null) return setTexto(null);
-    const enviado = texto;
-    aCaminho.current = enviado;
+    if (lido.nota === nota && envios.aCaminho === null) return onRascunho(() => SEM_RASCUNHO);
+    const meu = ++envios.ultimo;
+    envios.aCaminho = texto;
+    avisar(null);
     const salvou = await onLancar(lido.nota);
-    if (aCaminho.current === enviado) aCaminho.current = null;
-    if (salvou) setTexto((t) => (t === enviado ? null : t));
-    else setProblema("Não salvou.");
+    // A falha de um envio que outro já substituiu não diz nada sobre o que está no campo.
+    const eOUltimo = meu === envios.ultimo;
+    if (eOUltimo) envios.aCaminho = null;
+    if (salvou) onRascunho((r) => (r.texto === texto ? SEM_RASCUNHO : r));
+    else if (eOUltimo) avisar("Não salvou.");
   };
 
   return (
@@ -33,10 +41,7 @@ export const CampoDaNota = ({ nome, nota, onLancar }: Props) => {
         inputMode="decimal"
         placeholder="—"
         value={texto ?? (nota === null ? "" : notaComVirgula(nota))}
-        onChange={(e) => {
-          setTexto(e.target.value);
-          setProblema(null);
-        }}
+        onChange={(e) => onRascunho(() => ({ texto: e.target.value, problema: null }))}
         onBlur={() => void confirmar()}
         onKeyDown={(e) => e.key === "Enter" && void confirmar()}
         className="h-11 w-20 text-sm tabular-nums text-foreground"

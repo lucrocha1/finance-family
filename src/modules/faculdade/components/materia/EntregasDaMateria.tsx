@@ -16,11 +16,12 @@ type Props = {
   hoje: string;
   projetoId: string | null;
   projetoConcluido: boolean;
+  trancada: boolean;
   onConcluir(tarefaId: string, feita: boolean): Promise<boolean>;
   onAbrir(alvo: AlvoDaEntrega & { valeNota?: boolean }): void;
 };
 
-export const EntregasDaMateria = ({ entregas, avaliacoes, hoje, projetoId, projetoConcluido, onConcluir, onAbrir }: Props) => {
+export const EntregasDaMateria = ({ entregas, avaliacoes, hoje, projetoId, projetoConcluido, trancada, onConcluir, onAbrir }: Props) => {
   // Um só para a lista: a marcada muda de lugar, e outra sobe para debaixo do dedo.
   const marcando = useEnvioUnico();
   return (
@@ -81,7 +82,7 @@ export const EntregasDaMateria = ({ entregas, avaliacoes, hoje, projetoId, proje
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="[&>*]:min-h-11">
-                    {!avaliacao && <DropdownMenuItem onSelect={() => onAbrir({ ...alvo, valeNota: true })}>Vale nota</DropdownMenuItem>}
+                    {!avaliacao && !trancada && <DropdownMenuItem onSelect={() => onAbrir({ ...alvo, valeNota: true })}>Vale nota</DropdownMenuItem>}
                     <DropdownMenuItem onSelect={() => onAbrir(alvo)}>Editar</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
