@@ -1,4 +1,5 @@
 import type { ConteudoDoLogin, JeitoDeEntrar } from "./cofre";
+import { naoCabe, semAcento } from "./texto";
 
 // As regras da tela Logins: site, busca, filtros e as senhas para revisar. Tudo roda no aparelho.
 // Desenho: docs/superpowers/specs/2026-12-24-flow-vida-logins-design.md.
@@ -31,8 +32,6 @@ export const ENTRA_LABEL: Record<JeitoDeEntrar, string> = {
 
 const SITE_MAXIMO = 300;
 const FRACA_ABAIXO_DE = 12;
-
-const semAcento = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 // ── Site ─────────────────────────────────────────────────────────────
 const SITE_RUIM = { problema: "Digite um endereço como netflix.com." };
@@ -87,8 +86,8 @@ export function montarConteudo(
     notas: c.notas,
   };
   for (const campo of Object.keys(CABEM) as (keyof typeof CABEM)[]) {
-    const [ha, cabem] = [textos[campo].length, CABEM[campo]];
-    if (ha > cabem) problemas[campo] = `Cabem ${cabem.toLocaleString("pt-BR")} caracteres, e aqui há ${ha.toLocaleString("pt-BR")}.`;
+    const passou = naoCabe(textos[campo], CABEM[campo]);
+    if (passou) problemas[campo] = passou;
   }
   const { senha } = textos;
   if (!textos.nome) problemas.nome = "Dê um nome ao login.";
