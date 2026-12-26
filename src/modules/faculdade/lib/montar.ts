@@ -63,13 +63,22 @@ export const PROBLEMA_DOS_DIAS = "Confira as datas dos dias sem aula.";
 // O banco só aceita ano começado em 1 ou 2: "0027" é um ano ainda sendo digitado.
 const dataInteira = (dia: string) => /^[12]\d{3}-\d{2}-\d{2}$/.test(dia);
 
-// O que impede "Começar o semestre", para dizer o que consertar. Não é tudo o que o banco recusa: o tamanho do
-// nome, o limite de blocos e o bloco torto são da tela (lib/tela.ts). Matéria sem horário passa: dá para definir depois.
-export function problemaDoRascunho(r: Rascunho): string | null {
+type Cabecalho = Pick<Rascunho, "name" | "starts_on" | "ends_on" | "days_off">;
+
+/** As regras do nome e das datas: valem em Montar e em "Editar semestre". */
+export function problemaDoSemestre(r: Cabecalho): string | null {
   if (!r.name.trim()) return "Dê um nome ao semestre.";
   if (!dataInteira(r.starts_on) || !dataInteira(r.ends_on)) return "Diga quando as aulas começam e terminam.";
   if (r.ends_on <= r.starts_on) return "As aulas precisam terminar depois de começar.";
   if (r.days_off.some((d) => !dataInteira(d.from) || !dataInteira(d.to) || d.to < d.from)) return PROBLEMA_DOS_DIAS;
+  return null;
+}
+
+// O que impede "Começar o semestre", para dizer o que consertar. Não é tudo o que o banco recusa: o tamanho do
+// nome, o limite de blocos e o bloco torto são da tela (lib/tela.ts). Matéria sem horário passa: dá para definir depois.
+export function problemaDoRascunho(r: Rascunho): string | null {
+  const doSemestre = problemaDoSemestre(r);
+  if (doSemestre) return doSemestre;
   if (r.materias.length === 0) return "Deixe pelo menos uma matéria.";
   const repetida = r.materias.find((m) => problemaDosBlocos(m.slots));
   if (repetida) return `${repetida.short_name} tem duas aulas no mesmo horário.`;

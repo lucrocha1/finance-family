@@ -1,26 +1,45 @@
-import { CloudOff, GraduationCap } from "lucide-react";
+import { useState } from "react";
+import { format } from "date-fns";
+import { CloudOff, GraduationCap, MoreHorizontal, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { EmptyState } from "@/components/base/EmptyState";
 import { PageHeader } from "@/components/base/PageHeader";
 import { PageSkeleton } from "@/components/base/PageSkeleton";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useToday } from "@/hooks/useToday";
+import { AvisoDeTarefas } from "../components/AvisoDeTarefas";
+import { EditarSemestreDialog } from "../components/EditarSemestreDialog";
+import { ExcluirSemestreDialog } from "../components/ExcluirSemestreDialog";
+import { FormularioDaMateria } from "../components/FormularioDaMateria";
+import { HojeNaFaculdade } from "../components/HojeNaFaculdade";
+import { JanelaDaEntrega } from "../components/JanelaDaEntrega";
+import { ProximasEntregas } from "../components/ProximasEntregas";
+import { SemanaDaFaculdade } from "../components/SemanaDaFaculdade";
+import { TabelaDeMaterias } from "../components/TabelaDeMaterias";
 import { useSemestre } from "../hooks/useSemestre";
-import { contar, diaPorExtenso } from "../lib/tela";
+import { contar, diaPorExtenso, entregasAbertas } from "../lib/tela";
+
+type Janela = "entrega" | "materia" | "editar" | "excluir";
 
 // Desenho: docs/superpowers/specs/2026-12-26-flow-fea-usp-design.md ("Semestre").
 const SemestrePage = () => {
-  const { carregando, erro, recarregar, semestre, materias } = useSemestre();
+  const [termId, setTermId] = useState<string | null>(null);
+  const [janela, setJanela] = useState<Janela | null>(null);
+  const hoje = format(useToday(), "yyyy-MM-dd");
+  const api = useSemestre({ termId });
+  const { semestre, materias, faltas, avaliacoes, entregas, projeto } = api;
 
-  if (carregando) return <PageSkeleton />;
+  if (api.carregando) return <PageSkeleton />;
   // Antes do vazio: sem conseguir ler, não dá para dizer que ele não tem semestre.
-  if (erro) {
+  if (api.erro) {
     return (
       <EmptyState
         icon={CloudOff}
         title="Não deu para abrir o semestre."
         action={
-          <Button type="button" variant="outline" className="h-11" onClick={() => void recarregar()}>
+          <Button type="button" variant="outline" className="h-11" onClick={() => void api.recarregar()}>
             Tentar de novo
           </Button>
         }
@@ -44,11 +63,103 @@ const SemestrePage = () => {
 
   const cursadas = materias.filter((m) => m.result !== "trancada");
   const creditos = cursadas.reduce((soma, m) => soma + m.class_credits, 0);
+  const abertas = entregasAbertas(materias, entregas, avaliacoes);
+  const concluido = projeto === "concluido";
+  const fechar = () => setJanela(null);
+
   return (
-    <PageHeader
-      title={semestre.name}
-      description={`Aulas de ${diaPorExtenso(semestre.starts_on)} a ${diaPorExtenso(semestre.ends_on)} · ${contar(cursadas.length, "matéria", "matérias")} · ${contar(creditos, "crédito-aula", "créditos-aula")}`}
-    />
+    <div className="flex min-w-0 flex-col gap-4">
+      {/* Depois do fim das aulas, projeto concluído é o normal. */}
+      <AvisoDeTarefas
+        projeto={concluido && hoje >= semestre.ends_on ? "ok" : projeto}
+        onLigar={api.ligarATarefas}
+        onRetomar={api.retomarProjeto}
+      />
+
+      <PageHeader
+        title={semestre.name}
+        description={`Aulas de ${diaPorExtenso(semestre.starts_on)} a ${diaPorExtenso(semestre.ends_on)} · ${contar(cursadas.length, "matéria", "matérias")} · ${contar(creditos, "crédito-aula", "créditos-aula")}`}
+        actions={
+          <>
+            <Button type="button" className="h-11 rounded-full" disabled={concluido} onClick={() => setJanela("entrega")}>
+              <Plus aria-hidden="true" />
+              Nova prova ou entrega
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="icon" className="h-11 w-11 rounded-full" aria-label="Opções do semestre">
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="[&>*]:min-h-11">
+                <DropdownMenuItem onSelect={() => setJanela("editar")}>Editar semestre</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setJanela("materia")}>Acrescentar matéria</DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to="/fea/montar">Montar o próximo semestre</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem className="text-destructive" onSelect={() => setJanela("excluir")}>
+                  Excluir semestre
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+      >
+        {api.semestres.length > 1 && (
+          <select
+            aria-label="Semestre"
+            value={semestre.id}
+            onChange={(e) => setTermId(e.target.value)}
+            className="h-11 w-fit max-w-full rounded-full border border-input bg-background px-4 text-sm text-foreground"
+          >
+            {api.semestres.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </PageHeader>
+
+      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[1fr_1.35fr]">
+        <HojeNaFaculdade
+          semestre={semestre}
+          materias={materias}
+          faltas={faltas}
+          entregas={abertas}
+          hoje={hoje}
+          onMarcar={(dia, aulas) => void api.marcarFaltas(dia, aulas)}
+          onDesmarcar={(ids) => void api.desmarcarFaltas(ids)}
+        />
+        <ProximasEntregas
+          entregas={abertas}
+          hoje={hoje}
+          projetoId={semestre.project_id}
+          onConcluir={(id) => void api.concluirEntrega(id, true)}
+        />
+      </div>
+      <TabelaDeMaterias materias={materias} faltas={faltas} avaliacoes={avaliacoes} entregas={abertas} hoje={hoje} />
+      <SemanaDaFaculdade key={semestre.id} semestre={semestre} materias={materias} entregas={abertas} hoje={hoje} />
+
+      <JanelaDaEntrega
+        aberta={janela === "entrega"}
+        materias={materias}
+        avaliacoes={avaliacoes}
+        inicial={{}}
+        projetoConcluido={concluido}
+        onSalvar={api.salvarEntrega}
+        onFechar={fechar}
+      />
+      <FormularioDaMateria aberta={janela === "materia"} starts_on={semestre.starts_on} onSalvar={api.criarMateria} onFechar={fechar} />
+      <EditarSemestreDialog aberta={janela === "editar"} semestre={semestre} onSalvar={api.editarSemestre} onFechar={fechar} />
+      <ExcluirSemestreDialog
+        aberta={janela === "excluir"}
+        semestre={semestre}
+        tarefas={entregas.filter((t) => t.project_id === semestre.project_id).length}
+        onExcluir={api.excluirSemestre}
+        onFechar={fechar}
+      />
+    </div>
   );
 };
 
