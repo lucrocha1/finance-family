@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 
-import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
+import { useTelaMenorQue } from "../hooks/useTelaMenorQue";
 import { resumoDasFaltas } from "../lib/faltas";
 import { mediaAteAgora, precisaTirar, type OQueFalta } from "../lib/medias";
 import { COR_DO_TOM, contar, diaEMes, diasDaMateria, notaComVirgula, type EntregaDaTela } from "../lib/tela";
@@ -21,9 +21,12 @@ const Precisa = ({ o }: { o: OQueFalta }) => {
 
 const COLUNAS = ["Faltas", "Nota até agora", "Precisa tirar", "Próxima data"];
 
-// Uma linha por matéria (no celular, um cartão); as trancadas vão para o fim, apagadas.
+// Com o menu aberto, abaixo disto os títulos das colunas encavalam.
+const LARGURA_DA_TABELA = 1024; // px
+
+// Uma linha por matéria (em tela estreita, um cartão); as trancadas vão para o fim, apagadas.
 export const TabelaDeMaterias = ({ materias, faltas, avaliacoes, entregas, hoje }: Props) => {
-  const celular = useIsMobile();
+  const estreita = useTelaMenorQue(LARGURA_DA_TABELA);
   const trancada = (m: Materia) => m.result === "trancada";
   const linhas = [...materias]
     .sort((a, b) => Number(trancada(a)) - Number(trancada(b)))
@@ -64,7 +67,7 @@ export const TabelaDeMaterias = ({ materias, faltas, avaliacoes, entregas, hoje 
       <h3 className="px-2 py-2 text-[15px] font-semibold text-foreground">Matérias</h3>
       {linhas.length === 0 ? (
         <p className="px-2 pb-2 text-sm text-muted-foreground">Nenhuma matéria neste semestre.</p>
-      ) : celular ? (
+      ) : estreita ? (
         <ul className="space-y-2">
           {linhas.map(({ materia, sobre, celulas }) => (
             <li key={materia.id}>

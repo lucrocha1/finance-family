@@ -61,7 +61,7 @@ export function rascunhoDoSemestre(existentes: Semestre[], hoje: string): Rascun
 export const PROBLEMA_DOS_DIAS = "Confira as datas dos dias sem aula.";
 
 // O banco só aceita ano começado em 1 ou 2: "0027" é um ano ainda sendo digitado.
-const dataInteira = (dia: string) => /^[12]\d{3}-\d{2}-\d{2}$/.test(dia);
+export const dataInteira = (dia: string) => /^[12]\d{3}-\d{2}-\d{2}$/.test(dia);
 
 type Cabecalho = Pick<Rascunho, "name" | "starts_on" | "ends_on" | "days_off">;
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import {
   AlertDialog,
@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useEnvioUnico } from "../hooks/useEnvioUnico";
 import type { Semestre } from "../lib/tipos";
 
 type Props = {
@@ -30,19 +31,13 @@ const textoDoProjeto = (tarefas: number) => {
 // Só existe com a janela aberta: a opção volta desligada a cada abertura.
 const Corpo = ({ semestre, tarefas, onExcluir, onFechar }: Omit<Props, "aberta">) => {
   const [comProjeto, setComProjeto] = useState(false);
-  const [enviando, setEnviando] = useState(false);
-  const enviandoRef = useRef(false);
-  const excluir = async () => {
-    if (enviandoRef.current) return;
-    enviandoRef.current = true;
-    setEnviando(true);
-    try {
-      if (await onExcluir(comProjeto)) onFechar();
-    } finally {
-      enviandoRef.current = false;
-      setEnviando(false);
-    }
-  };
+  const { enviando, enviar } = useEnvioUnico();
+  const excluir = () =>
+    void enviar(async () => {
+      const excluiu = await onExcluir(comProjeto);
+      if (excluiu) onFechar();
+      return excluiu;
+    });
 
   return (
     <>
@@ -64,7 +59,7 @@ const Corpo = ({ semestre, tarefas, onExcluir, onFechar }: Omit<Props, "aberta">
           type="button"
           className="h-11 bg-destructive-strong text-white hover:bg-destructive-strong/90"
           disabled={enviando}
-          onClick={() => void excluir()}
+          onClick={excluir}
         >
           Excluir semestre
         </Button>

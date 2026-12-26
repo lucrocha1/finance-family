@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useEnvioUnico } from "../hooks/useEnvioUnico";
 import type { EstadoDoProjeto } from "../hooks/useSemestre";
 
 type Props = { projeto: EstadoDoProjeto; onLigar(): Promise<boolean>; onRetomar(): Promise<boolean> };
@@ -19,26 +19,15 @@ const AVISOS = {
 
 // O que mudou em Tarefas e pede uma ação dele. Quem decide se o concluído ainda importa é a tela.
 export const AvisoDeTarefas = ({ projeto, onLigar, onRetomar }: Props) => {
-  const [enviando, setEnviando] = useState(false);
-  const enviandoRef = useRef(false);
+  const { enviando, enviar } = useEnvioUnico();
   if (projeto === "ok") return null;
   const { texto, botao } = AVISOS[projeto];
-  const resolver = async () => {
-    if (enviandoRef.current) return;
-    enviandoRef.current = true;
-    setEnviando(true);
-    try {
-      await (projeto === "apagado" ? onLigar() : onRetomar());
-    } finally {
-      enviandoRef.current = false;
-      setEnviando(false);
-    }
-  };
+  const resolver = () => void enviar(projeto === "apagado" ? onLigar : onRetomar);
   return (
     <div role="status" className="glass-inner flex flex-wrap items-center gap-3 rounded-lg p-4">
       <TriangleAlert aria-hidden="true" className="h-5 w-5 shrink-0 text-warning" />
       <p className="min-w-52 flex-1 text-sm text-foreground">{texto}</p>
-      <Button type="button" variant="outline" className="h-11" disabled={enviando} onClick={() => void resolver()}>
+      <Button type="button" variant="outline" className="h-11" disabled={enviando} onClick={resolver}>
         {botao}
       </Button>
     </div>

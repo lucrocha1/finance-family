@@ -107,9 +107,7 @@ describe("faltas de hoje", () => {
   it("'a noite toda' grava as duas aulas, vira uma linha com Desfazer e continua assim ao voltar", async () => {
     const tela = await abrir();
     expect(hojeR().getByText("Você conta como presente. Só toque se faltar:")).toBeInTheDocument();
-    const botao = hojeR().getByRole("button", { name: "Faltei a noite toda" });
-    fireEvent.click(botao);
-    fireEvent.click(botao);
+    clicar("Faltei a noite toda", hojeR());
     expect(await hojeR().findByText("Falta registrada: 2 aulas de hoje.")).toBeInTheDocument();
     for (const nome of ["Faltei a noite toda", "Só a primeira", "Só a segunda"]) {
       expect(hojeR().queryByRole("button", { name: nome })).toBeNull();
@@ -123,6 +121,29 @@ describe("faltas de hoje", () => {
     clicar("Desfazer", hojeR());
     expect(await hojeR().findByRole("button", { name: "Faltei a noite toda" })).toBeInTheDocument();
     await waitFor(() => expect(faltas()).toEqual([]));
+  });
+
+  it("o segundo toque cai no Desfazer, que ainda não responde", async () => {
+    await abrir();
+    clicar("Faltei a noite toda", hojeR());
+    clicar("Desfazer", hojeR());
+    expect(hojeR().getByText("Falta registrada: 2 aulas de hoje.")).toBeInTheDocument();
+    await waitFor(() => expect(faltas()).toHaveLength(2));
+    expect(banco.enviadosPara("college_absences.delete")).toHaveLength(0);
+
+    await waitFor(() => expect(hojeR().getByRole("button", { name: "Desfazer" })).toBeEnabled());
+    clicar("Desfazer", hojeR());
+    await waitFor(() => expect(faltas()).toEqual([]));
+  });
+
+  it("toque duplo em Desfazer não marca a falta de novo", async () => {
+    banco.semear("college_absences", { id: "f1", course_id: "contab", day: "2027-04-14", starts_at: "19:30" });
+    await abrir();
+    clicar("Desfazer", hojeR());
+    clicar("Faltei a noite toda", hojeR());
+    await waitFor(() => expect(hojeR().getByRole("button", { name: "Faltei a noite toda" })).toBeEnabled());
+    expect(faltas()).toEqual([]);
+    expect(banco.enviadosPara("college_absences.upsert")).toHaveLength(0);
   });
 
   it("'Só a segunda' grava só a das 21:20", async () => {
@@ -147,6 +168,32 @@ describe("faltas de hoje", () => {
     expect(hojeR().getByRole("link", { name: "Matemática de Exemplo" })).toBeInTheDocument();
     clicar("Faltei a noite toda", hojeR());
     await waitFor(() => expect(faltas()).toEqual(["comp 2027-04-13 19:30:00", "mat 2027-04-13 21:20:00"]));
+  });
+
+  it("noite com duas matérias: a linha diz de qual foi a falta", async () => {
+    agora("2027-04-13");
+    await abrir();
+    clicar("Só a primeira", hojeR());
+    expect(await hojeR().findByText("Falta registrada: 1 aula de hoje (Computação).")).toBeInTheDocument();
+  });
+
+  it("dia com três aulas: marcar uma deixa os botões das outras", async () => {
+    banco.mudar("college_courses", "comp", { slots: [{ weekday: 3, start: "10:00", end: "11:40" }] });
+    await abrir();
+    clicar("10:00 Computação", hojeR());
+    expect(await hojeR().findByText("Falta registrada: 1 aula de hoje (Computação).")).toBeInTheDocument();
+    expect(hojeR().queryByRole("button", { name: "10:00 Computação" })).toBeNull();
+    for (const nome of ["Faltei a tudo", "19:30 Contabilidade", "21:20 Contabilidade", "Desfazer"]) {
+      expect(hojeR().getByRole("button", { name: nome })).toBeInTheDocument();
+    }
+    await waitFor(() => expect(hojeR().getByRole("button", { name: "19:30 Contabilidade" })).toBeEnabled());
+    clicar("19:30 Contabilidade", hojeR());
+    expect(await hojeR().findByText("Falta registrada: 2 aulas de hoje (Computação e Contabilidade).")).toBeInTheDocument();
+    expect(hojeR().queryByRole("button", { name: "Faltei a tudo" })).toBeNull();
+    await waitFor(() => expect(hojeR().getByRole("button", { name: "21:20 Contabilidade" })).toBeEnabled());
+    clicar("21:20 Contabilidade", hojeR());
+    expect(await hojeR().findByText("Falta registrada: 3 aulas de hoje.")).toBeInTheDocument();
+    expect(hojeR().queryByText("Você conta como presente. Só toque se faltar:")).toBeNull();
   });
 
   it("dia com três aulas: 'a tudo' e um botão por aula", async () => {
@@ -245,6 +292,23 @@ describe("próximas provas e entregas", () => {
     expect(proximas().getByText("Nada com prazo por enquanto.")).toBeInTheDocument();
   });
 
+  it("a prova movida continua; a entrega sem nota movida sai", async () => {
+    banco.semear("projects", { id: "p2", name: "Outro" });
+    tarefa("t1", "P1", "2027-04-14", "micro", { project_id: null, deliverable_id: null });
+    tarefa("t2", "P2", "2027-04-20", "micro", { project_id: "p2", deliverable_id: null });
+    tarefa("t3", "Lista movida", "2027-04-20", "micro", { project_id: "p2", deliverable_id: null });
+    avaliacao("a1", "micro", { task_id: "t1" });
+    avaliacao("a2", "micro", { task_id: "t2" });
+    await abrir();
+    expect(proximas().getByRole("link", { name: "P1" })).toHaveAttribute("href", "/tarefas?tarefa=t1");
+    expect(proximas().getByRole("link", { name: "P2" })).toHaveAttribute("href", "/tarefas/projetos/p2?tarefa=t2");
+    expect(proximas().queryByRole("link", { name: "Lista movida" })).toBeNull();
+    expect(hojeR().getByRole("link", { name: "Prova hoje: P1" })).toBeInTheDocument();
+    clicar("Próxima semana", semana());
+    expect(semana().getByText("Prova: P2 · Microeconomia")).toBeInTheDocument();
+    expect(within(materiasR().getAllByRole("row")[1]).getByText("14/04")).toBeInTheDocument();
+  });
+
   it("sem projeto, a tarefa abre em Tarefas", () => {
     expect(enderecoDaTarefa({ id: "t9", project_id: null })).toBe("/tarefas?tarefa=t9");
     expect(enderecoDaTarefa({ id: "t9", project_id: "p2" })).toBe("/tarefas/projetos/p2?tarefa=t9");
@@ -287,6 +351,17 @@ describe("matérias", () => {
       await abrir();
       expect(materiasR().queryByRole("table")).toBeNull();
       expect(materiasR().getByRole("link", { name: /Contabilidade de Exemplo/ })).toHaveTextContent("Precisa tirar");
+    } finally {
+      window.innerWidth = largura;
+    }
+  });
+
+  it.each([[900, false], [1024, true]])("a %i px, tabela: %s", async (px, tabela) => {
+    const largura = window.innerWidth;
+    window.innerWidth = px;
+    try {
+      await abrir();
+      expect(materiasR().queryByRole("table") !== null).toBe(tabela);
     } finally {
       window.innerWidth = largura;
     }
@@ -349,6 +424,15 @@ describe("Nova prova ou entrega", () => {
     fireEvent.click(valeNota());
     digitar("Peso (%)", peso);
     expect(janela().getByRole("status")).toHaveTextContent("O peso vai de mais que 0 até 100, com até duas casas.");
+    expect(salvar()).toBeDisabled();
+  });
+
+  it("ano pela metade não passa", async () => {
+    await abrirJanela();
+    escolher("contab");
+    digitar("Nome", "Lista 5");
+    digitar("Data", "0027-04-28");
+    expect(janela().getByRole("status")).toHaveTextContent("Confira a data.");
     expect(salvar()).toBeDisabled();
   });
 
@@ -467,6 +551,9 @@ describe("o que mudou em Tarefas", () => {
     await abrir();
     expect(screen.queryByRole("button", { name: "Reabrir" })).toBeNull();
     expect(screen.getByRole("button", { name: "Nova prova ou entrega" })).toBeDisabled();
+    expect(
+      screen.getByText("O projeto deste semestre está concluído em Tarefas. Reabra lá para criar outra prova ou entrega."),
+    ).toBeInTheDocument();
   });
 
   it("sem nada a avisar, não mostra nada", () => {
@@ -574,5 +661,61 @@ describe("o semestre", () => {
     expect(screen.getByLabelText("Semestre")).toHaveValue("s1");
     fireEvent.change(screen.getByLabelText("Semestre"), { target: { value: "s2" } });
     expect(await screen.findByRole("heading", { name: "2º semestre de 2027" })).toBeInTheDocument();
+  });
+});
+
+describe("janela aberta e o semestre da tela muda", () => {
+  const segundo = () =>
+    banco.semear("college_terms", { id: "s2", number: 2, name: "2º semestre de 2027", starts_on: "2027-08-02", ends_on: "2027-12-10" });
+  const virarODia = (dia: string) => {
+    agora(dia);
+    act(() => void window.dispatchEvent(new Event("focus")));
+  };
+
+  const aJanela = () => screen.queryByRole("dialog") ?? screen.queryByRole("alertdialog");
+
+  it.each([
+    ["a de nova entrega", async () => clicar("Nova prova ou entrega")],
+    ["a de matéria", () => abrirMenu("Acrescentar matéria")],
+    ["a de editar", () => abrirMenu("Editar semestre")],
+    ["a de excluir", () => abrirMenu("Excluir semestre")],
+  ])("%s fecha na virada para o outro, e não reabre", async (_qual, abrirJanela) => {
+    segundo();
+    agora("2027-07-07");
+    await abrir();
+    await abrirJanela();
+    expect(aJanela()).not.toBeNull();
+    virarODia("2027-07-08");
+    expect(await screen.findByRole("heading", { name: "2º semestre de 2027" })).toBeInTheDocument();
+    expect(aJanela()).toBeNull();
+    virarODia("2027-07-07");
+    expect(await screen.findByRole("heading", { name: "1º semestre de 2027" })).toBeInTheDocument();
+    expect(aJanela()).toBeNull();
+  });
+
+  it("excluído por fora: tocar em excluir não leva o outro", async () => {
+    segundo();
+    await abrir();
+    await abrirMenu("Excluir semestre");
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("checkbox"));
+    banco.apagar("college_terms", "s1");
+    banco.falhar["rpc.college_delete_term"] = "XX000";
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Excluir semestre" }));
+    expect(await screen.findByRole("heading", { name: "2º semestre de 2027" })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(banco.achar("college_terms", "s2")).toBeDefined();
+    expect(banco.enviadosPara("rpc.college_delete_term")).toHaveLength(1);
+  });
+
+  it("excluído por fora com a de editar aberta: ela fecha sem gravar no outro", async () => {
+    segundo();
+    await abrir();
+    await abrirMenu("Editar semestre");
+    digitar("Nome do semestre", "Primeiro semestre");
+    banco.apagar("college_terms", "s1");
+    virarODia("2027-04-15");
+    expect(await screen.findByRole("heading", { name: "2º semestre de 2027" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(banco.achar("college_terms", "s2")!.name).toBe("2º semestre de 2027");
   });
 });

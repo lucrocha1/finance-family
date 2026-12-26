@@ -5,7 +5,7 @@ import type { Materia, Semestre } from "./tipos";
 const COMECO_DA_NOITE = "18:00";
 
 // Pelos componentes, no fuso local: new Date("AAAA-MM-DD") é UTC e voltaria um dia no Brasil.
-function paraData(dia: string): Date {
+export function paraData(dia: string): Date {
   const [ano, mes, numero] = dia.split("-").map(Number);
   return new Date(ano, mes - 1, numero);
 }

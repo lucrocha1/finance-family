@@ -1,5 +1,5 @@
 // O que as telas da FEA dividem.
-import { aulasDoDia } from "./dias";
+import { aulasDoDia, botoesDeFalta, paraData, type Aula, type BotaoDeFalta } from "./dias";
 import { lerDecimal } from "./medias";
 import { horarioDoDia, mesmosBlocos, problemaDoBloco, problemaDosBlocos } from "./horario";
 import type { ResumoDeFaltas } from "./faltas";
@@ -37,11 +37,7 @@ export function diaPorExtenso(dia: string): string {
 
 export const contar = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-// Pelos componentes, no fuso local (new Date("AAAA-MM-DD") é UTC).
-const diaDaSemana = (dia: string) => {
-  const [ano, mes, numero] = dia.split("-").map(Number);
-  return new Date(ano, mes - 1, numero).getDay();
-};
+const diaDaSemana = (dia: string) => paraData(dia).getDay(); // 0 = domingo
 const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
 export const nomeDoDia = (dia: string) => DIAS[diaDaSemana(dia)];
@@ -71,6 +67,26 @@ export function diasDaMateria(slots: Bloco[]): string {
 export const quandoHoje = (aulas: Pick<Bloco, "start" | "end">[]) =>
   aulas.length === 2 && aulas.every((a) => a.start >= "18:00") ? "2 aulas na mesma noite" : horarioDoDia(aulas);
 
+/**
+ * Os botões que sobram depois de marcar `marcadas`. Na noite comum, qualquer falta recolhe os três; fora dela
+ * ("a tudo" e um por aula), ficam os das aulas por marcar, para uma não esconder as outras.
+ */
+export function botoesQueSobram(aulas: Aula[], marcadas: Aula[]): BotaoDeFalta[] {
+  const botoes = botoesDeFalta(aulas);
+  if (marcadas.length === 0) return botoes;
+  if (botoes[0]?.rotulo !== "Faltei a tudo") return [];
+  const falta = (a: Aula) => !marcadas.includes(a);
+  const varias = aulas.filter(falta).length > 1;
+  return botoes.filter((b, i) => (i === 0 ? varias : b.aulas.every(falta)));
+}
+
+/** Numa noite de mais de uma matéria, sem ter faltado a tudo, diz de qual foi. */
+export function avisoDeFalta(aulas: Aula[], marcadas: Aula[]): string {
+  const materias = (lista: Aula[]) => [...new Set(lista.map((a) => a.curto))];
+  const quais = marcadas.length < aulas.length && materias(aulas).length > 1 ? ` (${materias(marcadas).join(" e ")})` : "";
+  return `Falta registrada: ${contar(marcadas.length, "aula", "aulas")} de hoje${quais}.`;
+}
+
 /** Nota com uma casa e vírgula. */
 export const notaComVirgula = (n: number) => n.toFixed(1).replace(".", ",");
 export const numeroComVirgula = (n: number) => String(n).replace(".", ",");
@@ -91,13 +107,17 @@ export type EntregaDaTela = {
   selo: "Prova" | "Entrega";
 };
 
-/** As abertas com prazo dos entregáveis das matérias não trancadas, da mais antiga (atrasada) para a frente. */
+/**
+ * As abertas com prazo das matérias não trancadas, da mais antiga (atrasada) para a frente. A de uma avaliação conta
+ * mesmo movida para fora do projeto em Tarefas; a sem nota, só enquanto está no entregável.
+ */
 export function entregasAbertas(materias: Materia[], entregas: Entrega[], avaliacoes: Avaliacao[]): EntregaDaTela[] {
   return entregas
     .flatMap((t): EntregaDaTela[] => {
-      const materia = materias.find((m) => m.result !== "trancada" && !!t.deliverable_id && m.deliverable_id === t.deliverable_id);
-      if (!materia || !t.due_date || (t.status !== "a_fazer" && t.status !== "fazendo")) return [];
       const avaliacao = avaliacoes.find((a) => a.task_id === t.id);
+      const dela = (m: Materia) => (avaliacao ? m.id === avaliacao.course_id : !!t.deliverable_id && m.deliverable_id === t.deliverable_id);
+      const materia = materias.find((m) => m.result !== "trancada" && dela(m));
+      if (!materia || !t.due_date || (t.status !== "a_fazer" && t.status !== "fazendo")) return [];
       return [{ tarefa: { ...t, due_date: t.due_date }, materia, avaliacao, selo: avaliacao?.kind === "prova" ? "Prova" : "Entrega" }];
     })
     .sort((a, b) => a.tarefa.due_date.localeCompare(b.tarefa.due_date));

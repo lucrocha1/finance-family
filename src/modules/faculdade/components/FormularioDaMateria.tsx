@@ -1,14 +1,16 @@
-import { useRef, useState, type ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { Plus, X } from "lucide-react";
 
 import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useEnvioUnico } from "../hooks/useEnvioUnico";
 import { turmasDe, type MateriaNova } from "../lib/montar";
 import { HORARIO_PENDENTE, LIMITES, problemaDoHorario, turmaMarcada } from "../lib/tela";
 import type { Bloco, Materia, TipoDeMateria } from "../lib/tipos";
 import { EditorDeHorario } from "./EditorDeHorario";
+import { Janela } from "./Janela";
 
 export type MateriaDoFormulario = MateriaNova & Partial<Pick<Materia, "professor" | "room" | "links">>;
 
@@ -39,7 +41,7 @@ const creditos = (texto: string) => (/^\d+$/.test(texto) && Number(texto) <= 20 
 
 // O conteúdo só existe com a janela aberta: cada abertura recomeça de `inicial`, e uma releitura no meio não
 // apaga o que foi digitado.
-const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "aberta"> & { mexeu: () => void }) => {
+const Corpo = ({ inicial, starts_on, onSalvar, onFechar }: Omit<Props, "aberta">) => {
   const [nome, setNome] = useState(inicial?.name ?? "");
   const [curto, setCurto] = useState(inicial?.short_name ?? "");
   const [codigo, setCodigo] = useState(inicial?.code ?? "");
@@ -80,13 +82,10 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "a
     problemaDoHorario(slots) ??
     (preenchidos.some((l) => !/^https?:\/\//i.test(l.url.trim())) ? "O link precisa começar com http:// ou https://." : null);
 
-  const [enviando, setEnviando] = useState(false);
-  const enviandoRef = useRef(false);
-  const salvar = async () => {
-    if (falta || erro || pendente || enviandoRef.current) return;
-    enviandoRef.current = true;
-    setEnviando(true);
-    try {
+  const { enviando, enviar } = useEnvioUnico();
+  const salvar = () => {
+    if (falta || erro || pendente) return;
+    void enviar(async () => {
       const salvou = await onSalvar({
         code: code || null,
         name: nome.trim(),
@@ -103,18 +102,15 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "a
         }),
       });
       if (salvou) onFechar();
-    } finally {
-      enviandoRef.current = false;
-      setEnviando(false);
-    }
+      return salvou;
+    });
   };
 
   const mudarLink = (i: number, campos: Partial<(typeof links)[number]>) =>
     setLinks(links.map((l, j) => (j === i ? { ...l, ...campos } : l)));
 
-  // Digitar ou tocar num botão (turma, horário, link) conta como mexer; tocar no vazio não.
   return (
-    <div className="space-y-3" onChange={mexeu} onClick={(e) => (e.target as Element).closest("button") && mexeu()}>
+    <div className="space-y-3">
       <Campo rotulo="Nome" value={nome} maxLength={LIMITES.nome} onChange={(e) => setNome(e.target.value)} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo rotulo="Nome curto" value={curto} maxLength={LIMITES.curto} onChange={(e) => setCurto(e.target.value)} />
@@ -200,7 +196,7 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "a
         <Button type="button" variant="ghost" className="h-11" onClick={onFechar}>
           Cancelar
         </Button>
-        <Button type="button" className="h-11" disabled={!!falta || !!erro || pendente || enviando} onClick={() => void salvar()}>
+        <Button type="button" className="h-11" disabled={!!falta || !!erro || pendente || enviando} onClick={salvar}>
           {inicial ? "Salvar" : "Acrescentar"}
         </Button>
       </DialogFooter>
@@ -208,22 +204,13 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar, mexeu }: Omit<Props, "a
   );
 };
 
-export const FormularioDaMateria = ({ aberta, onFechar, ...props }: Props) => {
-  // Um toque fora não fecha a janela com algo digitado; fechar é pelo X, Cancelar ou Esc.
-  const mexido = useRef(false);
-  if (!aberta) mexido.current = false;
-  return (
-    <Dialog open={aberta} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent
-        onInteractOutside={(e) => mexido.current && e.preventDefault()}
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-md [&>*]:min-w-0 [&>button]:right-2 [&>button]:top-2 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center"
-      >
-        <DialogHeader>
-          <DialogTitle>{props.inicial ? "Editar matéria" : "Acrescentar matéria"}</DialogTitle>
-          <DialogDescription className="sr-only">Nome, créditos, turma e horário da matéria.</DialogDescription>
-        </DialogHeader>
-        <Corpo {...props} onFechar={onFechar} mexeu={() => (mexido.current = true)} />
-      </DialogContent>
-    </Dialog>
-  );
-};
+export const FormularioDaMateria = ({ aberta, onFechar, ...props }: Props) => (
+  <Janela
+    aberta={aberta}
+    titulo={props.inicial ? "Editar matéria" : "Acrescentar matéria"}
+    descricao="Nome, créditos, turma e horário da matéria."
+    onFechar={onFechar}
+  >
+    <Corpo {...props} onFechar={onFechar} />
+  </Janela>
+);

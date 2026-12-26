@@ -1,12 +1,14 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useEnvioUnico } from "../hooks/useEnvioUnico";
 import { problemaDoSemestre } from "../lib/montar";
 import { LIMITES } from "../lib/tela";
 import type { Semestre } from "../lib/tipos";
 import { DiasSemAula } from "./DiasSemAula";
+import { Janela } from "./Janela";
 
 type Dados = Pick<Semestre, "name" | "starts_on" | "ends_on" | "days_off">;
 type Props = { aberta: boolean; semestre: Semestre; onSalvar(d: Dados): Promise<boolean>; onFechar(): void };
@@ -14,7 +16,7 @@ type Props = { aberta: boolean; semestre: Semestre; onSalvar(d: Dados): Promise<
 const campo = "h-11 text-sm text-foreground";
 
 // Só existe com a janela aberta: uma releitura no meio não apaga o que foi digitado.
-const Corpo = ({ semestre, onSalvar, onFechar, mexeu }: Omit<Props, "aberta"> & { mexeu: () => void }) => {
+const Corpo = ({ semestre, onSalvar, onFechar }: Omit<Props, "aberta">) => {
   const [dados, setDados] = useState<Dados>(() => ({
     name: semestre.name,
     starts_on: semestre.starts_on,
@@ -24,22 +26,18 @@ const Corpo = ({ semestre, onSalvar, onFechar, mexeu }: Omit<Props, "aberta"> & 
   const mudar = (campos: Partial<Dados>) => setDados((d) => ({ ...d, ...campos }));
   const erro = problemaDoSemestre(dados);
 
-  const [enviando, setEnviando] = useState(false);
-  const enviandoRef = useRef(false);
-  const salvar = async () => {
-    if (erro || enviandoRef.current) return;
-    enviandoRef.current = true;
-    setEnviando(true);
-    try {
-      if (await onSalvar({ ...dados, name: dados.name.trim() })) onFechar();
-    } finally {
-      enviandoRef.current = false;
-      setEnviando(false);
-    }
+  const { enviando, enviar } = useEnvioUnico();
+  const salvar = () => {
+    if (erro) return;
+    void enviar(async () => {
+      const salvou = await onSalvar({ ...dados, name: dados.name.trim() });
+      if (salvou) onFechar();
+      return salvou;
+    });
   };
 
   return (
-    <div className="space-y-3" onChange={mexeu} onClick={(e) => (e.target as Element).closest("button") && mexeu()}>
+    <div className="space-y-3">
       <label className="block space-y-1 text-xs text-muted-foreground">
         Nome do semestre
         <Input value={dados.name} maxLength={LIMITES.semestre} onChange={(e) => mudar({ name: e.target.value })} className={campo} />
@@ -64,7 +62,7 @@ const Corpo = ({ semestre, onSalvar, onFechar, mexeu }: Omit<Props, "aberta"> & 
         <Button type="button" variant="ghost" className="h-11" onClick={onFechar}>
           Cancelar
         </Button>
-        <Button type="button" className="h-11" disabled={!!erro || enviando} onClick={() => void salvar()}>
+        <Button type="button" className="h-11" disabled={!!erro || enviando} onClick={salvar}>
           Salvar
         </Button>
       </DialogFooter>
@@ -72,22 +70,8 @@ const Corpo = ({ semestre, onSalvar, onFechar, mexeu }: Omit<Props, "aberta"> & 
   );
 };
 
-export const EditarSemestreDialog = ({ aberta, onFechar, ...props }: Props) => {
-  // Um toque fora não fecha a janela com algo digitado.
-  const mexido = useRef(false);
-  if (!aberta) mexido.current = false;
-  return (
-    <Dialog open={aberta} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent
-        onInteractOutside={(e) => mexido.current && e.preventDefault()}
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-lg [&>*]:min-w-0 [&>button]:right-2 [&>button]:top-2 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center"
-      >
-        <DialogHeader>
-          <DialogTitle>Editar semestre</DialogTitle>
-          <DialogDescription className="sr-only">Nome, começo, fim e dias sem aula.</DialogDescription>
-        </DialogHeader>
-        <Corpo {...props} onFechar={onFechar} mexeu={() => (mexido.current = true)} />
-      </DialogContent>
-    </Dialog>
-  );
-};
+export const EditarSemestreDialog = ({ aberta, onFechar, ...props }: Props) => (
+  <Janela aberta={aberta} titulo="Editar semestre" descricao="Nome, começo, fim e dias sem aula." onFechar={onFechar} className="sm:max-w-lg">
+    <Corpo {...props} onFechar={onFechar} />
+  </Janela>
+);

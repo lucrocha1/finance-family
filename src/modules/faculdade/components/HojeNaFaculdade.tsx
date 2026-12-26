@@ -2,10 +2,21 @@ import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { botoesDeFalta, situacaoDoDia, type Aula } from "../lib/dias";
+import { useEnvioUnico } from "../hooks/useEnvioUnico";
+import { situacaoDoDia, type Aula } from "../lib/dias";
 import { resumoDasFaltas } from "../lib/faltas";
 import { horarioDoDia } from "../lib/horario";
-import { COR_DO_TOM, contar, diaEMes, diaPorExtenso, enderecoDaTarefa, nomeDoDia, quandoHoje, type EntregaDaTela } from "../lib/tela";
+import {
+  COR_DO_TOM,
+  avisoDeFalta,
+  botoesQueSobram,
+  diaEMes,
+  diaPorExtenso,
+  enderecoDaTarefa,
+  nomeDoDia,
+  quandoHoje,
+  type EntregaDaTela,
+} from "../lib/tela";
 import type { Falta, Materia, Semestre } from "../lib/tipos";
 import { BarraDeFaltas } from "./BarraDeFaltas";
 
@@ -15,9 +26,12 @@ type Props = {
   faltas: Falta[];
   entregas: EntregaDaTela[];
   hoje: string;
-  onMarcar(dia: string, aulas: Aula[]): void;
-  onDesmarcar(ids: string[]): void;
+  onMarcar(dia: string, aulas: Aula[]): Promise<boolean>;
+  onDesmarcar(ids: string[]): Promise<boolean>;
 };
+
+// O botão que aparece no lugar do tocado não pode levar o segundo toque de um toque duplo.
+const PAUSA_APOS_O_TOQUE = 600; // ms
 
 const chipHorario = "rounded-full bg-white/10 px-2.5 py-0.5 text-xs tabular-nums text-foreground";
 
@@ -28,7 +42,16 @@ export const HojeNaFaculdade = ({ semestre, materias, faltas, entregas, hoje, on
   const deHoje = materias.filter((m) => aulas.some((a) => a.courseId === m.id));
   // Na ordem das aulas, não na da lista de matérias.
   deHoje.sort((a, b) => aulas.findIndex((x) => x.courseId === a.id) - aulas.findIndex((x) => x.courseId === b.id));
-  const marcadas = faltas.filter((f) => f.day === hoje && aulas.some((a) => a.courseId === f.course_id && a.start === f.starts_at));
+  const faltaDe = (a: Aula) => faltas.find((f) => f.day === hoje && f.course_id === a.courseId && f.starts_at === a.start);
+  const marcadas = aulas.filter(faltaDe);
+  const sobram = botoesQueSobram(aulas, marcadas);
+  // Marcar e desfazer trocam os botões de lugar: até gravar, e por um instante, nenhum deles responde.
+  const { enviando, enviar } = useEnvioUnico();
+  const tocar = (gravar: () => Promise<boolean>) =>
+    void enviar(async () => {
+      const [gravou] = await Promise.all([gravar(), new Promise((pronto) => setTimeout(pronto, PAUSA_APOS_O_TOQUE))]);
+      return gravou;
+    });
   const vencem = entregas.filter((e) => e.tarefa.due_date === hoje);
 
   const linhaDaMateria = (m: Materia) => {
@@ -106,26 +129,39 @@ export const HojeNaFaculdade = ({ semestre, materias, faltas, entregas, hoje, on
         </ul>
       )}
 
-      {aulas.length > 0 &&
-        (marcadas.length > 0 ? (
-          <div role="status" className="mt-auto flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm text-foreground">Falta registrada: {contar(marcadas.length, "aula", "aulas")} de hoje.</span>
-            <Button type="button" variant="outline" className="h-11 rounded-full" onClick={() => onDesmarcar(marcadas.map((f) => f.id))}>
-              Desfazer
-            </Button>
+      {marcadas.length > 0 && (
+        <div role="status" className="mt-auto flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm text-foreground">{avisoDeFalta(aulas, marcadas)}</span>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 rounded-full"
+            disabled={enviando}
+            onClick={() => tocar(() => onDesmarcar(marcadas.map((a) => faltaDe(a)!.id)))}
+          >
+            Desfazer
+          </Button>
+        </div>
+      )}
+      {sobram.length > 0 && (
+        <div className={cn("space-y-2", marcadas.length === 0 && "mt-auto")}>
+          <p className="text-sm text-muted-foreground">Você conta como presente. Só toque se faltar:</p>
+          <div className="flex flex-wrap gap-2">
+            {sobram.map((b) => (
+              <Button
+                key={b.rotulo}
+                type="button"
+                variant="outline"
+                className="h-11 rounded-full"
+                disabled={enviando}
+                onClick={() => tocar(() => onMarcar(hoje, b.aulas))}
+              >
+                {b.rotulo}
+              </Button>
+            ))}
           </div>
-        ) : (
-          <div className="mt-auto space-y-2">
-            <p className="text-sm text-muted-foreground">Você conta como presente. Só toque se faltar:</p>
-            <div className="flex flex-wrap gap-2">
-              {botoesDeFalta(aulas).map((b) => (
-                <Button key={b.rotulo} type="button" variant="outline" className="h-11 rounded-full" onClick={() => onMarcar(hoje, b.aulas)}>
-                  {b.rotulo}
-                </Button>
-              ))}
-            </div>
-          </div>
-        ))}
+        </div>
+      )}
     </section>
   );
 };

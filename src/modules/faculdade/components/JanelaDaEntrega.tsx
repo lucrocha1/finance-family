@@ -1,14 +1,17 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { SegmentedControl } from "@/components/base/SegmentedControl";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useEnvioUnico } from "../hooks/useEnvioUnico";
 import type { AlvoDaEntrega, DadosDaEntrega } from "../hooks/useSemestre";
 import { lerDecimal, pesoSomado } from "../lib/medias";
+import { dataInteira } from "../lib/montar";
 import { LIMITES, numeroComVirgula, problemaDoPeso } from "../lib/tela";
 import type { Avaliacao, Entrega, Materia, TipoDeAvaliacao } from "../lib/tipos";
+import { Janela } from "./Janela";
 
 // O título de uma tarefa vai até 200; o nome de uma avaliação, até 120 (LIMITES.nome).
 const NOME_SEM_NOTA = 200;
@@ -28,7 +31,7 @@ type Props = {
 const campo = "h-11 text-sm text-foreground";
 
 // Só existe com a janela aberta: cada abertura recomeça de `inicial`, e uma releitura no meio não apaga o digitado.
-const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFechar, mexeu }: Omit<Props, "aberta"> & { mexeu: () => void }) => {
+const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFechar }: Omit<Props, "aberta">) => {
   const { avaliacao, tarefa } = inicial;
   const editando = !!(avaliacao || tarefa);
   const [courseId, setCourseId] = useState(
@@ -54,6 +57,8 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
 
   const outros = pesoSomado(avaliacoes.filter((a) => a.course_id === courseId && a.id !== avaliacao?.id));
   const erro =
+    // O ano ainda sendo digitado ("0027") o banco recusaria.
+    (data && !dataInteira(data) ? "Confira a data." : null) ??
     (comNota && nome.trim().length > LIMITES.nome ? `O nome pode ter até ${LIMITES.nome} letras quando vale nota.` : null) ??
     (comNota && peso.trim() ? problemaDoPeso(peso, outros) : null);
   const falta = !courseId
@@ -66,32 +71,25 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
           ? "Diga a data."
           : null;
 
-  const [enviando, setEnviando] = useState(false);
-  const enviandoRef = useRef(false);
-  const salvar = async () => {
-    if (falta || erro || enviandoRef.current) return;
-    enviandoRef.current = true;
-    setEnviando(true);
-    try {
+  const { enviando, enviar } = useEnvioUnico();
+  const salvar = () => {
+    if (falta || erro) return;
+    void enviar(async () => {
       const salvou = await onSalvar(
         { courseId, nome: nome.trim(), data: data || null, nota: comNota ? { tipo, peso: lerDecimal(peso)! } : null },
         avaliacao ? { avaliacaoId: avaliacao.id } : tarefa ? { tarefaId: tarefa.id } : {},
       );
       if (salvou) onFechar();
-    } finally {
-      enviandoRef.current = false;
-      setEnviando(false);
-    }
+      return salvou;
+    });
   };
 
   return (
     <form
       className="space-y-3"
-      onChange={mexeu}
-      onClick={(e) => (e.target as Element).closest("button") && mexeu()}
       onSubmit={(e) => {
         e.preventDefault();
-        void salvar();
+        salvar();
       }}
     >
       <label className="block space-y-1 text-xs text-muted-foreground">
@@ -167,23 +165,13 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
   );
 };
 
-export const JanelaDaEntrega = ({ aberta, onFechar, ...props }: Props) => {
-  // Um toque fora não fecha a janela com algo digitado; fechar é pelo X, Cancelar ou Esc.
-  const mexido = useRef(false);
-  if (!aberta) mexido.current = false;
-  const editando = !!(props.inicial.avaliacao || props.inicial.tarefa);
-  return (
-    <Dialog open={aberta} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent
-        onInteractOutside={(e) => mexido.current && e.preventDefault()}
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-md [&>*]:min-w-0 [&>button]:right-2 [&>button]:top-2 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center"
-      >
-        <DialogHeader>
-          <DialogTitle>{editando ? "Editar prova ou entrega" : "Nova prova ou entrega"}</DialogTitle>
-          <DialogDescription className="sr-only">Matéria, nome, data e, se vale nota, o tipo e o peso.</DialogDescription>
-        </DialogHeader>
-        <Corpo {...props} onFechar={onFechar} mexeu={() => (mexido.current = true)} />
-      </DialogContent>
-    </Dialog>
-  );
-};
+export const JanelaDaEntrega = ({ aberta, onFechar, ...props }: Props) => (
+  <Janela
+    aberta={aberta}
+    titulo={props.inicial.avaliacao || props.inicial.tarefa ? "Editar prova ou entrega" : "Nova prova ou entrega"}
+    descricao="Matéria, nome, data e, se vale nota, o tipo e o peso."
+    onFechar={onFechar}
+  >
+    <Corpo {...props} onFechar={onFechar} />
+  </Janela>
+);
