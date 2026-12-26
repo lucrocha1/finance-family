@@ -196,6 +196,15 @@ describe("começar o semestre", () => {
     expect(await codigo(comecar({}, MATERIAS, OUTRO)), "o número é de cada usuário").toBe("passou");
   });
 
+  it("matérias que não vêm em lista são recusadas; lista vazia vale", async () => {
+    for (const ruim of [null, "null", "{}", '"x"']) {
+      expect(await codigo(rodar("select public.college_start_term($1::jsonb, $2::jsonb)", [JSON.stringify(TERMO), ruim])), String(ruim)).toBe("23514");
+    }
+    expect(await contar("college_terms")).toBe(0);
+    expect(await codigo(comecar({}, []))).toBe("passou");
+    expect([await contar("college_terms"), await contar("college_courses"), await contar("projects")]).toEqual([1, 0, 1]);
+  });
+
   it("código e turma em branco ficam nulos, e espaço na ponta do nome sai", async () => {
     await comecar({ name: " 1º semestre " }, [materia({ code: "", class_code: " ", name: " Extra ", short_name: " Extra " })]);
     expect((await rodar("select code, class_code, name, short_name from public.college_courses"))).toEqual([
@@ -436,6 +445,32 @@ describe("salvar uma avaliação", () => {
     await apagar("projects", projetoId);
     expect(await salvar({ curso, data: "2027-04-14" })).toMatchObject({ due_date: "2027-04-14", task_id: null });
     expect(await contar("projects")).toBe(0);
+  });
+
+  it("matéria trancada nunca ganha tarefa nova, mesmo com entregável; a que já existe acompanha", async () => {
+    const p1 = await salvar({ curso, nome: "P1", data: "2027-04-14" });
+    const semData = await salvar({ curso, nome: "Listas" });
+    await mudar("college_courses", curso, { result: "trancada" });
+
+    expect(await salvar({ curso, nome: "P2", data: "2027-06-30" }), "nova").toMatchObject({ due_date: "2027-06-30", task_id: null });
+    expect(await salvar({ id: semData.id, curso, nome: "Listas", data: "2027-05-05" }), "ganhou data").toMatchObject({ due_date: "2027-05-05", task_id: null });
+    await ligar(termo);
+    expect((await aMateria()).deliverable_id).toBe(entregavel);
+    expect((await tarefas()).map((t) => t.id)).toEqual([p1.task_id]);
+
+    await salvar({ id: p1.id, curso, nome: "Prova 1", data: "2027-04-28" });
+    expect(await tarefas()).toEqual([expect.objectContaining({ id: p1.task_id, title: "Prova 1", due_date: "2027-04-28" })]);
+  });
+
+  it("na edição a matéria não muda: recusa, e a avaliação e a tarefa ficam como estavam", async () => {
+    const p1 = await salvar({ curso, data: "2027-04-14" });
+    const antes = [await avaliacao(p1.id), await tarefas()];
+    const outra = (await aMateria("Matemática")).id;
+    await expect(salvar({ id: p1.id, curso: outra, nome: "Prova 1", peso: 50, data: "2027-04-28" })).rejects.toMatchObject({
+      code: "23514",
+      message: "A matéria de uma avaliação não muda.",
+    });
+    expect([await avaliacao(p1.id), await tarefas()]).toEqual(antes);
   });
 
   it("matéria ou avaliação que não existe, ou de outro, é recusada", async () => {
@@ -683,6 +718,7 @@ describe("checagens", () => {
     for (const ruim of [
       { name: "" }, { name: "N".repeat(121) }, { short_name: "" }, { short_name: "N".repeat(41) }, { short_name: "Direito " },
       { code: "C".repeat(13) }, { class_code: "C".repeat(11) }, { professor: "P".repeat(81) }, { room: "S".repeat(81) },
+      { code: "" }, { class_code: "" }, { professor: "" }, { room: "" },
       { kind: "optativa" }, { result: "passou" }, { class_credits: -1 }, { class_credits: 21 }, { work_credits: 21 },
       { absence_limit: -1 }, { final_grade: 10.1 }, { final_grade: -1 },
       { slots: {} }, { slots: '"19:30"' }, { slots: blocos(11) }, { slots: [1] },
@@ -697,6 +733,7 @@ describe("checagens", () => {
       expect(await codigo(inserir("college_courses", { ...materia(), term_id, ...ruim })), JSON.stringify(ruim).slice(0, 80)).toBe("23514");
     }
     for (const bom of [
+      { code: "C", class_code: "T", professor: "P", room: "S" }, { code: null, class_code: null, professor: null, room: null },
       { slots: blocos(10), class_credits: 0, work_credits: 20, code: "C".repeat(12), class_code: "T".repeat(10), absence_limit: 0 },
       { slots: [bloco(7, "19:30", "21:30")], class_credits: 20, professor: "Prof. Exemplo", room: "S".repeat(80), final_grade: 10 },
       { links: [{ label: "e-Disciplinas", url: "https://exemplo.com" }, { label: "Site", url: "HTTP://exemplo.com" }], result: "trancada" },
@@ -766,8 +803,9 @@ describe("quem vê o quê", () => {
     expect(await codigo(inserir("college_courses", { ...materia(), term_id: dele.termo, ...doOutro }))).toBe("42501");
     expect(await codigo(inserir("college_absences", { course_id: dele.curso, day: "2027-05-05", starts_at: "19:30", ...doOutro }))).toBe("42501");
     expect(await codigo(inserir("college_assessments", { course_id: dele.curso, name: "P2", kind: "prova", weight: 10, ...doOutro }))).toBe("42501");
-    for (const [t, id] of [["college_terms", meus.termo], ["college_courses", meus.curso], ["college_assessments", meus.avaliacao]]) {
-      expect(await codigo(mudar(t, id, doOutro)), t).not.toBe("passou");
+    // A política barra antes de a chave estrangeira ser conferida.
+    for (const t of TABELAS) {
+      expect(await codigo(rodar(`update public.${t} set user_id = $1 where user_id = $2`, [OUTRO, EU])), t).toBe("42501");
     }
   });
 
@@ -851,11 +889,11 @@ describe("a migration", () => {
     expect(await retrato()).toEqual(antes);
   });
 
-  // O Supabase está deixando de dar permissão sozinho às tabelas novas, e o app de hoje segue em cima dela.
+  // O Supabase está deixando de dar permissão sozinho às tabelas e funções novas, e o app de hoje segue em cima dela.
   it("entra por cima de dados gravados, num banco que não dá permissão automática", async () => {
     const outro = await bancoComSupabase(ANTES);
     try {
-      await outro.exec("create role anon nologin; grant usage on schema public to anon; alter default privileges in schema public revoke all on tables from authenticated;");
+      await outro.exec("create role anon nologin; grant usage on schema public to anon; alter default privileges in schema public revoke all on tables from authenticated; alter default privileges revoke execute on functions from public;");
       await outro.query("insert into auth.users (id) values ($1)", [EU]);
       const como = <T = Linha>(sql: string, v: unknown[] = []) => comoUsuario(outro, EU, async (tx) => (await tx.query<T>(sql, v)).rows);
       await como("insert into public.notes (kind, title) values ('nota', 'Antiga')");

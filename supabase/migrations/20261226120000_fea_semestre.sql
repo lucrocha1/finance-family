@@ -115,16 +115,16 @@ create table public.college_courses (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   term_id uuid not null,
-  code text check (char_length(code) <= 12),
+  code text check (char_length(code) between 1 and 12),
   name text not null check (char_length(name) between 1 and 120 and name = btrim(name)),
   short_name text not null check (char_length(short_name) between 1 and 40 and short_name = btrim(short_name)),
   kind text not null check (kind in ('obrigatoria','eletiva','livre','extra')),
   class_credits int not null default 0 check (class_credits between 0 and 20),
   work_credits int not null default 0 check (work_credits between 0 and 20),
-  class_code text check (char_length(class_code) <= 10),
+  class_code text check (char_length(class_code) between 1 and 10),
   slots jsonb not null default '[]'::jsonb check (public.college_slots_valid(slots)),
-  professor text check (char_length(professor) <= 80),
-  room text check (char_length(room) <= 80),
+  professor text check (char_length(professor) between 1 and 80),
+  room text check (char_length(room) between 1 and 80),
   links jsonb not null default '[]'::jsonb check (public.college_links_valid(links)),
   absence_limit int check (absence_limit >= 0),
   deliverable_id uuid references public.deliverables (id) on delete set null,
@@ -326,8 +326,8 @@ begin
   end if;
 end $$;
 
--- A tarefa de uma avaliação com data, no entregável da matéria (sem entregável, não cria). Com nota, já
--- nasce feita, para não aparecer como pendente.
+-- A tarefa de uma avaliação com data, no entregável da matéria. Matéria trancada ou sem entregável não ganha
+-- tarefa. Com nota, já nasce feita, para não aparecer como pendente.
 create function public._college_add_task(p_assessment_id uuid) returns void
 language plpgsql set search_path = public as $$
 declare
@@ -338,7 +338,7 @@ begin
     from public.college_assessments a
     join public.college_courses c on c.id = a.course_id
     join public.deliverables d on d.id = c.deliverable_id
-   where a.id = p_assessment_id and a.task_id is null and a.due_date is not null
+   where a.id = p_assessment_id and a.task_id is null and a.due_date is not null and c.result <> 'trancada'
   returning id into v_id;
   if v_id is not null then
     update public.college_assessments set task_id = v_id where id = p_assessment_id;
@@ -410,6 +410,11 @@ language plpgsql set search_path = public as $$
 declare
   v_term_id uuid;
 begin
+  -- Nulo passaria calado, como um semestre sem matérias.
+  if jsonb_typeof(p_courses) is distinct from 'array' then
+    raise exception 'As matérias têm que vir numa lista.' using errcode = '23514';
+  end if;
+
   insert into public.college_terms (number, name, starts_on, ends_on, days_off)
   values ((p_term ->> 'number')::int, btrim(p_term ->> 'name'), (p_term ->> 'starts_on')::date,
           (p_term ->> 'ends_on')::date, coalesce(p_term -> 'days_off', '[]'::jsonb))
@@ -428,9 +433,10 @@ begin
 end $$;
 
 -- Cria (p_id nulo) ou edita o que vale nota, junto com a tarefa. Devolve a avaliação como ficou.
--- Na criação, p_task_id aproveita uma tarefa do entregável da matéria, que fica com o nome e a data daqui; na
--- edição ele não vale. A tarefa nasce quando a avaliação ganha uma data, então editar só o peso não recria uma
--- que ele apagou. O projeto e o entregável de uma tarefa que já existe nunca mudam aqui.
+-- Na criação, p_task_id aproveita uma tarefa do entregável da matéria, que fica com o nome e a data daqui. Na
+-- edição ele não vale, e a matéria não muda (a tarefa ficaria no entregável da antiga). A tarefa nasce quando a
+-- avaliação ganha uma data, então editar só o peso não recria uma que ele apagou. O projeto e o entregável de
+-- uma tarefa que já existe nunca mudam aqui.
 create function public.college_save_assessment(
   p_id uuid, p_course_id uuid, p_name text, p_kind text, p_weight numeric, p_due_date date, p_task_id uuid)
 returns public.college_assessments
@@ -465,8 +471,11 @@ begin
     if not found then
       raise exception 'Avaliação não encontrada.' using errcode = 'P0002';
     end if;
+    if v_antes.course_id <> p_course_id then
+      raise exception 'A matéria de uma avaliação não muda.' using errcode = '23514';
+    end if;
     update public.college_assessments
-       set course_id = p_course_id, name = btrim(p_name), kind = p_kind, weight = p_weight, due_date = p_due_date
+       set name = btrim(p_name), kind = p_kind, weight = p_weight, due_date = p_due_date
      where id = p_id
     returning * into v_row;
     update public.tasks set due_date = v_row.due_date
@@ -588,6 +597,10 @@ create trigger trg_tasks_copy_due_to_college after update of due_date on public.
   execute function public.tasks_copy_due_to_college();
 
 -- ---------- Quem pode chamar ----------
+-- Os validadores rodam nas checagens das tabelas, com os direitos de quem grava.
+grant execute on function public.college_slots_valid(jsonb) to authenticated;
+grant execute on function public.college_days_off_valid(jsonb) to authenticated;
+grant execute on function public.college_links_valid(jsonb) to authenticated;
 revoke execute on function public._college_add_deliverable(uuid) from public, anon;
 grant execute on function public._college_add_deliverable(uuid) to authenticated;
 revoke execute on function public._college_add_task(uuid) from public, anon;
