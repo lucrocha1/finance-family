@@ -2,6 +2,10 @@ import type { Fonte, Status, TipoDePagina } from "./tipos";
 
 export const TIPO_LABEL: Record<TipoDePagina, string> = { nota: "Nota", conteudo: "Conteúdo", livro: "Livro", frase: "Frase" };
 
+/** Os pontos do Second Brain: as páginas e a matéria da faculdade, que não é página. */
+export type TipoDeNo = TipoDePagina | "materia";
+export const NO_LABEL: Record<TipoDeNo, string> = { ...TIPO_LABEL, materia: "Matéria" };
+
 export const FONTE_LABEL: Record<Fonte, string> = {
   curso: "Curso",
   video: "Vídeo",
@@ -64,4 +68,9 @@ export function tipoDoEndereco(pathname: string): TipoDePagina {
 
 export function caminhoDaPagina(p: { id: string; kind: TipoDePagina }): string {
   return `${TELA_DO_TIPO[p.kind].path}/${p.id}`;
+}
+
+/** A matéria abre na tela dela, na FEA USP. */
+export function caminhoDoNo(no: { id: string; kind: TipoDeNo }): string {
+  return no.kind === "materia" ? `/fea/materias/${no.id}` : caminhoDaPagina({ id: no.id, kind: no.kind });
 }

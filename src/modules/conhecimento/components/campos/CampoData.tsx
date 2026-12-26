@@ -8,7 +8,8 @@ type Props = {
   rotulo: string;
   /** "AAAA-MM-DD", como no banco. */
   valor: string | null;
-  max: string;
+  max?: string;
+  className?: string;
   /** Por que a data não vale, ou nulo. */
   validar(dia: string): string | null;
   onGravar(valor: string | null): Promise<boolean>;
@@ -19,7 +20,7 @@ type Props = {
 // Digitar o ano passa por 0002, 0020 e 0202, que o navegador já entrega como datas inteiras.
 const ANO_PELA_METADE = /^0/;
 
-export function CampoData({ rotulo, valor, max, validar, onGravar, outro }: Props) {
+export function CampoData({ rotulo, valor, max, className, validar, onGravar, outro }: Props) {
   const { campo, erro, idDoErro } = useEdicaoNoLugar<string>({
     valor,
     ler: (el) => {
@@ -38,7 +39,7 @@ export function CampoData({ rotulo, valor, max, validar, onGravar, outro }: Prop
         aria-label={rotulo}
         max={max}
         {...campo}
-        className={cn(CAMPO, "w-auto border-0 py-0 tabular-nums focus-visible:ring-offset-0 md:text-[13px]", !campo.value && "text-faint")}
+        className={cn(CAMPO, "w-auto border-0 py-0 tabular-nums focus-visible:ring-offset-0 md:text-[13px]", !campo.value && "text-faint", className)}
       />
       <ErroDoCampo id={idDoErro} erro={erro} />
     </>

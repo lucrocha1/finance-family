@@ -49,7 +49,7 @@ declare const EditorDeTexto_: typeof EditorDeTexto;
 const pagina = (over: Partial<Pagina>): Pagina => ({
   id: "p", kind: "nota", title: "Página", subject_id: null, tags: [], cover: null, source: null, status: null,
   url: null, author: null, quote: null, place: null, source_note_id: null, started_on: null, finished_on: null, pages: null, rating: null,
-  completed_at: null, created_at: "2026-12-01T10:00:00", updated_at: "2026-12-01T10:00:00", ...over,
+  college_course_id: null, class_day: null, completed_at: null, created_at: "2026-12-01T10:00:00", updated_at: "2026-12-01T10:00:00", ...over,
 });
 const frase = (over: Partial<Pagina>) => pagina({ kind: "frase", ...over });
 

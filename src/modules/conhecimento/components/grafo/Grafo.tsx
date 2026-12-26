@@ -11,9 +11,8 @@ import {
   type PointerEvent,
 } from "react";
 import { cn } from "@/lib/utils";
-import { TIPO_LABEL } from "../../lib/nomes";
+import { NO_LABEL, type TipoDeNo } from "../../lib/nomes";
 import type { No, Rede } from "../../lib/rede";
-import type { TipoDePagina } from "../../lib/tipos";
 import { LUGARES, escolherNomes, type Nome, type PontoComNome } from "./nomes";
 import { criarSimulacao, raioDoPonto, type Simulacao } from "./simulacao";
 
@@ -74,7 +73,7 @@ const ANEL = 4;
 const limitar = (k: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k));
 const tituloCurto = (t: string) => (t.length > TITULO_CURTO ? `${t.slice(0, TITULO_CURTO).trimEnd()}…` : t);
 const rotuloAcessivel = (no: No) =>
-  `${no.title}, ${TIPO_LABEL[no.kind]}, ${no.ligacoes} ${no.ligacoes === 1 ? "ligação" : "ligações"}`;
+  `${no.title}, ${NO_LABEL[no.kind]}, ${no.ligacoes} ${no.ligacoes === 1 ? "ligação" : "ligações"}`;
 const movimentoReduzido = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const bordaDoPonto = (no: No, selecionado: boolean) => raioDoPonto(no) + (selecionado ? ANEL : 0);
@@ -638,16 +637,21 @@ class MotorDoGrafo implements AcoesDoPonto {
   }
 }
 
-const TOM_DO_PONTO: Record<TipoDePagina, string> = {
+const TOM_DO_PONTO: Record<TipoDeNo, string> = {
   nota: "text-muted-foreground",
   conteudo: "text-foreground/70",
   livro: "text-foreground/70",
   frase: "text-muted-foreground",
+  materia: "text-muted-foreground",
 };
 
-/** Nota é círculo, conteúdo é quadrado, livro é retângulo em pé e frase é losango. */
-function Forma({ kind, r }: { kind: TipoDePagina; r: number }) {
+/** Nota é círculo, conteúdo é quadrado, livro é retângulo em pé, frase é losango e matéria é hexágono. */
+function Forma({ kind, r }: { kind: TipoDeNo; r: number }) {
   if (kind === "nota") return <circle data-forma={kind} r={r} fill="currentColor" />;
+  if (kind === "materia") {
+    const vertices = [0, 1, 2, 3, 4, 5].map((i) => `${(r * Math.cos((i * Math.PI) / 3)).toFixed(2)},${(r * Math.sin((i * Math.PI) / 3)).toFixed(2)}`);
+    return <polygon data-forma={kind} points={vertices.join(" ")} fill="currentColor" />;
+  }
   const largura = r * (kind === "conteudo" ? 1.8 : kind === "livro" ? 1.5 : 1.6);
   const altura = kind === "livro" ? r * 2.2 : largura;
   return (

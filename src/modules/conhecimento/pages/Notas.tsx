@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { usePreferencia } from "@/hooks/usePreferencia";
 import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
 import { useAssuntos } from "../hooks/useAssuntos";
+import { useMaterias } from "../hooks/useMaterias";
 import { usePaginas } from "../hooks/usePaginas";
 import { caminhoDaPagina, TIPO_LABEL } from "../lib/nomes";
 import { montarRede } from "../lib/rede";
@@ -23,6 +24,9 @@ import type { Pagina } from "../lib/tipos";
 
 type Vista = "notas" | "tudo";
 const TODOS = "todos";
+const SEM_MATERIA = "sem";
+// No celular a opção tem o tamanho de um toque.
+const OPCAO = "min-h-11 md:min-h-0";
 const ESPERA_DA_BUSCA_MS = 250;
 
 function quandoMudou(iso: string): string {
@@ -37,11 +41,13 @@ const NotasPage = () => {
   const navigate = useNavigate();
   const { paginas, links, loading, erro, criar, buscar, recarregar } = usePaginas();
   const { assuntos } = useAssuntos();
+  const { materias } = useMaterias();
   const [vistaSalva, salvarVista] = usePreferencia<string>("flow.conhecimento.notas.vista", "notas");
   const vista: Vista = vistaSalva === "tudo" ? "tudo" : "notas";
   const [busca, setBusca] = useState("");
   const [assunto, setAssunto] = useState(TODOS);
   const [tag, setTag] = useState(TODOS);
+  const [materia, setMateria] = useState(TODOS);
   const [achados, setAchados] = useState<{ q: string; itens: { id: string; trecho: string }[] } | null>(null);
   const [criando, setCriando] = useState(false);
   const emVoo = useRef(false);
@@ -73,7 +79,12 @@ const NotasPage = () => {
   const tagsDisponiveis = useMemo(() => [...new Set(daVista.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, "pt-BR")), [daVista]);
   const nomeDoAssunto = useMemo(() => new Map(assuntos.map((a) => [a.id, a.name])), [assuntos]);
 
-  const passaNosFiltros = (p: Pagina) => (assunto === TODOS || p.subject_id === assunto) && (tag === TODOS || p.tags.includes(tag));
+  const nomeDaMateria = useMemo(() => new Map(materias.map((m) => [m.id, m.short_name])), [materias]);
+
+  const passaNaMateria = (p: Pagina) =>
+    materia === TODOS || (materia === SEM_MATERIA ? !p.college_course_id : p.college_course_id === materia);
+  const passaNosFiltros = (p: Pagina) =>
+    (assunto === TODOS || p.subject_id === assunto) && (tag === TODOS || p.tags.includes(tag)) && passaNaMateria(p);
   const ordenadas = useMemo(() => [...daVista].sort((a, b) => b.updated_at.localeCompare(a.updated_at)), [daVista]);
 
   const trechos = new Map<string, string>();
@@ -176,6 +187,26 @@ const NotasPage = () => {
               ))}
             </SelectContent>
           </Select>
+          {materias.length > 0 && (
+            <Select value={materia} onValueChange={setMateria}>
+              <SelectTrigger aria-label="Matéria" className="h-11 w-48 rounded-full md:h-10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TODOS} className={OPCAO}>
+                  Todas as matérias
+                </SelectItem>
+                <SelectItem value={SEM_MATERIA} className={OPCAO}>
+                  Sem matéria
+                </SelectItem>
+                {materias.map((m) => (
+                  <SelectItem key={m.id} value={m.id} className={OPCAO}>
+                    {m.short_name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </PageHeader>
 
@@ -195,7 +226,8 @@ const NotasPage = () => {
           {linhas.map((p) => {
             const n = ligacoes.get(p.id) ?? 0;
             const assuntoDaLinha = p.subject_id ? nomeDoAssunto.get(p.subject_id) : undefined;
-            const meta = [assuntoDaLinha, ...p.tags].filter(Boolean).join(" · ");
+            const materiaDaLinha = p.college_course_id ? nomeDaMateria.get(p.college_course_id) : undefined;
+            const meta = [materiaDaLinha, assuntoDaLinha, ...p.tags].filter(Boolean).join(" · ");
             return (
               <li key={p.id}>
                 <button

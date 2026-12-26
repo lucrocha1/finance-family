@@ -7,10 +7,11 @@ import { rotuloDoLugar } from "../lib/frases";
 import { MAX_AUTOR, MAX_LUGAR, MAX_PAGINAS } from "../lib/limites";
 import { erroNasDatas } from "../lib/livros";
 import { FONTE_LABEL, FONTES, STATUS, statusLabel } from "../lib/nomes";
-import type { Assunto, CamposDaPagina as Campos, Fonte, Pagina, Status } from "../lib/tipos";
+import type { Assunto, CamposDaPagina as Campos, Fonte, MateriaResumo, Pagina, Status } from "../lib/tipos";
 import { CampoAssunto } from "./campos/CampoAssunto";
 import { CampoData } from "./campos/CampoData";
 import { CampoLink } from "./campos/CampoLink";
+import { CampoMateria } from "./campos/CampoMateria";
 import { CampoNumero } from "./campos/CampoNumero";
 import { CampoOrigem } from "./campos/CampoOrigem";
 import { CampoStatus } from "./campos/CampoStatus";
@@ -28,6 +29,8 @@ type Props = {
   /** O nome da frase, que nas outras páginas é o título grande. */
   nome?: ReactNode;
   assuntos: Assunto[];
+  /** As da faculdade; sem nenhuma, o campo não existe. */
+  materias: MateriaResumo[];
   onCriarAssunto(nome: string): Promise<Assunto | null>;
   onAtualizar(campos: Partial<Campos>): Promise<boolean>;
 };
@@ -121,7 +124,7 @@ function CamposDaFrase({ pagina, paginas, nome, onAtualizar }: Pick<Props, "pagi
 // Os campos do topo da página, editáveis no lugar como no Notion (desenho, "A página" › Campos):
 // na nota, Assunto, Autor e Tags; no conteúdo, também Fonte, Status e Link; no livro, os dele, e o autor fica
 // embaixo do título (CabecalhoDoLivro); na frase, os dela. Criado em é só leitura.
-export function CamposDaPagina({ pagina, paginas, nome, assuntos, onCriarAssunto, onAtualizar }: Props) {
+export function CamposDaPagina({ pagina, paginas, nome, assuntos, materias, onCriarAssunto, onAtualizar }: Props) {
   const conteudo = pagina.kind === "conteudo";
   return (
     <div role="group" aria-label="Campos da página" className="flex flex-col gap-0.5">
@@ -135,6 +138,27 @@ export function CamposDaPagina({ pagina, paginas, nome, assuntos, onCriarAssunto
           onCriar={onCriarAssunto}
         />
       </Linha>
+      {materias.length > 0 && pagina.kind !== "frase" && (
+        <Linha rotulo="Matéria">
+          <CampoMateria
+            valor={pagina.college_course_id}
+            materias={materias}
+            // Sem matéria não há aula: o banco guardaria o dia, escondido.
+            onEscolher={(id) => void onAtualizar(id ? { college_course_id: id } : { college_course_id: null, class_day: null })}
+          />
+        </Linha>
+      )}
+      {pagina.kind === "nota" && materias.some((m) => m.id === pagina.college_course_id) && (
+        <Linha rotulo="Aula de">
+          <CampoData
+            rotulo="Aula de"
+            valor={pagina.class_day}
+            className="h-11 md:h-7"
+            validar={() => null}
+            onGravar={(class_day) => onAtualizar({ class_day })}
+          />
+        </Linha>
+      )}
       {(conteudo || pagina.kind === "nota") && (
         <Linha rotulo="Autor">
           <CampoTexto rotulo="Autor" valor={pagina.author} max={MAX_AUTOR} onGravar={(author) => onAtualizar({ author })} />

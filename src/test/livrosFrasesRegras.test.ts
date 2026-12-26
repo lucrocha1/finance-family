@@ -27,7 +27,7 @@ import type { Pagina } from "@/modules/conhecimento/lib/tipos";
 const pagina = (id: string, extra: Partial<Pagina> = {}): Pagina => ({
   id, kind: "nota", title: id, subject_id: null, tags: [], cover: null, source: null, status: null, url: null,
   author: null, quote: null, place: null, source_note_id: null, started_on: null, finished_on: null, pages: null, rating: null,
-  completed_at: null, created_at: "2026-12-01T12:00:00Z", updated_at: "2026-12-01T12:00:00Z", ...extra,
+  college_course_id: null, class_day: null, completed_at: null, created_at: "2026-12-01T12:00:00Z", updated_at: "2026-12-01T12:00:00Z", ...extra,
 });
 const frase = (id: string, extra: Partial<Pagina> = {}) => pagina(id, { kind: "frase", quote: id, ...extra });
 const livro = (id: string, extra: Partial<Pagina> = {}) => pagina(id, { kind: "livro", status: "quero", ...extra });

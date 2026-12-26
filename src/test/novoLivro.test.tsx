@@ -26,7 +26,7 @@ const ARQUIVO = new File(["x"], "capa-7", { type: "image/jpeg" });
 const pagina = (extra: Partial<Pagina>): Pagina => ({
   id: "n1", kind: "livro", title: "Livro", subject_id: null, tags: [], cover: null, source: null, status: "quero", url: null,
   author: null, quote: null, place: null, source_note_id: null, started_on: null, finished_on: null, pages: null, rating: null,
-  completed_at: null, created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z", ...extra,
+  college_course_id: null, class_day: null, completed_at: null, created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z", ...extra,
 });
 
 const criar = vi.fn<(n: NovaPagina) => Promise<Pagina | null>>();

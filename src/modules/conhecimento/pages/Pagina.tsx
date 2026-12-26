@@ -37,12 +37,13 @@ import { EditorDeTexto, type ComandosDoEditor } from "../editor/EditorDeTexto";
 import { useArquivos } from "../hooks/useArquivos";
 import { useAssuntos } from "../hooks/useAssuntos";
 import { useCitacoes } from "../hooks/useCitacoes";
+import { useMaterias } from "../hooks/useMaterias";
 import { usePagina, type EstadoDaGravacao } from "../hooks/usePagina";
 import { usePaginas } from "../hooks/usePaginas";
 import { ehArquivo } from "../lib/arquivos";
 import { novaFrase, type DadosDaFrase } from "../lib/frases";
 import { erroNoTitulo, extrairLinks, normalizarTitulo } from "../lib/links";
-import { caminhoDaPagina, TELA_DO_TIPO, tipoDoEndereco } from "../lib/nomes";
+import { caminhoDaPagina, caminhoDoNo, TELA_DO_TIPO, tipoDoEndereco, type TipoDeNo } from "../lib/nomes";
 import { contarCitacoes, ligacoesDe, linksSemDestino, montarRede, vizinhanca } from "../lib/rede";
 import { titulosDoTexto } from "../lib/textos";
 import type { Pagina, PaginaResumo, TipoDePagina } from "../lib/tipos";
@@ -108,6 +109,7 @@ const PaginaPage = () => {
     paginas, links, loading: carregandoPaginas, erro: erroNasPaginas, criar, previa, recarregar: recarregarPaginas,
   } = usePaginas();
   const { assuntos, criar: criarAssunto } = useAssuntos();
+  const { materias } = useMaterias();
   const { urlDe, enviar, apagar } = useArquivos();
   const citacoes = useCitacoes(pagina ? { id: pagina.id, title: pagina.title } : null);
   const comandos = useRef<ComandosDoEditor>(null);
@@ -122,6 +124,7 @@ const PaginaPage = () => {
   const titulo = pagina?.title ?? "";
   const kind = pagina?.kind ?? null;
   const origemDaFrase = pagina?.source_note_id ?? null;
+  const materiaDaPagina = pagina?.college_course_id ?? null;
   const texto = pagina?.content ?? "";
   const paginaNaTela = useRef(pid);
   paginaNaTela.current = pid;
@@ -154,8 +157,9 @@ const PaginaPage = () => {
   // Só com o que liga as páginas: mudar outro campo (o autor, a nota) também não mexe no grafo.
   const rede = useMemo(() => {
     if (pid === null || kind === null) return montarRede([], []);
-    return montarRede(comEsta<PaginaResumo>(paginas, { id: pid, title: titulo, kind, source_note_id: origemDaFrase }), linksDaTela);
-  }, [paginas, linksDaTela, pid, titulo, kind, origemDaFrase]);
+    const esta = { id: pid, title: titulo, kind, source_note_id: origemDaFrase, college_course_id: materiaDaPagina };
+    return montarRede(comEsta<PaginaResumo>(paginas, esta), linksDaTela, materias);
+  }, [paginas, linksDaTela, pid, titulo, kind, origemDaFrase, materiaDaPagina, materias]);
   const citacoesPorTitulo = useMemo(() => contarCitacoes(linksDaTela), [linksDaTela]);
   const grafoLocal = useMemo(() => (pid === null ? rede : vizinhanca(rede, pid, 1)), [rede, pid]);
   const ligaPara = useMemo(() => {
@@ -192,7 +196,7 @@ const PaginaPage = () => {
     void recarregarPaginas();
   }, [id, recarregarPaginas]);
 
-  const abrirPagina = useCallback((p: { id: string; kind: TipoDePagina }) => navigate(caminhoDaPagina(p)), [navigate]);
+  const abrirPagina = useCallback((p: { id: string; kind: TipoDeNo }) => navigate(caminhoDoNo(p)), [navigate]);
 
   // Um link do texto: abre a página com esse título; sem ela, cria a nota e abre (chamada 6). Só com a
   // lista lida: antes dela, toda página pareceria não existir (e criar daria nome repetido).
@@ -360,6 +364,7 @@ const PaginaPage = () => {
       paginas={todas}
       nome={frase ? tituloDaPagina : undefined}
       assuntos={assuntos}
+      materias={materias}
       onCriarAssunto={criarAssunto}
       onAtualizar={atualizar}
     />

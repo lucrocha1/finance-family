@@ -1,12 +1,12 @@
 import { ArrowRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { TIPO_LABEL } from "../lib/nomes";
+import { NO_LABEL } from "../lib/nomes";
 import type { No } from "../lib/rede";
 import { FormaDoTipo } from "./FormaDoTipo";
 
 type Props = {
-  /** A página sob o mouse (prévia) ou a selecionada. */
+  /** A página (ou a matéria) sob o mouse (prévia) ou a selecionada. */
   no: No | null;
   /** `true` quando é só a prévia de quem está sob o mouse. */
   previa: boolean;
@@ -33,7 +33,7 @@ function Lista({ titulo, itens, onSelecionar }: { titulo: string; itens: No[]; o
         >
           <FormaDoTipo kind={n.kind} />
           <span className="min-w-0 flex-1 truncate">{n.title}</span>
-          <span className="text-[11px] text-muted-foreground">{TIPO_LABEL[n.kind]}</span>
+          <span className="text-[11px] text-muted-foreground">{NO_LABEL[n.kind]}</span>
         </button>
       ))}
     </div>
@@ -49,7 +49,7 @@ export function LateralDoGrafo({ no, previa, trecho, ligaPara, citadoEm, onSelec
       ) : (
         <>
           <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-            <span className="font-medium uppercase tracking-wide">{TIPO_LABEL[no.kind]}</span>
+            <span className="font-medium uppercase tracking-wide">{NO_LABEL[no.kind]}</span>
             <span>{previa ? "prévia" : "selecionada"}</span>
           </div>
           <h2 className="text-lg font-semibold leading-snug text-foreground">{no.title}</h2>

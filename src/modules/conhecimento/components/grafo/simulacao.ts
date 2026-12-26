@@ -8,11 +8,11 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from "d3-force";
+import type { TipoDeNo } from "../../lib/nomes";
 import type { Rede } from "../../lib/rede";
-import type { TipoDePagina } from "../../lib/tipos";
 
 /** Um ponto da física: o objeto que o d3 move a cada passo (x e y sempre preenchidos). */
-export type Ponto = SimulationNodeDatum & { id: string; kind: TipoDePagina; ligacoes: number; x: number; y: number };
+export type Ponto = SimulationNodeDatum & { id: string; kind: TipoDeNo; ligacoes: number; x: number; y: number };
 type Ligacao = SimulationLinkDatum<Ponto>;
 type Posicao = { x: number; y: number };
 
@@ -38,10 +38,10 @@ export type OpcoesDaSimulacao = {
   inicio?: ReadonlyMap<string, Posicao>;
 };
 
-const RAIO_BASE: Record<TipoDePagina, number> = { nota: 3.5, conteudo: 4.5, livro: 4.5, frase: 3 };
+const RAIO_BASE: Record<TipoDeNo, number> = { nota: 3.5, conteudo: 4.5, livro: 4.5, frase: 3, materia: 4.5 };
 
 /** Raio do ponto: cresce com as ligações, até um teto, para os muito citados não cobrirem a rede. */
-export function raioDoPonto(no: { kind: TipoDePagina; ligacoes: number }): number {
+export function raioDoPonto(no: { kind: TipoDeNo; ligacoes: number }): number {
   const base = RAIO_BASE[no.kind];
   return base + Math.min(6, Math.sqrt(no.ligacoes) * 1.4);
 }
@@ -63,10 +63,10 @@ const CALMA = 0.1;
 // A colisão custa 2 a 3 ms por passo com 1.000 pontos; acima disto a repulsão já os separa.
 const COLISAO_ATE = 400;
 /** Conteúdo e livro: o que tem volume próprio e de onde uma frase pode vir. */
-const ehObra = (kind: TipoDePagina) => kind === "conteudo" || kind === "livro";
+const ehObra = (kind: TipoDeNo) => kind === "conteudo" || kind === "livro";
 
 // A aresta não diz se é a da origem: toda ligação de uma frase com uma obra é tratada como tal.
-function distanciaEntre(a: TipoDePagina, b: TipoDePagina): number {
+function distanciaEntre(a: TipoDeNo, b: TipoDeNo): number {
   if ((a === "frase" && ehObra(b)) || (b === "frase" && ehObra(a))) return DISTANCIA_DA_ORIGEM;
   return ehObra(a) || ehObra(b) ? DISTANCIA_OBRA : DISTANCIA_NOTA;
 }

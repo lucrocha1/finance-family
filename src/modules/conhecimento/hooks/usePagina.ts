@@ -562,7 +562,9 @@ function criarMotor(tela: Tela) {
     const antes = atual?.pagina?.kind;
     if (antes === "livro" || antes === "frase" || kind === "livro" || kind === "frase") return false;
     if (antes === kind) return true;
-    return gravarCampos(atual, kind === "conteudo" ? { kind, status: "quero" } : { kind, status: null, source: null });
+    if (kind !== "conteudo") return gravarCampos(atual, { kind, status: null, source: null });
+    // "Aula de" é só da nota: no conteúdo o dia ficaria guardado sem aparecer em lugar nenhum.
+    return gravarCampos(atual, { kind, status: "quero", ...(atual?.pagina?.class_day ? { class_day: null } : {}) });
   };
 
   const renomear = async (title: string): Promise<string | null> => {

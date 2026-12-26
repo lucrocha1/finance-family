@@ -14,9 +14,10 @@ import { FalhaAoCarregar } from "../components/FalhaAoCarregar";
 import { FormaDoTipo } from "../components/FormaDoTipo";
 import { Grafo, type ControlesDoGrafo } from "../components/grafo/Grafo";
 import { LateralDoGrafo } from "../components/LateralDoGrafo";
+import { useMaterias } from "../hooks/useMaterias";
 import { usePaginas } from "../hooks/usePaginas";
 import { filtrarPorTitulo } from "../lib/links";
-import { caminhoDaPagina } from "../lib/nomes";
+import { caminhoDaPagina, caminhoDoNo, type TipoDeNo } from "../lib/nomes";
 import { filtrarRede, ligacoesDe, montarRede, vizinhanca } from "../lib/rede";
 import type { TipoDePagina } from "../lib/tipos";
 
@@ -25,16 +26,17 @@ import type { TipoDePagina } from "../lib/tipos";
 // os livros e as frases, em 2026-12-22-flow-livros-frases-design.md.
 
 type Modo = "tudo" | "ao-redor";
-const TIPOS: { value: TipoDePagina; label: string }[] = [
+const TIPOS: { value: TipoDeNo; label: string }[] = [
   { value: "nota", label: "Notas" },
   { value: "conteudo", label: "Aprendizado" },
   { value: "livro", label: "Livros" },
   { value: "frase", label: "Frases" },
+  { value: "materia", label: "Matérias" },
 ];
 const ESPERA_DA_PREVIA = 120;
 
 // Guarda os tipos escondidos, não os ligados: um tipo novo já aparece para quem tinha escolhido antes.
-const tiposVisiveis = (escondidos: string): Set<TipoDePagina> => {
+const tiposVisiveis = (escondidos: string): Set<TipoDeNo> => {
   const fora = escondidos.split(",");
   return new Set(TIPOS.map((t) => t.value).filter((v) => !fora.includes(v)));
 };
@@ -42,6 +44,7 @@ const tiposVisiveis = (escondidos: string): Set<TipoDePagina> => {
 const GrafoPage = () => {
   const navigate = useNavigate();
   const { paginas, links, loading, erro, criar, previa, recarregar } = usePaginas();
+  const { materias } = useMaterias();
   const [modoSalvo, salvarModo] = usePreferencia<string>("flow.conhecimento.grafo.modo", "tudo");
   const [escondidos, salvarEscondidos] = usePreferencia<string>("flow.conhecimento.grafo.escondidos", "");
   const [niveis, setNiveis] = useState<1 | 2>(1);
@@ -56,7 +59,8 @@ const GrafoPage = () => {
   const modo: Modo = modoSalvo === "ao-redor" ? "ao-redor" : "tudo";
   const tipos = useMemo(() => tiposVisiveis(escondidos), [escondidos]);
 
-  const completa = useMemo(() => montarRede(paginas, links), [paginas, links]);
+  const completa = useMemo(() => montarRede(paginas, links, materias), [paginas, links, materias]);
+  const temMateria = completa.nos.some((n) => n.kind === "materia");
   const porTipo = useMemo(() => filtrarRede(completa, tipos), [completa, tipos]);
   const sumiu = selecionada !== null && !porTipo.nos.some((n) => n.id === selecionada);
   const ativa = sumiu ? null : selecionada;
@@ -66,7 +70,11 @@ const GrafoPage = () => {
     [aoRedor, ativa, porTipo, niveis],
   );
   const destaque = useMemo(
-    () => (busca.trim() === "" ? undefined : new Set(filtrarPorTitulo(rede.nos, busca).map((n) => n.id))),
+    () => {
+      if (busca.trim() === "") return undefined;
+      // A busca é de páginas: a matéria não acende.
+      return new Set(filtrarPorTitulo(rede.nos.filter((n) => n.kind !== "materia"), busca).map((n) => n.id));
+    },
     [rede, busca],
   );
 
@@ -98,7 +106,7 @@ const GrafoPage = () => {
   const nosPorId = useMemo(() => new Map(completa.nos.map((n) => [n.id, n])), [completa]);
   const comoNos = (ids: string[]) => ids.flatMap((id) => nosPorId.get(id) ?? []);
 
-  const alternarTipo = (t: TipoDePagina) => {
+  const alternarTipo = (t: TipoDeNo) => {
     const novo = new Set(tipos);
     if (novo.has(t)) novo.delete(t);
     else novo.add(t);
@@ -143,12 +151,13 @@ const GrafoPage = () => {
   }
 
   const escolher = (id: string | null) => setSelecionada(id);
+  const quantasPaginas = rede.nos.filter((n) => n.kind !== "materia").length;
   const botaoDeZoom = "flex size-9 items-center justify-center rounded-full bg-white/6 text-foreground transition-colors hover:bg-white/10";
 
   return (
     <div className="flex min-h-[560px] flex-col gap-4 lg:h-[calc(100dvh-7rem)]">
       <PageHeader
-        description={`${rede.nos.length} ${rede.nos.length === 1 ? "página" : "páginas"} · ${rede.arestas.length} ${rede.arestas.length === 1 ? "ligação" : "ligações"}`}
+        description={`${quantasPaginas} ${quantasPaginas === 1 ? "página" : "páginas"} · ${rede.arestas.length} ${rede.arestas.length === 1 ? "ligação" : "ligações"}`}
         actions={
           <>
             <SegmentedControl<Modo>
@@ -188,7 +197,7 @@ const GrafoPage = () => {
             />
           </label>
           <div role="group" aria-label="Tipos" className="flex flex-wrap gap-1.5">
-            {TIPOS.map((t) => {
+            {TIPOS.filter((t) => t.value !== "materia" || temMateria).map((t) => {
               const ligado = tipos.has(t.value);
               return (
                 <button
@@ -198,6 +207,7 @@ const GrafoPage = () => {
                   onClick={() => alternarTipo(t.value)}
                   className={cn(
                     "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
+                    t.value === "materia" && "h-11 md:h-8",
                     ligado ? "bg-white/10 text-foreground" : "bg-white/4 text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -238,7 +248,7 @@ const GrafoPage = () => {
               onPairar={setPairada}
               onAbrir={(id) => {
                 const n = nosPorId.get(id);
-                if (n) navigate(caminhoDaPagina(n));
+                if (n) navigate(caminhoDoNo(n));
               }}
               aria-label="Second Brain"
             />
@@ -252,7 +262,7 @@ const GrafoPage = () => {
             ligaPara={comoNos(ligacoes.ligaPara)}
             citadoEm={comoNos(ligacoes.citadoEm)}
             onSelecionar={escolher}
-            onAbrir={(n) => navigate(caminhoDaPagina(n))}
+            onAbrir={(n) => navigate(caminhoDoNo(n))}
           />
         </div>
       </div>

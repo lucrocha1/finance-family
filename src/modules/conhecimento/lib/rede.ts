@@ -1,30 +1,39 @@
 import { LINHA_DE_CITACAO, normalizarTitulo, titulosEscritos } from "./links";
-import type { Link, PaginaResumo, TipoDePagina } from "./tipos";
+import type { TipoDeNo } from "./nomes";
+import type { Link, MateriaResumo, PaginaResumo } from "./tipos";
 
-export type No = PaginaResumo & { ligacoes: number };
+/** Um ponto da rede: uma página ou uma matéria. */
+export type No = Omit<PaginaResumo, "kind"> & { kind: TipoDeNo; ligacoes: number };
+type SemContagem = Pick<No, "id" | "title" | "kind">;
 export type Aresta = { de: string; para: string };
 export type Rede = { nos: No[]; arestas: Aresta[] };
 
-function comLigacoes(paginas: PaginaResumo[], arestas: Aresta[]): Rede {
+function comLigacoes(pontos: SemContagem[], arestas: Aresta[]): Rede {
   const vizinhos = new Map<string, Set<string>>();
-  for (const p of paginas) vizinhos.set(p.id, new Set());
+  for (const p of pontos) vizinhos.set(p.id, new Set());
   for (const a of arestas) {
     vizinhos.get(a.de)?.add(a.para);
     vizinhos.get(a.para)?.add(a.de);
   }
   return {
-    nos: paginas.map((p) => ({ id: p.id, title: p.title, kind: p.kind, ligacoes: vizinhos.get(p.id)?.size ?? 0 })),
+    nos: pontos.map((p) => ({ id: p.id, title: p.title, kind: p.kind, ligacoes: vizinhos.get(p.id)?.size ?? 0 })),
     arestas,
   };
 }
 
-export function montarRede(paginas: PaginaResumo[], links: Link[]): Rede {
+/** `materias`: só vira ponto a que tem alguma página, ligada a cada uma delas. */
+export function montarRede(paginas: PaginaResumo[], links: Link[], materias: MateriaResumo[] = []): Rede {
   const porTitulo = new Map<string, string>();
   for (const p of paginas) {
     const t = normalizarTitulo(p.title);
     if (!porTitulo.has(t)) porTitulo.set(t, p.id);
   }
-  const ids = new Set(paginas.map((p) => p.id));
+  const comPagina = new Set(paginas.map((p) => p.college_course_id));
+  const pontos: SemContagem[] = [
+    ...paginas,
+    ...materias.filter((m) => comPagina.has(m.id)).map((m) => ({ id: m.id, title: m.short_name, kind: "materia" as const })),
+  ];
+  const ids = new Set(pontos.map((p) => p.id));
   const vistas = new Set<string>();
   const arestas: Aresta[] = [];
   const ligar = (de: string, para: string | null | undefined) => {
@@ -37,7 +46,8 @@ export function montarRede(paginas: PaginaResumo[], links: Link[]): Rede {
   for (const l of links) ligar(l.from_note_id, porTitulo.get(normalizarTitulo(l.to_title)));
   // A origem conta como ligação, na mesma chave: escrever [[Livro]] na frase não duplica.
   for (const p of paginas) ligar(p.id, p.source_note_id);
-  return comLigacoes(paginas, arestas);
+  for (const p of paginas) ligar(p.id, p.college_course_id);
+  return comLigacoes(pontos, arestas);
 }
 
 function recorte(rede: Rede, ids: Set<string>): Rede {
@@ -47,7 +57,7 @@ function recorte(rede: Rede, ids: Set<string>): Rede {
   );
 }
 
-export function filtrarRede(rede: Rede, tipos: ReadonlySet<TipoDePagina>): Rede {
+export function filtrarRede(rede: Rede, tipos: ReadonlySet<TipoDeNo>): Rede {
   return recorte(rede, new Set(rede.nos.filter((n) => tipos.has(n.kind)).map((n) => n.id)));
 }
 

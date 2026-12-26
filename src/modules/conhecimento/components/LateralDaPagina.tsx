@@ -3,12 +3,13 @@ import { ChevronDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { TipoDeNo } from "../lib/nomes";
 import type { Rede } from "../lib/rede";
 import { textoSimples } from "../lib/textos";
-import type { Citacao, PaginaResumo, TipoDePagina } from "../lib/tipos";
+import type { Citacao, PaginaResumo } from "../lib/tipos";
 import { Grafo } from "./grafo/Grafo";
 
-type Destino = { id: string; kind: TipoDePagina };
+type Destino = { id: string; kind: TipoDeNo };
 
 type Props = {
   /** No celular as seções ficam embaixo do texto e abrem e fecham (chamada 25). */

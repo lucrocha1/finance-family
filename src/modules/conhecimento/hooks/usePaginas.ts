@@ -17,7 +17,7 @@ import { capaDoYoutube } from "../lib/youtube";
 type Pagina_<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
 const ERRO = "Não deu para salvar. Tente de novo.";
 export const PAGINA_COLUNAS =
-  "id, kind, title, subject_id, tags, cover, source, status, url, author, quote, place, source_note_id, started_on, finished_on, pages, rating, completed_at, created_at, updated_at";
+  "id, kind, title, subject_id, tags, cover, source, status, url, author, quote, place, source_note_id, started_on, finished_on, pages, rating, college_course_id, class_day, completed_at, created_at, updated_at";
 /** As datas que os gatilhos do banco preenchem quando o status muda. */
 const DATAS = ["started_on", "finished_on", "completed_at"];
 
