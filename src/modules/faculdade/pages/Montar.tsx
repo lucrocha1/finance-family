@@ -149,16 +149,16 @@ const MontarPage = () => {
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
         <div className="flex min-w-0 flex-col gap-4 xl:flex-1">
           <section aria-label="O semestre" className={painel}>
-            <label className="block space-y-1 text-xs text-muted-foreground">
+            <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
               Nome do semestre
               <Input value={escolhas.name} maxLength={LIMITES.semestre} onChange={(e) => mudar({ name: e.target.value })} className={campo} />
             </label>
             <div className="flex flex-wrap gap-3">
-              <label className="block min-w-36 flex-1 space-y-1 text-xs text-muted-foreground">
+              <label className="flex min-w-36 flex-1 flex-col gap-1.5 text-xs text-muted-foreground">
                 Começa em
                 <Input type="date" value={escolhas.starts_on} onChange={(e) => mudar({ starts_on: e.target.value })} className={campo} />
               </label>
-              <label className="block min-w-36 flex-1 space-y-1 text-xs text-muted-foreground">
+              <label className="flex min-w-36 flex-1 flex-col gap-1.5 text-xs text-muted-foreground">
                 Termina em
                 <Input type="date" value={escolhas.ends_on} onChange={(e) => mudar({ ends_on: e.target.value })} className={campo} />
               </label>

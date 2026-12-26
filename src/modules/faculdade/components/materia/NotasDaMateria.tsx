@@ -29,7 +29,8 @@ type Props = {
 const Quadro = ({ rotulo, valor, texto, cor }: { rotulo: string; valor: string; texto: string; cor?: string }) => (
   <div className="glass-inner flex min-w-44 flex-1 flex-col gap-1 rounded-lg p-3">
     <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{rotulo}</span>
-    <span className={cn("text-[22px] tabular-nums text-foreground", cor)}>{valor}</span>
+    {/* A fonte mono é só dos números. */}
+    <span className={cn("text-[22px] text-foreground", /^\d/.test(valor) && "tabular-nums", cor)}>{valor}</span>
     <span className="text-xs text-muted-foreground">{texto}</span>
   </div>
 );

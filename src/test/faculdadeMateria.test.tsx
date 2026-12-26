@@ -555,8 +555,10 @@ describe("faltas", () => {
     falta("2027-03-31", "19:30", "21:20");
     falta("2027-03-10", "21:20");
     await abrir();
-    expect(faltasR().getByText("31/03 · noite toda · 2 aulas")).toBeInTheDocument();
-    expect(faltasR().getByText("10/03 · 1 aula às 21:20")).toBeInTheDocument();
+    const dias = () => faltasR().getAllByRole("listitem").map((li) => li.textContent);
+    expect(dias()).toEqual(["31/03 · noite toda · 2 aulas", "10/03 · 1 aula às 21:20"]);
+    // A fonte mono é só do número.
+    expect(faltasR().getByText("31/03")).toHaveClass("tabular-nums");
     expect(faltasR().getByText("3 de 9")).toBeInTheDocument();
     expect(faltasR().getByText("Cada quarta tem 2 aulas, então uma noite gasta 2 faltas.")).toBeInTheDocument();
     expect(faltasR().getByText("Limite: 30% de 30 aulas. Se o professor contar diferente, você muda o total.")).toBeInTheDocument();

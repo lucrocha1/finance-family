@@ -61,8 +61,8 @@ export const ProximasEntregas = ({ entregas, hoje, projetoId, onConcluir, onReab
               >
                 {tarefa.due_date === hoje ? "hoje" : `${diaAbreviado(tarefa.due_date)} ${diaEMes(tarefa.due_date)}`}
               </span>
-              <div className="min-w-0 flex-1">
-                <Link to={enderecoDaTarefa(tarefa)} className="flex min-h-11 items-center text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+              <div className="relative flex min-h-11 min-w-0 flex-1 flex-col justify-center">
+                <Link to={enderecoDaTarefa(tarefa)} className="text-sm font-medium text-foreground after:absolute after:inset-0 [overflow-wrap:anywhere]">
                   {tarefa.title}
                 </Link>
                 <p className="text-xs text-muted-foreground">

@@ -97,7 +97,7 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
         salvar();
       }}
     >
-      <label className="block space-y-1 text-xs text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
         Matéria
         <select
           value={courseId}
@@ -115,11 +115,11 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
             ))}
         </select>
       </label>
-      <label className="block space-y-1 text-xs text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
         Nome
         <Input value={nome} maxLength={comNota ? LIMITES.nome : NOME_SEM_NOTA} onChange={(e) => setNome(e.target.value)} className={campo} />
       </label>
-      <label className="block space-y-1 text-xs text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
         Data
         <Input type="date" value={data} disabled={semData} onChange={(e) => setData(e.target.value)} className={campo} />
       </label>
@@ -147,7 +147,7 @@ const Corpo = ({ materias, avaliacoes, inicial, projetoConcluido, onSalvar, onFe
             ]}
             className="[&>button]:min-h-11"
           />
-          <label className="block min-w-28 flex-1 space-y-1 text-xs text-muted-foreground">
+          <label className="flex min-w-28 flex-1 flex-col gap-1.5 text-xs text-muted-foreground">
             Peso (%)
             <Input inputMode="decimal" value={peso} onChange={(e) => setPeso(e.target.value)} className={campo} />
           </label>

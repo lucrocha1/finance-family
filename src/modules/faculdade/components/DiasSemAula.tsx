@@ -16,7 +16,7 @@ export const DiasSemAula = ({ dias, onMudar }: Props) => {
       <ul className="space-y-3">
         {dias.map((d, i) => (
           <li key={i} aria-label={`Período ${i + 1}`} className="glass-inner flex flex-wrap items-end gap-2 rounded-lg p-3">
-            <label className="block min-w-36 flex-1 space-y-1 text-xs text-muted-foreground">
+            <label className="flex min-w-36 flex-1 flex-col gap-1.5 text-xs text-muted-foreground">
               De
               {/* O "Até" acompanha enquanto o período for de um dia só. */}
               <Input
@@ -26,11 +26,11 @@ export const DiasSemAula = ({ dias, onMudar }: Props) => {
                 className={campo}
               />
             </label>
-            <label className="block min-w-36 flex-1 space-y-1 text-xs text-muted-foreground">
+            <label className="flex min-w-36 flex-1 flex-col gap-1.5 text-xs text-muted-foreground">
               Até
               <Input type="date" value={d.to} onChange={(e) => mudar(i, { to: e.target.value })} className={campo} />
             </label>
-            <label className="block min-w-36 flex-[2] space-y-1 text-xs text-muted-foreground">
+            <label className="flex min-w-36 flex-[2] flex-col gap-1.5 text-xs text-muted-foreground">
               Motivo
               <Input value={d.reason} onChange={(e) => mudar(i, { reason: e.target.value })} className={campo} />
             </label>

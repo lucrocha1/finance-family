@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useEnvioUnico } from "../../hooks/useEnvioUnico";
-import { resumoDasFaltas } from "../../lib/faltas";
+import { limiteDeFaltas, resumoDasFaltas } from "../../lib/faltas";
 import { COR_DO_TOM, diaEMes, faltasPorDia, textoDaNoite, textoDoLimite } from "../../lib/tela";
 import type { Falta, Materia, Semestre } from "../../lib/tipos";
 import { BarraDeFaltas } from "../BarraDeFaltas";
@@ -48,8 +48,11 @@ export const FaltasDaMateria = ({ semestre, materia, faltas, hoje, onMarcar, onA
       {faltas.length > 0 && (
         <ul>
           {faltasPorDia(faltas).map(({ dia, ids, texto }) => (
-            <li key={dia} className="flex min-h-11 items-center justify-between gap-2 border-t border-white/6 text-sm tabular-nums text-foreground">
-              <span>{texto}</span>
+            <li key={dia} className="flex min-h-11 items-center justify-between gap-2 border-t border-white/6 text-sm text-foreground">
+              <span>
+                <span className="tabular-nums">{diaEMes(dia)}</span>
+                {texto.slice(diaEMes(dia).length)}
+              </span>
               {!trancada && (
                 <Button
                   type="button"
@@ -73,7 +76,11 @@ export const FaltasDaMateria = ({ semestre, materia, faltas, hoje, onMarcar, onA
           Marcar falta em outro dia
         </Button>
       )}
-      <LimiteDeFaltas limite={materia.absence_limit} onSalvar={onLimite} />
+      <LimiteDeFaltas
+        limite={materia.absence_limit}
+        daConta={limiteDeFaltas({ class_credits: materia.class_credits, absence_limit: null })}
+        onSalvar={onLimite}
+      />
       <p className="text-xs text-muted-foreground">{textoDoLimite(materia)}</p>
 
       <MarcarFaltaDialog

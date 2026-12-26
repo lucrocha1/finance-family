@@ -678,6 +678,14 @@ describe("avaliação que sumiu de Tarefas", () => {
 });
 
 describe("semana", () => {
+  it("antes do começo das aulas, abre na primeira semana delas, e as setas andam a partir dela", async () => {
+    agora("2027-02-17");
+    await abrir();
+    expect(semana().getByRole("heading", { name: "Semana de 1º a 5 de março" })).toBeInTheDocument();
+    clicar("Próxima semana", semana());
+    expect(semana().getByRole("heading", { name: "Semana de 8 a 12 de março" })).toBeInTheDocument();
+  });
+
   it("segunda a sexta, setas trocam e a entrega aparece no dia dela", async () => {
     tarefa("t1", "Lista 4", "2027-04-22", "contab");
     await abrir();

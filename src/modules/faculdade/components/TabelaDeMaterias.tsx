@@ -115,11 +115,16 @@ export const TabelaDeMaterias = ({ materias, faltas, avaliacoes, entregas, hoje 
             {linhas.map(({ materia, sobre, celulas }) => (
               <tr key={materia.id} className={cn("border-b border-white/6 last:border-0", trancada(materia) && "opacity-60")}>
                 <th scope="row" className="break-words px-2 py-2 text-left font-normal">
-                  <Link to={`/fea/materias/${materia.id}`} className="inline-flex min-h-11 items-center font-medium text-foreground">
-                    {materia.name}
-                  </Link>
-                  {trancada(materia) && selo}
-                  <p className="text-xs text-muted-foreground">{sobre}</p>
+                  {/* O alvo do toque é o bloco todo, com as duas linhas juntas. */}
+                  <div className="relative flex min-h-11 flex-col justify-center">
+                    <div>
+                      <Link to={`/fea/materias/${materia.id}`} className="font-medium text-foreground after:absolute after:inset-0">
+                        {materia.name}
+                      </Link>
+                      {trancada(materia) && selo}
+                    </div>
+                    <p className="text-xs text-muted-foreground">{sobre}</p>
+                  </div>
                 </th>
                 {celulas.map((celula, i) => (
                   <td key={COLUNAS[i]} className="break-words px-2 py-2 text-foreground">

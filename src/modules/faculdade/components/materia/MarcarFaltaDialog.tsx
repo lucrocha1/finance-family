@@ -35,7 +35,7 @@ const Corpo = ({ semestre, materia, faltas, hoje, onMarcar, onFechar }: Omit<Pro
 
   return (
     <div className="space-y-3">
-      <label className="block space-y-1 text-xs text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
         Dia
         <Input
           type="date"

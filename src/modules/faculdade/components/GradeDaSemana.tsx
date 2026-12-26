@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { cn } from "@/lib/utils";
 import type { Aula } from "../lib/dias";
 import { choques } from "../lib/horario";
@@ -16,9 +18,17 @@ const emChoque = (aulas: Aula[]) =>
 export const GradeDaSemana = ({ colunas }: { colunas: Coluna[] }) => {
   const horas = [...new Set(colunas.flatMap((c) => c.aulas.map((a) => a.start)))].sort();
   const choque = colunas.map((c) => emChoque(c.aulas));
+  const quadro = useRef<HTMLDivElement>(null);
+  const deHoje = colunas.find((c) => c.hoje)?.rotulo;
+  // No celular o dia de hoje pode ficar fora da vista. Só o quadro rola: a página fica onde está.
+  useEffect(() => {
+    const dia = quadro.current?.querySelector<HTMLElement>('[aria-current="date"]');
+    const horas = quadro.current?.querySelector<HTMLElement>("thead td");
+    if (deHoje && dia && horas) quadro.current!.scrollLeft = dia.offsetLeft - horas.offsetWidth;
+  }, [deHoje]);
   return (
-    <div className="min-w-0 overflow-x-auto">
-      <table className="w-full table-fixed border-separate border-spacing-1.5 text-sm" style={{ minWidth: `${3.5 + colunas.length * 7}rem` }}>
+    <div ref={quadro} className="min-w-0 overflow-x-auto">
+      <table className="w-full table-fixed border-separate border-spacing-1.5 text-sm" style={{ minWidth: `${3.5 + colunas.length * 7.25}rem` }}>
         <thead>
           <tr>
             <td className="w-12" />
@@ -48,21 +58,25 @@ export const GradeDaSemana = ({ colunas }: { colunas: Coluna[] }) => {
                   <td
                     key={c.rotulo}
                     className={cn(
-                      "h-20 rounded-lg border p-3 align-top font-medium leading-snug break-words",
+                      "h-20 rounded-lg border px-1.5 py-3 align-top text-[13px] font-medium leading-snug",
                       bate
                         ? "border-destructive/50 bg-destructive/10 text-destructive"
-                        : aulas.length
-                          ? "border-white/8 bg-white/5 text-foreground"
-                          : "border-white/8 text-muted-foreground",
+                        : cn(
+                            c.hoje ? "border-white/25" : "border-white/8",
+                            aulas.length ? cn("text-foreground", c.hoje ? "bg-white/10" : "bg-white/5") : "text-muted-foreground",
+                          ),
                     )}
                   >
-                    {aulas.length === 0 && "Livre"}
-                    {aulas.map((a, j) => (
-                      <span key={`${a.courseId} ${j}`}>
-                        {j > 0 && " e "}
-                        <span>{a.curto}</span>
-                      </span>
-                    ))}
+                    {/* Quebra só no espaço; a palavra maior que a coluna termina em reticências. */}
+                    <div className="overflow-hidden text-ellipsis">
+                      {aulas.length === 0 && "Livre"}
+                      {aulas.map((a, j) => (
+                        <span key={`${a.courseId} ${j}`}>
+                          {j > 0 && " e "}
+                          <span title={a.curto}>{a.curto}</span>
+                        </span>
+                      ))}
+                    </div>
                   </td>
                 );
               })}

@@ -47,7 +47,7 @@ const Corpo = ({ livros, onEscolher, onFechar }: Omit<Props, "aberta">) => {
   const achados = livros.filter((l) => contem(l, busca));
   return (
     <div className="space-y-3">
-      <label className="block space-y-1 text-xs text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
         Buscar livro
         <Input value={busca} onChange={(e) => setBusca(e.target.value)} className="h-11 text-sm text-foreground" />
       </label>

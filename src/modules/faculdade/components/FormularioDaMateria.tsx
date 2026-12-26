@@ -31,7 +31,7 @@ const TIPOS: { value: TipoDeMateria; label: string }[] = [
 ];
 
 const Campo = ({ rotulo, ...props }: ComponentProps<typeof Input> & { rotulo: string }) => (
-  <label className="block space-y-1 text-xs text-muted-foreground">
+  <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
     {rotulo}
     <Input {...props} className="h-11 text-sm text-foreground" />
   </label>
@@ -116,7 +116,7 @@ const Corpo = ({ inicial, starts_on, onSalvar, onFechar }: Omit<Props, "aberta">
         <Campo rotulo="Nome curto" value={curto} maxLength={LIMITES.curto} onChange={(e) => setCurto(e.target.value)} />
         <Campo rotulo="Código" value={codigo} maxLength={LIMITES.codigo} onChange={(e) => setCodigo(e.target.value)} />
       </div>
-      <label className="block space-y-1 text-xs text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
         Tipo
         <select
           value={tipo}

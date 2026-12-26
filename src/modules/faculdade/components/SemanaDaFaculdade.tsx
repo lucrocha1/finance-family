@@ -12,7 +12,9 @@ type Props = { semestre: Semestre; materias: Materia[]; entregas: EntregaDaTela[
 export const SemanaDaFaculdade = ({ semestre, materias, entregas, hoje }: Props) => {
   const [semanas, setSemanas] = useState(0);
   const comSabado = materias.some((m) => m.result === "cursando" && m.slots.some((b) => b.weekday === 6));
-  const colunas = diasDaSemana(hoje, semanas, comSabado).map((dia) => ({
+  // Antes do começo das aulas, a de hoje viria vazia.
+  const base = hoje < semestre.starts_on ? semestre.starts_on : hoje;
+  const colunas = diasDaSemana(base, semanas, comSabado).map((dia) => ({
     dia,
     rotulo: rotuloDaColuna(dia),
     hoje: dia === hoje,

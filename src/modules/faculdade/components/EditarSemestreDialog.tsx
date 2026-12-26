@@ -38,16 +38,16 @@ const Corpo = ({ semestre, onSalvar, onFechar }: Omit<Props, "aberta">) => {
 
   return (
     <div className="space-y-3">
-      <label className="block space-y-1 text-xs text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
         Nome do semestre
         <Input value={dados.name} maxLength={LIMITES.semestre} onChange={(e) => mudar({ name: e.target.value })} className={campo} />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block space-y-1 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
           Começa em
           <Input type="date" value={dados.starts_on} onChange={(e) => mudar({ starts_on: e.target.value })} className={campo} />
         </label>
-        <label className="block space-y-1 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
           Termina em
           <Input type="date" value={dados.ends_on} onChange={(e) => mudar({ ends_on: e.target.value })} className={campo} />
         </label>

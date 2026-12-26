@@ -120,7 +120,7 @@ export const EditorDeHorario = ({ slots, onMudar, onPendente }: Props) => {
       <div className="space-y-2">
         <p className="text-xs font-medium text-muted-foreground">Horário livre</p>
         <div className="flex flex-wrap items-end gap-2">
-          <label className="block space-y-1 text-xs text-muted-foreground">
+          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
             Dia
             <select
               value={dia}
@@ -134,11 +134,11 @@ export const EditorDeHorario = ({ slots, onMudar, onPendente }: Props) => {
               ))}
             </select>
           </label>
-          <label className="block space-y-1 text-xs text-muted-foreground">
+          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
             Começa
             <Input type="time" value={start} onChange={(e) => setStart(e.target.value)} className="h-11 w-28 text-foreground" />
           </label>
-          <label className="block space-y-1 text-xs text-muted-foreground">
+          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
             Termina
             <Input type="time" value={end} onChange={(e) => setEnd(e.target.value)} className="h-11 w-28 text-foreground" />
           </label>

@@ -12,7 +12,7 @@ import { EscolherLivroDialog } from "./EscolherLivroDialog";
 type Props = { materia: Materia; paginas: ReturnType<typeof useAnotacoes> };
 
 const Linha = ({ rotulo, children }: { rotulo: string; children: ReactNode }) => (
-  <div className="flex justify-between gap-4 text-sm">
+  <div className="flex items-baseline justify-between gap-4 text-sm">
     <span className="shrink-0 text-xs text-muted-foreground">{rotulo}</span>
     <div className="min-w-0 text-right text-foreground [overflow-wrap:anywhere]">{children}</div>
   </div>
