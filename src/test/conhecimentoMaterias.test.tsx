@@ -212,7 +212,7 @@ describe("useMaterias", () => {
 
 describe("o campo na página", () => {
   const abrir = async (id: string, area = "notas") => {
-    tela(`/conhecimento/${area}/${id}`, `/conhecimento/${area}/:id`, <PaginaPage />);
+    tela(`/conhecimento/${area}/${id}`, "/conhecimento/:area/:id", <PaginaPage />);
     await screen.findByRole("group", { name: "Campos da página" });
     await assentar();
   };
@@ -275,10 +275,16 @@ describe("o campo na página", () => {
     expect(aulaDe()).not.toBeInTheDocument();
   });
 
-  it("Aula de é só da nota", async () => {
+  it("conteúdo com matéria e sem dia não mostra Aula de", async () => {
     await abrir("curso", "aprendizado");
     expect(within(campos()).getByRole("link", { name: "Abrir a matéria" })).toBeInTheDocument();
     expect(aulaDe()).not.toBeInTheDocument();
+  });
+
+  it("conteúdo que nasceu de uma anotação mostra o dia que tem", async () => {
+    db.tabelas.notes = db.tabelas.notes.map((n) => (n.id === "curso" ? { ...n, class_day: "2027-04-07" } : n));
+    await abrir("curso", "aprendizado");
+    expect(aulaDe()).toHaveValue("2027-04-07");
   });
 
   const mudarParaConteudo = async () => {
@@ -287,17 +293,12 @@ describe("o campo na página", () => {
     await assentar();
   };
 
-  it("mudar a nota para conteúdo tira o dia da aula, que ficaria escondido, e mantém a matéria", async () => {
+  it("mudar a nota para conteúdo guarda a matéria e o dia da aula", async () => {
     await abrir("aula");
     await mudarParaConteudo();
-    expect(gravacoes()).toEqual([{ kind: "conteudo", status: "quero", class_day: null }]);
-    expect(db.tabelas.notes[0].college_course_id).toBe("cont");
-  });
-
-  it("sem dia da aula, mudar o tipo grava o de sempre", async () => {
-    await abrir("solta");
-    await mudarParaConteudo();
     expect(gravacoes()).toEqual([{ kind: "conteudo", status: "quero" }]);
+    expect(db.tabelas.notes[0]).toMatchObject({ college_course_id: "cont", class_day: "2027-04-07" });
+    expect(aulaDe()).toHaveValue("2027-04-07");
   });
 });
 

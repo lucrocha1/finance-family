@@ -148,7 +148,8 @@ export function CamposDaPagina({ pagina, paginas, nome, assuntos, materias, onCr
           />
         </Linha>
       )}
-      {pagina.kind === "nota" && materias.some((m) => m.id === pagina.college_course_id) && (
+      {/* O conteúdo que nasceu de uma anotação guarda o dia: ele aparece, para não ficar escondido. */}
+      {(pagina.kind === "nota" || (conteudo && pagina.class_day)) && materias.some((m) => m.id === pagina.college_course_id) && (
         <Linha rotulo="Aula de">
           <CampoData
             rotulo="Aula de"
